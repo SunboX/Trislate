@@ -1,14 +1,16 @@
 # Source layout
 
-The public JavaScript entry for `trislate` is [`src/index.mjs`](../src/index.mjs).
-The prebuilt browser entry is [`dist/src/index.mjs`](../dist/src/index.mjs).
+When you import from `'trislate'`, Node.js and bundlers load [`dist/src/index.mjs`](../dist/src/index.mjs).
+The build takes its public exports from [`src/index.mjs`](../src/index.mjs).
 Both expose the STEP, VRML, IGES and BREP readers, the browser cache and the geometry transfer helpers.
 
 For examples and the public API, see [Importing CAD files](importing.md).
 
 ## Development
 
-Run these commands from the repository root to install the development dependencies and build the
+Use a checkout of [SunboX/Trislate](https://github.com/SunboX/Trislate) for development.
+The npm package omits the test corpus, test runner and benchmark tools. Run these commands
+from the repository root to install the development dependencies and build the
 [JavaScript bundle](#bundle). Rebuild after changing `src/`.
 
 ```sh

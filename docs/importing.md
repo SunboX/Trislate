@@ -5,9 +5,23 @@ The result contains plain JavaScript arrays that you can pass to your renderer o
 
 [Node.js quick start](../README.md#quick-start) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
 
+## Install
+
+Run `npm install trislate` in your application. For an exact copy of the 1.0.0 release, run
+`npm install --save-exact trislate@1.0.0`. Node.js and bundlers resolve the package name to the
+prebuilt ES module. Import the named readers directly.
+
+```js
+import { ReadFile } from 'trislate'
+```
+
+The importer needs no WebAssembly binaries or network services. The same bytes and reader options
+work in Node.js and the browser.
+
 ## Open a local file in the browser
 
-Copy the contents of [`dist/src/`](../dist/src/) into a `trislate/` directory next to this HTML page.
+For a page without a bundler, copy the contents of `node_modules/trislate/dist/src/`
+into a `trislate/` directory next to this HTML page. In a source checkout, use [`dist/src/`](../dist/src/).
 Serve the page and modules over HTTP or HTTPS. Keep `index.mjs`, `chunk.mjs` and `mesh-worker.mjs` together
 so the browser can resolve their relative URLs. With a bundler, import from `'trislate'` instead.
 

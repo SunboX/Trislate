@@ -1,4 +1,4 @@
-# ![Trislate — CAD in. Triangles out.](docs/brand/trislate-banner.svg)
+# ![Trislate — CAD in. Triangles out.](https://cdn.jsdelivr.net/npm/trislate@1.0.0/docs/brand/trislate-banner.svg)
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
@@ -12,7 +12,7 @@
 
 ## Quick start
 
-Install Trislate in your project.
+Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package includes the prebuilt ES modules, source and guides.
 
 ```sh
 npm install trislate
@@ -46,7 +46,12 @@ node inspect.mjs part.step
 
 For the gear in the banner, the script prints `72 faces, 280 triangles`.
 
+In a browser project with a bundler, use the same import and pass `await file.arrayBuffer()` in place of the Node.js buffer.
+For a plain HTML page, copy all three modules from `node_modules/trislate/dist/src/` into one directory and import `ReadFile` from its `index.mjs`.
+
 ## Next steps
+
+The guides below are also installed in `node_modules/trislate/docs/`. Start with `importing.md` for the supported formats and reader options.
 
 | Task | Guide |
 | --- | --- |

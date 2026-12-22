@@ -50,6 +50,10 @@ test('npm includes the importer, build sources and notices without distributing 
         'docs/brand/trislate-mark.svg',
         'docs/brand/trislate-banner.svg',
         'docs/importing.md',
+        'docs/browser-import-cache.md',
+        'docs/browser-benchmarking.md',
+        'docs/reference-parity-audit.md',
+        'docs/source-layout.md',
         'tools/math/logarithm.mjs',
         'tools/math/power.mjs',
         'tools/math/exponential.mjs',
@@ -59,7 +63,7 @@ test('npm includes the importer, build sources and notices without distributing 
         assert.ok(files.has(required), `Missing ${required}`)
     }
     for (const path of files) {
-        assert.doesNotMatch(path, /^test\//)
+        assert.doesNotMatch(path, /^(?:test|build|output|reference-builds)\//)
         assert.doesNotMatch(path, /\.(?:step|stp|stpz|iges|igs|brep|wrl|vrml|fcstd|ipt|stl)(?:\.gz)?$/i)
     }
 })
