@@ -1,8 +1,8 @@
-# ![Trislate — CAD in. Triangles out.](https://cdn.jsdelivr.net/npm/trislate@1.0.0/docs/brand/trislate-banner.svg)
+# ![Trislate — CAD in. Triangles out.](./docs/brand/trislate-banner.svg)
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-[Quick start](#quick-start) · [Browser example](docs/importing.md#open-a-local-file-in-the-browser) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+[npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Quick start](#quick-start) · [Browser example](docs/importing.md#open-a-local-file-in-the-browser) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -44,7 +44,7 @@ Run it with your own STEP file, replacing `part.step` with its path.
 node inspect.mjs part.step
 ```
 
-For the gear in the banner, the script prints `72 faces, 280 triangles`.
+Try the [gear from the banner](test/testfiles/step-scenes/gear.step). The script prints `72 faces, 280 triangles`.
 
 In a browser project with a bundler, use the same import and pass `await file.arrayBuffer()` in place of the Node.js buffer.
 For a plain HTML page, copy all three modules from `node_modules/trislate/dist/src/` into one directory and import `ReadFile` from its `index.mjs`.

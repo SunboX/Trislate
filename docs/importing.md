@@ -7,7 +7,8 @@ The result contains plain JavaScript arrays that you can pass to your renderer o
 
 ## Install
 
-Run `npm install trislate` in your application. For an exact copy of the 1.0.0 release, run
+Run `npm install trislate` to install the [npm package](https://www.npmjs.com/package/trislate).
+To pin [release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0), run
 `npm install --save-exact trislate@1.0.0`. Node.js and bundlers resolve the package name to the
 prebuilt ES module. Import the named readers directly.
 
@@ -17,6 +18,10 @@ import { ReadFile } from 'trislate'
 
 The importer needs no WebAssembly binaries or network services. The same bytes and reader options
 work in Node.js and the browser.
+
+To try the examples without your own CAD file, download [gear.step](../test/testfiles/step-scenes/gear.step)
+or [hexagonal-prism.wrl](../test/testfiles/vrml-scenes/hexagonal-prism.wrl) from the source repository.
+The [generated scenes](../test/testfiles/README.md) are separate from the npm package.
 
 ## Open a local file in the browser
 

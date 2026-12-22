@@ -18,7 +18,14 @@ npm ci
 npm run build:src
 ```
 
-Run `npm run test:src` for the source tests or `npm test` for the full suite. Comparison tests require
+For a quick check in a fresh clone, run the packaging, STEP recovery and VRML scene tests.
+These checks use only the files in the repository.
+
+```sh
+node --test test/src/repo/*.test.mjs test/src/api/step-recovery.test.mjs test/src/api/vrml-scenes.test.mjs
+```
+
+Both `npm run test:src` and the full `npm test` suite include comparisons that require
 [external reference builds](#comparison-builds). Set `CAD_TEST_CONCURRENCY` to limit the number of test
 files running in parallel. To check just the VRML reader and generated scenes, run
 
