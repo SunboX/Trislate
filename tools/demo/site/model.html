@@ -1,0 +1,44 @@
+<article{{attributes}}>
+    <header class="heading">
+        <div class="title"><h2>{{name}}</h2><p>{{file}}</p></div>
+        <div class="actions">
+            <button class="action reset" disabled><svg aria-hidden="true"><use href="#reset"/></svg>Reset view</button>
+            <button class="action wire" aria-pressed="false" disabled><svg aria-hidden="true"><use href="#cube"/></svg>Wireframe</button>
+            <a class="action primary" href="{{root}}models/{{file}}" download="{{file}}"><svg aria-hidden="true"><use href="#download"/></svg>Download</a>
+            <button class="action remove" hidden><svg aria-hidden="true"><use href="#close"/></svg>Close</button>
+        </div>
+    </header>
+    <section class="panel">
+        <header>
+            <img src="{{root}}trislate-mark.svg" width="30" height="30" alt="" />
+            <strong>Trislate</strong><span>JavaScript</span>
+            <button class="expand icon" disabled aria-label="Expand view" title="Expand view" aria-pressed="false">
+                <svg aria-hidden="true"><use href="#expand"/></svg><svg aria-hidden="true"><use href="#shrink"/></svg>
+            </button>
+        </header>
+        <div class="stage">
+            <canvas aria-label="{{name}} · interactive 3D model"></canvas>
+            <div class="loading" role="status">
+                <svg viewBox="0 0 96 104" aria-hidden="true">
+                    <path d="M48 4 90 28v48L48 100 6 76V28Z" fill="#e1efff" stroke="#76a9ed"/>
+                    <path d="M6 76 48 52l42 24M48 52V4" stroke="#76a9ed" stroke-dasharray="3 5"/>
+                    <path class="slice" d="M6 52 48 28l42 24-42 24Z" fill="#3693ff" fill-opacity=".4"/>
+                    <path d="m6 28 42 24 42-24M48 52v48" stroke="#76a9ed"/>
+                </svg>
+                <span>Loading model…</span>
+            </div>
+        </div>
+        <div class="facts">
+            <span><svg aria-hidden="true"><use href="#layers"/></svg>Meshes <b>–</b></span>
+            <span><svg aria-hidden="true"><use href="#cube"/></svg>Vertices <b>–</b></span>
+            <span><svg aria-hidden="true"><use href="#triangle"/></svg>Triangles <b>–</b></span>
+            <span><svg aria-hidden="true"><use href="#timer"/></svg>Import <b>–</b></span>
+        </div>
+    </section>
+    <details inert>
+        <summary>
+            <svg aria-hidden="true"><use href="#info"/></svg>Model details<svg aria-hidden="true"><use href="#down"/></svg>
+        </summary>
+        <dl></dl>
+    </details>
+</article>

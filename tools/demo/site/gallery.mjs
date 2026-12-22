@@ -1,7 +1,6 @@
 const models = document.querySelector('#models')
 const template = document.querySelector('#model')
 const dialog = document.querySelector('dialog')
-const catalog = JSON.parse(document.querySelector('#catalog').textContent)
 const status = document.querySelector('#status')
 const input = document.querySelector('#file')
 const open = document.querySelector('#open')
@@ -65,17 +64,17 @@ async function read(file, output) {
 }
 
 /**
- * Create the controls and heading before the model is loaded, keeping anchors stable.
- * @param {string} title Model name from the gallery or local filename.
- * @param {string} file Basename for display only.
- * @returns {HTMLElement} Detached model section.
+ * Create a detached viewer for a local file without turning its name into a download URL.
+ * @param {string} file Local basename for display only.
+ * @returns {HTMLElement} Section ready to receive local model data.
  */
-function section(title, file) {
+function localSection(file) {
     const article = template.content.firstElementChild.cloneNode(true)
+    const title = file.replace(/\.[^.]+$/, '')
     article.querySelector('h2').textContent = title
     article.querySelector('.title p').textContent = file
     article.querySelector('canvas').setAttribute('aria-label', title + ' · interactive 3D model')
-    article.querySelector('.expand').onclick = () => expand(article)
+    article.querySelector('[download]').remove()
     return article
 }
 
@@ -88,12 +87,14 @@ function section(title, file) {
  */
 async function display(article, file, eye) {
     const output = article.querySelector('.loading')
-    const [{ Viewer }, { meshes, duration }] = await Promise.all([import('./viewer.mjs'), read(file, output)])
+    const [{ Viewer }, { meshes, duration }] = await Promise.all([import('./viewer.mjs'), read(file, output.querySelector('span'))])
     const vrml = /\.(wrl|vrml)$/i.test(file.name)
     const viewer = new Viewer(article.querySelector('canvas'), meshes, vrml, eye)
     const reset = article.querySelector('.reset')
     const wire = article.querySelector('.wire')
-    reset.disabled = wire.disabled = false
+    const enlarge = article.querySelector('.expand')
+    reset.disabled = wire.disabled = enlarge.disabled = false
+    enlarge.onclick = () => expand(article)
     reset.onclick = () => viewer.reset()
     wire.onclick = () => {
         const enabled = wire.getAttribute('aria-pressed') !== 'true'
@@ -129,6 +130,7 @@ async function display(article, file, eye) {
         description.textContent = value
         details.append(term, description)
     }
+    article.querySelector('details').inert = false
     output.hidden = true
     return viewer
 }
@@ -136,10 +138,9 @@ async function display(article, file, eye) {
 /**
  * Fetch a public example from the build-time catalog and report failures in its own viewport.
  * @param {HTMLElement} article Section with a preconfigured download link.
- * @param {number[]|undefined} eye Optional camera direction from the catalog.
  * @returns {Promise<void>} Settles when the viewer or its error message is ready.
  */
-async function loadExample(article, eye) {
+async function loadExample(article) {
     try {
         const link = article.querySelector('[download]')
         const response = await fetch(link.href)
@@ -147,6 +148,7 @@ async function loadExample(article, eye) {
             throw new Error('Could not download the example. Reload to try again.')
         }
         const file = new File([await response.blob()], link.download)
+        const eye = article.dataset.eye ? JSON.parse(article.dataset.eye) : undefined
         await display(article, file, eye)
         article.dataset.state = 'ready'
     } catch (error) {
@@ -159,31 +161,21 @@ async function loadExample(article, eye) {
     }
 }
 
-const viewpoints = new WeakMap()
 const observer = new IntersectionObserver(
     (entries) => {
         for (const { target, isIntersecting } of entries) {
             if (isIntersecting) {
                 observer.unobserve(target)
-                void loadExample(target, viewpoints.get(target))
+                void loadExample(target)
             }
         }
     },
     { rootMargin: '220px' }
 )
 
-for (const { name, file, eye } of catalog) {
-    const article = section(name, file)
-    article.id = file.split('.')[0]
-    const link = article.querySelector('[download]')
-    link.href = new URL('./models/' + file, import.meta.url).href
-    link.download = file
-    viewpoints.set(article, eye)
-    models.append(article)
+// The build supplies the headings, anchors and downloads. Only import models near the viewport.
+for (const article of models.querySelectorAll('article')) {
     observer.observe(article)
-    if ('#' + article.id === location.hash) {
-        article.scrollIntoView()
-    }
 }
 
 let local
@@ -213,8 +205,7 @@ async function showLocal(files) {
             throw new Error('Choose one non-empty STEP, WRL, IGES or ASCII BREP file.')
         }
         message.textContent = 'Opening ' + file.name + '…'
-        const article = section(file.name.replace(/\.[^.]+$/, ''), file.name)
-        article.querySelector('[download]').remove()
+        const article = localSection(file.name)
         const remove = article.querySelector('.remove')
         remove.hidden = false
         const viewer = await display(article, file)

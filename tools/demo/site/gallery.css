@@ -390,10 +390,32 @@ canvas:active {
     position: absolute;
     inset: 0;
     display: grid;
-    place-items: center;
+    place-content: center;
+    justify-items: center;
+    gap: 18px;
     padding: 24px;
     color: #23395a;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
     text-align: center;
+}
+.loading svg {
+    width: 84px;
+    height: auto;
+    color: #1054e8;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .loading .slice {
+        animation: scan 1.5s ease-in-out infinite alternate;
+    }
+    @keyframes scan {
+        from {
+            transform: translateY(-22px);
+        }
+        to {
+            transform: translateY(22px);
+        }
+    }
 }
 .facts {
     display: grid;
@@ -431,6 +453,9 @@ summary {
     font-weight: 560;
     cursor: pointer;
     list-style: none;
+}
+details[inert] {
+    color: var(--muted);
 }
 summary::-webkit-details-marker {
     display: none;

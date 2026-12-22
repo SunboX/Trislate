@@ -29,7 +29,7 @@ function attribute(tag, name) {
 
 /**
  * Checks the gallery from the URL of a directory page, where an absolute link would lose the project prefix.
- * @param {string} html Rendered page, including its model catalog.
+ * @param {string} html Built page as delivered before JavaScript executes.
  * @param {URL} page Browser location of the page.
  * @param {URL} base Project URL shared by the root and all format pages.
  * @param {string[]} extensions Accepted suffixes for this format, including the leading dot.
@@ -48,7 +48,9 @@ function checkPage(html, page, base, extensions) {
         for (const [tag] of html.matchAll(tags)) {
             const url = attribute(tag, key)
             if (url) {
-                links.add(new URL(url, page).href)
+                const asset = new URL(url, page)
+                asset.searchParams.delete('v')
+                links.add(asset.href)
             }
         }
         for (const target of targets) {
@@ -66,16 +68,26 @@ function checkPage(html, page, base, extensions) {
         assert.ok(accept?.includes(ext), `${page.pathname} should accept ${ext}`)
     }
     assert.doesNotMatch(html, /<select\b|Jump to example/i)
-    const catalog = html.match(/<script type="application\/json" id="catalog">([^<]+)<\/script>/)
-    assert.ok(catalog, page.pathname)
+    assert.doesNotMatch(html, /\{\{\w+\}\}/)
+    // Nothing in a template occupies space. The actual model stages must precede the footer on first paint.
+    const gallery = html.match(/<div id="models">([\s\S]*?)<\/div>\s*<footer>/)
+    assert.ok(gallery, page.pathname)
+    assert.doesNotMatch(gallery[1], /<template\b/)
     const files = new Set()
-    for (const { file, name } of JSON.parse(catalog[1])) {
-        assert.ok(name.trim(), file)
+    for (const [, tag, content] of gallery[1].matchAll(/(<article\b[^>]*>)([\s\S]*?)<\/article>/g)) {
+        const download = content.match(/<a\s[^>]*\bdownload=[^>]+>/)?.[0]
+        assert.ok(download, page.pathname)
+        const file = attribute(download, 'download')
         assert.ok(file && path.basename(file) === file && extensions.includes(path.extname(file).toLowerCase()), `${page.pathname} ${file}`)
+        assert.equal(new URL(attribute(download, 'href'), page).href, new URL('models/' + file, base).href)
+        assert.equal(attribute(tag, 'id'), path.parse(file).name)
+        assert.match(content, /<h2>[^<]+<\/h2>/)
+        assert.match(content, /class="stage"[\s\S]*<canvas\b[\s\S]*class="loading" role="status"/)
         assert.ok(!files.has(file), 'Duplicate model ' + file)
         files.add(file)
     }
     assert.ok(files.size > 0, page.pathname)
+    assert.ok(html.includes('<span>' + files.size + ' models</span>'), page.pathname)
     return files
 }
 

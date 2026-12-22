@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{{format}} model gallery · Trislate</title>
         <link rel="icon" href="{{root}}trislate-mark.svg" type="image/svg+xml" />
-        <link rel="stylesheet" href="{{root}}gallery.css" />
+        <link rel="stylesheet" href="{{root}}gallery.css?v={{styleVersion}}" />
         <script type="importmap">
             {
                 "imports": {
@@ -14,8 +14,13 @@
                 }
             }
         </script>
-        <script type="module" src="{{root}}docs/theme.mjs"></script>
-        <script type="module" src="{{root}}gallery.mjs"></script>
+        <noscript>
+            <style>
+                #status, .panel, .actions button, details { display: none; }
+            </style>
+        </noscript>
+        <script type="module">{{theme}}</script>
+        <script type="module" src="{{root}}gallery.mjs?v={{scriptVersion}}"></script>
     </head>
     <body>
         <svg aria-hidden="true" style="position: absolute; width: 0; height: 0">
@@ -68,8 +73,7 @@
                 <span></span><button class="icon" aria-label="Dismiss"><svg aria-hidden="true"><use href="#close"/></svg></button>
             </div>
             <noscript>Enable JavaScript to view and open models.</noscript>
-            <script type="application/json" id="catalog">{{examples}}</script>
-            <div id="models"></div>
+            <div id="models">{{examples}}</div>
             <footer>
                 <a href="{{root}}docs/">Documentation</a>
                 <a href="{{root}}examples/">Examples</a>
@@ -81,43 +85,6 @@
         </main>
         <div id="drop" hidden>Drop a model to open it locally</div>
         <dialog aria-label="Expanded model"></dialog>
-        <template id="model">
-            <article>
-                <header class="heading">
-                    <div class="title"><h2></h2><p></p></div>
-                    <div class="actions">
-                        <button class="action reset" disabled><svg aria-hidden="true"><use href="#reset"/></svg>Reset view</button>
-                        <button class="action wire" aria-pressed="false" disabled><svg aria-hidden="true"><use href="#cube"/></svg>Wireframe</button>
-                        <a class="action primary" download><svg aria-hidden="true"><use href="#download"/></svg>Download</a>
-                        <button class="action remove" hidden><svg aria-hidden="true"><use href="#close"/></svg>Close</button>
-                    </div>
-                </header>
-                <section class="panel">
-                    <header>
-                        <img src="{{root}}trislate-mark.svg" width="30" height="30" alt="" />
-                        <strong>Trislate</strong><span>JavaScript</span>
-                        <button class="expand icon" aria-label="Expand view" title="Expand view" aria-pressed="false">
-                            <svg aria-hidden="true"><use href="#expand"/></svg><svg aria-hidden="true"><use href="#shrink"/></svg>
-                        </button>
-                    </header>
-                    <div class="stage">
-                        <canvas></canvas>
-                        <span class="loading" role="status">Loading model…</span>
-                    </div>
-                    <div class="facts">
-                        <span><svg aria-hidden="true"><use href="#layers"/></svg>Meshes <b>–</b></span>
-                        <span><svg aria-hidden="true"><use href="#cube"/></svg>Vertices <b>–</b></span>
-                        <span><svg aria-hidden="true"><use href="#triangle"/></svg>Triangles <b>–</b></span>
-                        <span><svg aria-hidden="true"><use href="#timer"/></svg>Import <b>–</b></span>
-                    </div>
-                </section>
-                <details>
-                    <summary>
-                        <svg aria-hidden="true"><use href="#info"/></svg>Model details<svg aria-hidden="true"><use href="#down"/></svg>
-                    </summary>
-                    <dl></dl>
-                </details>
-            </article>
-        </template>
+        <template id="model">{{local}}</template>
     </body>
 </html>

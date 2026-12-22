@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { brepModels } from './brep.mjs'
@@ -82,15 +83,43 @@ for (const path of pages) {
     await copyFile(new URL(path, root), join(output, path))
 }
 
-const template = await readFile(new URL('index.html', source), 'utf8')
+/**
+ * Keep the HTML and its controls in sync when a browser has cached an earlier deployment.
+ * @param {string} file Path of the stylesheet or script relative to the gallery source.
+ * @returns {Promise<string>} Short content hash for the asset URL.
+ */
+async function version(file) {
+    return createHash('sha256').update(await readFile(new URL(file, source))).digest('hex').slice(0, 12)
+}
+
+const card = await readFile(new URL('model.html', source), 'utf8')
+
+/**
+ * Reserve the complete viewer layout before any scripts run. Local files reuse a blank copy.
+ * @param {string} [name=''] Validated model title, empty for the local template.
+ * @param {string} [file=''] Validated basename, empty for the local template.
+ * @returns {string} Model markup with project-relative URLs resolved later for each route.
+ */
+function modelCard(name = '', file = '') {
+    const eye = viewpoints.get(file)
+    const id = file ? ` id="${file.split('.')[0]}"` : ''
+    const view = eye ? ` data-eye="${JSON.stringify(eye)}"` : ''
+    return card.replace('{{attributes}}', id + view).replaceAll('{{name}}', name).replaceAll('{{file}}', file)
+}
+
+const template = (await readFile(new URL('index.html', source), 'utf8'))
+    .replace('{{styleVersion}}', await version('gallery.css'))
+    .replace('{{scriptVersion}}', await version('gallery.mjs'))
+    .replace('{{theme}}', await readFile(new URL('docs/theme.mjs', root), 'utf8'))
+    .replace('{{local}}', modelCard())
 for (const [format, entries] of galleries) {
-    const catalog = []
+    const cards = []
     for (const { name, file, data } of entries) {
         if (!/^[a-z0-9-]+\.(step|wrl|brep|igs|iges)$/.test(file) || !/^[a-z0-9 -]+$/i.test(name)) {
             throw new Error(`Invalid gallery entry: ${file}`)
         }
         await writeFile(join(output, 'models', file), data, { flag: 'wx' })
-        catalog.push({ file, name, eye: viewpoints.get(file) })
+        cards.push(modelCard(name, file))
     }
     const links = Array.from(galleries.keys(), (key) => {
         const current = key === format ? ' aria-current="page"' : ''
@@ -98,7 +127,7 @@ for (const [format, entries] of galleries) {
     })
     const html = template
         .replace('{{navigation}}', links.join('\n'))
-        .replace('{{examples}}', JSON.stringify(catalog))
+        .replace('{{examples}}', cards.join(''))
         .replaceAll('{{format}}', format.toUpperCase())
         .replace('{{count}}', String(entries.length))
     await mkdir(join(output, format))
