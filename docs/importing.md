@@ -3,7 +3,7 @@
 Use `ReadFile` when your app accepts several formats. Give it the file extension and the contents of the file.
 The result contains plain JavaScript arrays that you can pass to your renderer or process in Node.js.
 
-[Node.js quick start](../README.md#quick-start) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
+[Node.js quick start](../README.md#quick-start) · [Browser via jsDelivr](#open-a-local-file-in-the-browser) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
 
 ## Install
 
@@ -25,20 +25,26 @@ The [generated scenes](../test/testfiles/README.md) are separate from the npm pa
 
 ## Open a local file in the browser
 
-For a page without a bundler, copy the contents of `node_modules/trislate/dist/src/`
-into a `trislate/` directory next to this HTML page. In a source checkout, use [`dist/src/`](../dist/src/).
-Serve the page and modules over HTTP or HTTPS. Keep `index.mjs`, `chunk.mjs` and `mesh-worker.mjs` together
-so the browser can resolve their relative URLs. With a bundler, import from `'trislate'` instead.
+### Import directly from jsDelivr
+
+Save the following page as `index.html`, open it in your browser and choose a STEP, IGES, BREP or VRML file.
+The browser loads the prebuilt ES modules from jsDelivr. The URL pins version `1.0.0` so new releases
+do not change the example. The selected file stays on your device.
 
 ```html
-<label>Open a model <input type="file" accept=".step,.stp,.iges,.igs,.brep,.wrl,.vrml"></label>
-<output></output>
+<!doctype html>
+<meta charset="utf-8">
+<title>Open a CAD file with Trislate</title>
+<label>Open a model <input type="file" accept=".step,.stp,.iges,.igs,.brep,.wrl,.vrml" disabled></label>
+<output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from './trislate/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs'
 
     const input = document.querySelector('input')
     const output = document.querySelector('output')
+    input.disabled = false
+    output.textContent = ''
 
     input.addEventListener('change', async () => {
         const [file] = input.files
@@ -46,20 +52,44 @@ so the browser can resolve their relative URLs. With a bundler, import from `'tr
             return
         }
 
-        const format = file.name.split('.').pop()
-        const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
-        if (!model.success) {
-            output.textContent = model.error ?? 'Could not read this model'
-            return
-        }
+        input.disabled = true
+        output.textContent = 'Reading model…'
+        try {
+            const format = file.name.split('.').pop()
+            const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
+            if (!model.success) {
+                output.textContent = model.error ?? 'Could not read this model'
+                return
+            }
 
-        const count = model.meshes.length
-        output.textContent = `Loaded ${count} ${count === 1 ? 'mesh' : 'meshes'}`
+            const count = model.meshes.length
+            const triangles = model.meshes.reduce((sum, mesh) => sum + mesh.index.array.length / 3, 0)
+            output.textContent = `${count} ${count === 1 ? 'mesh' : 'meshes'}, ${triangles} ${triangles === 1 ? 'triangle' : 'triangles'}`
+        } catch (error) {
+            output.textContent = error.message ?? 'Could not open this file'
+        } finally {
+            input.disabled = false
+        }
     })
 </script>
 ```
 
-The browser reads the selected file locally. For repeated visits, you can [cache the result in IndexedDB](browser-import-cache.md#reusable-apis).
+Selecting [gear.step](../test/testfiles/step-scenes/gear.step) displays `1 mesh, 280 triangles`.
+For repeated visits, you can [cache the result in IndexedDB](browser-import-cache.md#reusable-apis).
+
+### Host the modules yourself
+
+To run without a CDN or use the default [STEP workers](#progress-and-workers), serve the modules
+from the same origin as the page. Copy `index.mjs`, `chunk.mjs` and `mesh-worker.mjs` from
+`node_modules/trislate/dist/src/` (or [`dist/src/`](../dist/src/) in a checkout) into a `trislate/`
+directory next to `index.html`. Serve the directory containing the page over HTTP or HTTPS.
+Replace the jsDelivr import with this line.
+
+```js
+import { ReadFile } from './trislate/index.mjs'
+```
+
+With a bundler, use `import { ReadFile } from 'trislate'` and pass the same file bytes and options.
 
 ## Supported formats
 

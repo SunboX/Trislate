@@ -2,7 +2,7 @@
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-[npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Quick start](#quick-start) · [Browser example](docs/importing.md#open-a-local-file-in-the-browser) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+[npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -46,8 +46,40 @@ node inspect.mjs part.step
 
 Try the [gear from the banner](test/testfiles/step-scenes/gear.step). The script prints `72 faces, 280 triangles`.
 
-In a browser project with a bundler, use the same import and pass `await file.arrayBuffer()` in place of the Node.js buffer.
-For a plain HTML page, copy all three modules from `node_modules/trislate/dist/src/` into one directory and import `ReadFile` from its `index.mjs`.
+## Browser via jsDelivr
+
+Save this as `index.html` and open it in a browser. The page loads Trislate 1.0.0 from jsDelivr and
+turns a VRML square into two triangles. You can try it without npm, a bundler or a CAD file.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Trislate in the browser</title>
+<output>Loading Trislate…</output>
+
+<script type="module">
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs'
+
+    const square = `#VRML V2.0 utf8
+Shape {
+    geometry IndexedFaceSet {
+        coord Coordinate { point [0 0 0, 1 0 0, 1 1 0, 0 1 0] }
+        coordIndex [0, 1, 2, 3, -1]
+    }
+}`
+    const model = await ReadFile('wrl', square)
+    const output = document.querySelector('output')
+    if (model.success) {
+        output.textContent = `${model.meshes[0].index.array.length / 3} triangles`
+    } else {
+        output.textContent = model.error ?? 'Could not read the square'
+    }
+</script>
+```
+
+To try your own model, [open a local file in the browser](docs/importing.md#open-a-local-file-in-the-browser).
+The browser downloads the JavaScript modules from jsDelivr and processes the file locally.
+You can also [host the modules yourself](docs/importing.md#host-the-modules-yourself).
 
 ## Next steps
 
