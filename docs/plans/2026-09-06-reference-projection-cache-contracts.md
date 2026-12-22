@@ -1,0 +1,17 @@
+# Reference projection and cache contracts
+
+The projection descriptor contract accepts expanded knot vectors. Closure probing now derives missing endpoint multiplicities and distinct knots from those vectors before following U closure test and V closure test; compact STEP knot metadata remains authoritative when present. Synthetic rational and non-rational surfaces verify that either representation yields identical projection coordinates.
+
+Local polynomial differentiation limits derivative order by polynomial degree only for non-rational curves. Its rational path and second-order B-spline curve evaluation retain the requested Cartesian order through rational polynomial differentiation. JavaScript now does the same in cached and local curve evaluation, treating unavailable homogeneous derivatives as zero before rational conversion. A degree-one weighted curve with coordinate `2u/(1+u)` therefore retains its nonzero second derivative at both endpoints and inside a cached span.
+
+Source-text performance assertions that required old variable names, exact object field lists, or forbidden rational conversion allocation were replaced with observable contracts: repeated projection cache reuse, caller ownership of returned arrays, exact derivative values, and reuse of fixed-parameter iso sample batches. Reference solver arithmetic takes precedence over a particular implementation layout. Existing exact curve and surface cache tests remain enabled.
+
+The optional curve-cache diagnostic retains its general enable flag and no longer selects curves by literal model coordinates.
+
+The compiled Newton surface projection diagnostic reports both the residual computed by the solver’s surface adaptor and direct geometric-surface evaluation. These two evaluator paths can differ by final rounding bits; solver parity must be checked against the adaptor result.
+
+Local rational surface derivative conversion now follows the precise rational surface differentiation evaluation order: compute one denominator reciprocal, subtract the weight-times-point term before the lower derivative products, and multiply by that reciprocal. The mixed derivative follows the reference first/second axis ordering. Four synthetic quadratic rational and polynomial Newton surface projection cases match the compiled reference solver exactly in both UV and adaptor residual, including a boundary continuation whose near-zero U coordinate previously differed by approximately `4.45e-21`.
+
+Focused validation also compared SO16NB with the corrected rational curve derivative order and the historical degree cap injected only through a temporary Node loader. Both produced the same counts and four face mismatches, excluding that derivative fix as the cause of the separate cylinder-boundary deficit.
+
+The cylinder deficit came from discarding mesh-repair edge tessellation during face-local sampling. Edge refinement divides the shared edge deflection by three and increases the minimum point count when an owner outer wire contains at most two edges. Reference final face polygons retained that amplified parameter sequence, even though the earlier edge-discretization diagnostic still reported the original sequence. The shared-edge sampler now exposes retained parameters alongside positions; the pcurve sampler accepts those parameters directly, preserving the shared tessellation while evaluating the current face's stored pcurve. A focused regression checks the reference retained sequence, stored UVs, reversed edge order, and independent returned arrays.

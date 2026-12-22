@@ -1,0 +1,311 @@
+#VRML V2.0 utf8
+
+Transform {
+  translation -2.4 0 -1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+DEF Tile Shape {
+  appearance Appearance { material Material { diffuseColor 0.22 0.73 0.61 } }
+  geometry IndexedFaceSet {
+    solid TRUE
+    coord Coordinate { point [
+      0.5 -0.085 0,
+      0.25 -0.085 -0.433013,
+      -0.25 -0.085 -0.433013,
+      -0.5 -0.085 0,
+      -0.25 -0.085 0.433013,
+      0.25 -0.085 0.433013,
+      0.5 0.085 0,
+      0.25 0.085 -0.433013,
+      -0.25 0.085 -0.433013,
+      -0.5 0.085 0,
+      -0.25 0.085 0.433013,
+      0.25 0.085 0.433013
+    ] }
+    coordIndex [
+      0 1 7 6 -1,
+      1 2 8 7 -1,
+      2 3 9 8 -1,
+      3 4 10 9 -1,
+      4 5 11 10 -1,
+      5 0 6 11 -1,
+      5 4 3 2 1 0 -1,
+      6 7 8 9 10 11 -1
+    ]
+  }
+}
+  ]
+}
+Transform {
+  translation -1.6 0 -1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -0.8 0 -1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0 0 -1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0.8 0 -1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 1.6 0 -1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 2.4 0 -1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -2.4 0 -0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -1.6 0 -0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -0.8 0 -0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0 0 -0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0.8 0 -0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 1.6 0 -0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 2.4 0 -0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -2.4 0 0
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -1.6 0 0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -0.8 0 0
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0 0 0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0.8 0 0
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 1.6 0 0.462
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 2.4 0 0
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -2.4 0 0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -1.6 0 1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -0.8 0 0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0 0 1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0.8 0 0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 1.6 0 1.386
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 2.4 0 0.924
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -2.4 0 1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -1.6 0 2.31
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation -0.8 0 1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0 0 2.31
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 0.8 0 1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 1.6 0 2.31
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}
+Transform {
+  translation 2.4 0 1.848
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Tile
+  ]
+}

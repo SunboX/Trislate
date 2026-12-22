@@ -1,0 +1,11 @@
+# Reference cylinder projection cache order
+
+Projected line construction projects its endpoints before two interior probes. Its previous edge's endpoint cache supplies a saved periodic parameter to seam correction. Seeded surface projection freshly projects analytic cylinder points, while the saved UV selects which periodic representative survives. The resulting endpoints must be aligned before 2D line construction: translating the completed line by a period can produce a different low bit in its origin and alter Delaunay connectivity.
+
+The first divergent transfer had exact reference/source cylinder and circle frames. Meshing requested a circular edge before the preceding transfer edges. The existing predecessor graph retained the correct transfer dependencies, but lazy preparation supported only B-spline surfaces, leaving cylinder endpoint seeds empty. Supporting accepted analytic cylinder pcurves in that same lazy preparation replays the predecessors before the dependent request, independently of mesh-job visitation order.
+
+`reference-cylinder-pcurve-domain.mjs` supplies the same authoritative interval to lazy preparation and active analytic sampling. Axial line parameters remain in working units through pcurve construction; converting to document parameters and back is avoided. Surface-local owner matching includes the complete cylinder frame and radius, including when worker-style structured cloning rematerializes owner records.
+
+The stage regression asks for a dependent circle first, compares its complete reference pcurve sample sequence exactly, and repeats on a cloned mesh job. Public rendering regressions cover repeated occurrences at default and custom budgets. Neighbor controls cover independent axial line origins, short and long angular ranges, opposed circle frames, bound sense, millimeter/inch/foot output, full closed cylinders, and existing rendered cylinder samples.
+
+The two former strip preferences based on small radius, exact line/circle counts, edge-owner surface combinations, orientation combinations, and fitted angular limits were removed. Ordinary cylindrical bands now reach the generic reference pcurve/classifier algorithm instead of using those preferences.

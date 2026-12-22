@@ -1,0 +1,7 @@
+# B-spline boundary projection
+
+When the straight-line test fails, the projector makes one pass over the isoparametric boundaries. It visits the lower and upper U boundaries, then the lower and upper V boundaries. Each boundary claims its exact endpoints first. The projector skips targets outside the boundary's 3D bounding box before searching for distance extrema. A strict improvement in summed squared endpoint distance selects a new boundary. If an interior source point later rejects that boundary, the general projection walk still uses its endpoint UVs.
+
+The JavaScript implementation carries these results through one pcurve construction. The existing finite positive-weight pole hull enlarged by linear tolerance contains the reference spline box. A point strictly outside it can skip the extrema search. An accepted open-support iso supplies its varying parameter directly to interpolation. Closed supports retain their midpoint-insertion walk. Projection diagnostics and observer callbacks retain the full evaluation sequence.
+
+The generated reference regressions compare cubic poles, selected endpoint UVs, forward and reversed source curves, rational boundaries and mutations between calls. The recorded Tork import previously requested 5,864 boundary endpoint projections. The initial implementation of the retained search and bounding check requested 249 and skipped 134 general surface walks. Equivalent counters on M8 changed from 2,100 requests to 182 and on the PCB 0805 from 1,024 to 90.

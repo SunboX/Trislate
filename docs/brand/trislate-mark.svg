@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+    <title id="title">Trislate</title>
+    <g id="mark">
+        <path fill="#1274ed" d="M8 36 64 4l56 32v24L84 81v33l-20 11.5L44 114V81L8 60Z"/>
+        <path fill="#00d9cd" d="M8 36 64 4v64Z"/>
+        <path fill="#17b6f6" d="M64 4 120 36 64 68Z"/>
+        <path fill="#0b92ff" d="M8 36h112L64 68Z"/>
+        <path fill="#3057ef" d="M8 36 64 68v57.5L44 114V81L8 60Z"/>
+        <path fill="#2278ff" d="M8 36 64 68 44 81Z"/>
+        <path fill="#3831c7" d="M44 81 64 125.5 44 114Z"/>
+        <path fill="#1435af" d="M64 68 120 36v24L84 81v33l-20 11.5Z"/>
+        <path fill="#2744e2" d="M64 68 120 36 84 81Z"/>
+        <path fill="#1363ef" d="M64 68 84 81 64 125.5Z"/>
+    </g>
+</svg>

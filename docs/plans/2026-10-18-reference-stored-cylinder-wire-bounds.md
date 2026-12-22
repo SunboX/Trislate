@@ -1,0 +1,11 @@
+# Stored cylinder pcurve support bounds
+
+The previous four-edge cylinder branch selected a support interval using an exact line/circle sequence, occurrence orientations, connector/radius ratios, and rail sweep thresholds. Those conditions did not follow the reference bounding algorithm and have been removed.
+
+Reference shape bounding box expansion restricts a non-planar face surface adaptor to the face. UV bounds unions 2D curve bounds boxes of all stored edge pcurves. Periodic wire shift correction has already translated each complete pcurve into the continuous wire period. Consequently the existing cylinder stored-pcurve helper now handles analytic line/circle wires as well as spline wires. It derives increasing transferred edge ranges, generates the reference endpoint pcurve, applies the existing coefficient-level period alignment, and unions endpoints and retained poles. The final surface support box includes Cartesian angular extrema within that UV interval.
+
+Reference sources: shape bounding box calculation non-planar face branch, surface adaptor initialization, UV bounding box expansion, and periodic wire shift correction. The existing rule excluding face-owned 3D edge boxes once a surface support box is available remains intact.
+
+`reference-cylinder-stored-wire-bounds.test.mjs` covers thin and wide patches, an extra split rail, and a transformed patch exceeding half a period. All four failed before the analytic-wire guard was removed. Each verifies the raw support box against the reference trace and the complete public result against dist: retained nodes, unused nodes, normals, oriented connectivity, metadata, and hierarchy. The diagnostic API uses float geometry buffers, which are separately verified against explicitly float-converted dist output before its bounds trace is used.
+
+Cone and periodic spline bounds controls remain green, as do the existing complete C0805/SOP results and circular classifier controls. A fresh hose-fitting audit still reports 2970/3142 versus 3060/3244. Its raw box agrees with reference, and substituting the exact reference meshing budget leaves the residual unchanged. Its first count divergence occurs on cone faces before the torus faces; that residual is tracked separately and is not evidence for changing the torus support bounds.

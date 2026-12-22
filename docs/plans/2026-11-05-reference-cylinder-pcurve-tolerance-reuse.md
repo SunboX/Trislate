@@ -1,0 +1,17 @@
+# Reference cylinder pcurve reuse across projection tolerances
+
+The importer reconstructs stored cylindrical pcurves while preparing topology, bounding faces and sampling meshes. It already retains results for exactly equal inputs. Line fitting and the spacing check on projected 2D points establish when the importer can reuse a result after the tolerance changes.
+
+For a regular accepted chord, line fitting checks every source sample's distance to the surface normal. A new effective tolerance at least as large as the observed maximum accepts the same chord. Its analytic endpoint projection and periodic branch are unchanged because geometry, intervals, working units and endpoint seeds remain exact cache inputs.
+
+For a regular rejected chord, any tolerance strictly below the measured distance at the failing sample will reject the chord no later than that sample. The projection uses the analytic cylinder equations both for a fresh point and for a search starting from the previous UV. Interpolation becomes independent of the original tolerance when the 2D point spacing check replaces it with `0.9 × √(minimum squared distance)`. The importer reconstructs the curve as usual if all control points coincide, the minimum squared distance is unavailable or nonfinite, or the normal is singular. It also retains the original behavior for unknown producers, changes in geometry or continuation, diagnostics and callbacks.
+
+Only privately constructed context options enable these proofs. A changing caller-owned getter is observable: an extra read can select the opposite reference line fitting branch. Direct or foreign option objects therefore keep their original read sequence and exact-input retention. The constructor supplies the proof policy only after copying the tolerance and unit fields into ordinary own data properties.
+
+The retained arrays belong to the existing private generated-pcurve cache. Every lookup still creates independently mutable root/adaptor objects. The cache stores only the measured distance and whether interpolation depends on the original tolerance. Its lifetime remains limited to the current synchronous import scope.
+
+Validation must cover raw coefficient and adaptor comparisons, foreign getter observations, independent adaptors and hidden UV provenance, structurally varied polynomial/rational/periodic geometry, all gallery settings, real mesh workers and both required repository suites. Warm import benchmarks exclude engine loading and rendering.
+
+Before integration, the implementation matched 8,064 live reference coefficient/adaptor comparisons covering polynomial, rational and periodic B-splines, including trims crossing a period. All 233 default gallery imports matched completely. Focused tests also compare stored 2D curve coefficients against the reference, preserve independent adaptors and UV provenance, and exercise the changing-getter regression.
+
+Three balanced `0603` runs consistently saved a paired median of about 4–5 ms per warm import. The final getter-safe run measured medians of 92.25 ms before this change, 87.5 ms with it and 37.1 ms for WASM, with one identical full-result digest across engines. The paired gain was 4.7 ms (40 of 48 pairs; bootstrap 95% interval 2.6–6.5 ms). Absolute timings varied between runs. The larger LQFP64 comparison remained within measurement noise. These results support a modest import improvement; they do not establish WASM speed or end-to-end rendering-time parity.

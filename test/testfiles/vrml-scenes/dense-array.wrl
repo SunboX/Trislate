@@ -1,0 +1,3285 @@
+#VRML V2.0 utf8
+
+Transform {
+  translation -4.37 0 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+DEF Spindle Shape {
+  appearance Appearance { material Material { diffuseColor 0.26 0.30 0.44 } }
+  geometry IndexedFaceSet {
+    solid TRUE
+    coord Coordinate { point [
+      0.18 -0.375 0,
+      0.173867 -0.375 -0.046587,
+      0.155885 -0.375 -0.09,
+      0.127279 -0.375 -0.127279,
+      0.09 -0.375 -0.155885,
+      0.046587 -0.375 -0.173867,
+      0 -0.375 -0.18,
+      -0.046587 -0.375 -0.173867,
+      -0.09 -0.375 -0.155885,
+      -0.127279 -0.375 -0.127279,
+      -0.155885 -0.375 -0.09,
+      -0.173867 -0.375 -0.046587,
+      -0.18 -0.375 0,
+      -0.173867 -0.375 0.046587,
+      -0.155885 -0.375 0.09,
+      -0.127279 -0.375 0.127279,
+      -0.09 -0.375 0.155885,
+      -0.046587 -0.375 0.173867,
+      0 -0.375 0.18,
+      0.046587 -0.375 0.173867,
+      0.09 -0.375 0.155885,
+      0.127279 -0.375 0.127279,
+      0.155885 -0.375 0.09,
+      0.173867 -0.375 0.046587,
+      0.08 0.375 0,
+      0.077274 0.375 -0.020706,
+      0.069282 0.375 -0.04,
+      0.056569 0.375 -0.056569,
+      0.04 0.375 -0.069282,
+      0.020706 0.375 -0.077274,
+      0 0.375 -0.08,
+      -0.020706 0.375 -0.077274,
+      -0.04 0.375 -0.069282,
+      -0.056569 0.375 -0.056569,
+      -0.069282 0.375 -0.04,
+      -0.077274 0.375 -0.020706,
+      -0.08 0.375 0,
+      -0.077274 0.375 0.020706,
+      -0.069282 0.375 0.04,
+      -0.056569 0.375 0.056569,
+      -0.04 0.375 0.069282,
+      -0.020706 0.375 0.077274,
+      0 0.375 0.08,
+      0.020706 0.375 0.077274,
+      0.04 0.375 0.069282,
+      0.056569 0.375 0.056569,
+      0.069282 0.375 0.04,
+      0.077274 0.375 0.020706
+    ] }
+    coordIndex [
+      0 1 25 24 -1,
+      1 2 26 25 -1,
+      2 3 27 26 -1,
+      3 4 28 27 -1,
+      4 5 29 28 -1,
+      5 6 30 29 -1,
+      6 7 31 30 -1,
+      7 8 32 31 -1,
+      8 9 33 32 -1,
+      9 10 34 33 -1,
+      10 11 35 34 -1,
+      11 12 36 35 -1,
+      12 13 37 36 -1,
+      13 14 38 37 -1,
+      14 15 39 38 -1,
+      15 16 40 39 -1,
+      16 17 41 40 -1,
+      17 18 42 41 -1,
+      18 19 43 42 -1,
+      19 20 44 43 -1,
+      20 21 45 44 -1,
+      21 22 46 45 -1,
+      22 23 47 46 -1,
+      23 0 24 47 -1,
+      23 22 21 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 -1,
+      24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 -1
+    ]
+  }
+}
+  ]
+}
+Transform {
+  translation -3.91 0.144819 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.262051 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.329363 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.333932 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.274889 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.16348 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.020928 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.12561 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.24822 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.323545 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.337235 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.286684 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.18152 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.041777 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.105924 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.233447 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.316499 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.339259 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.297392 -4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.198872 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.062468 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.085836 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.217789 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.308253 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.339997 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.306972 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.21547 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.082921 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.065423 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.201305 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.298839 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.339445 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.315387 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.23125 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.10306 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.044762 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.184058 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.288291 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.337605 -3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.322607 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.246154 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.122808 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.023931 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.166112 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.276649 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.334485 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.328603 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.260123 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.142091 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.003009 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.147537 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.263958 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.330097 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.333353 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.273107 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.160835 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.017924 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.128402 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.250267 -3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.324457 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.336839 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.285055 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.178968 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.038789 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.10878 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.235626 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.317586 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.339048 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.295921 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.196423 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.059507 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.088745 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.220091 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.309511 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.33997 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.305666 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.213133 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.079999 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.068374 -2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.203722 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.300262 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.339603 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.314251 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.229035 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.100188 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.047744 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.186581 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.289875 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.337948 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.321644 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.244068 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.119997 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.026932 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.168731 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.278388 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.335012 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.327818 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.258175 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.139351 -2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.006019 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.150242 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.265845 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.330805 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.332748 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.271304 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.158177 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.014918 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.131183 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.252294 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.325344 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.336417 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.283403 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.176402 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.035798 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.111627 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.237786 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.318648 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.338809 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.294428 -2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.193959 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.056542 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.091647 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.222377 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.310745 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.339917 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.304336 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.21078 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.077071 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.071319 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.206124 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.301662 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.339735 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.31309 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.226802 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.097309 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.050721 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.189089 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.291436 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.338265 -1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.320656 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.241963 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.117177 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.029931 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.171337 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.280104 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.335513 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.327007 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.256207 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.136601 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.009027 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.152936 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.267711 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.331487 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.332117 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.269479 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.155507 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.011911 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.133954 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.254302 -1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.326205 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.335968 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.281729 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.173823 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.032803 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.114465 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.239928 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.319686 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.338544 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.292911 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.19148 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.053572 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.094541 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.224644 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.311954 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.339837 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.302982 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.20841 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.074137 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.074259 -0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.208509 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.303039 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.339841 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.311904 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.224551 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.094421 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.053695 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.191583 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.292975 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.338556 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.319643 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.239839 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.114347 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.032928 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.17393 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.281799 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.335987 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.32617 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.254219 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.13384 -0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.012035 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.155618 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.269555 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.332144 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.33146 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.267634 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.152824 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.008903 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.136715 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.256289 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.327041 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.335492 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.280034 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.17123 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.029807 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.117294 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.242051 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.320698 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.338253 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.291372 0.23
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.188985 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.050598 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.097428 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.226895 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.313138 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.33973 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.301605 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.206024 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.071197 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.077193 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.210878 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.304392 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.339919 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.310694 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.222282 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.091526 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.056665 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.194062 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.29449 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.33882 0.69
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.318605 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.237697 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.111509 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.035922 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.176509 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.283472 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.336435 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.325307 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.25221 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.131068 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.015043 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.158287 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.271379 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.332774 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.330776 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.265767 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.15013 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.005894 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.139465 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.258257 1.15
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.327851 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.334991 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.278316 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.168623 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.026808 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.120114 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.244155 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.321685 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.337935 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.289809 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.186476 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.04762 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.100308 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.229127 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.314299 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.339597 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.300204 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.203622 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.068252 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.080121 1.61
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.21323 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.30572 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.339972 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.309459 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.219996 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.088625 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.05963 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.196525 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.295983 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.339057 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.317542 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.235536 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.108661 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.038913 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.179074 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.285123 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.336856 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.32442 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.250182 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.128286 2.07
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.018048 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.160945 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.273181 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.333378 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.330067 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.26388 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.147424 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.002885 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.142204 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.260204 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.328635 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.334463 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.276576 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.166003 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.023807 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.122925 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.24624 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.322647 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.33759 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.288224 2.53
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.183953 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.044638 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.103179 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.231342 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.315434 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.339437 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.298779 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.201204 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.065301 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.083042 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.215566 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.307025 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.339997 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.308201 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.217693 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.085716 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.06259 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.198973 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.297452 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.339268 2.99
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.316454 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.233356 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.105805 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.041901 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.181626 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 0.286751 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.337251 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.323506 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.248134 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.125494 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.021053 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.163589 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 -0.274962 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.333956 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.329332 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.261972 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.144706 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.000125 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.144932 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 0.262131 3.45
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 0.329394 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 0.333909 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 0.274815 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 0.16337 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 0.020804 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.125726 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 -0.248305 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 -0.323583 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 -0.337219 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 -0.286617 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 -0.181414 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 -0.041653 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.106043 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 0.233538 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 0.316545 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 0.339251 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 0.297331 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 0.198771 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 0.062345 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.085957 3.91
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -4.37 -0.217885 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.91 -0.308306 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -3.45 -0.339996 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.99 -0.306918 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.53 -0.215373 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -2.07 -0.0828 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.61 0.065546 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -1.15 0.201406 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.69 0.298898 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation -0.23 0.339452 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.23 0.315341 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 0.69 0.231158 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.15 0.102941 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 1.61 -0.044886 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.07 -0.184163 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.53 -0.288357 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 2.99 -0.33762 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.45 -0.322568 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 3.91 -0.246067 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}
+Transform {
+  translation 4.37 -0.122692 4.37
+  rotation 0 1 0 0
+  scale 1 1 1
+  children [
+USE Spindle
+  ]
+}

@@ -1,0 +1,2 @@
+test/testfiles/step-scenes/*.step text eol=lf
+test/testfiles/vrml-scenes/*.wrl text eol=lf

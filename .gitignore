@@ -1,0 +1,12 @@
+build
+/output/
+node_modules/
+__pycache__
+.idea
+.codex-tmp/
+.playwright-cli/
+.reuse/*
+!.reuse/dep5
+.worktrees
+.DS_Store
+/reference-builds

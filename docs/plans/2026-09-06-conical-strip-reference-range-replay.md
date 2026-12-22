@@ -1,0 +1,15 @@
+# Conical strip range replay
+
+The former false-sense cone strip path contained two fixed triangle-index arrays and always inserted two interior nodes. It also fixed circular rails at the minimum of three segments. Those choices reproduced one default mesh but ignored the requested deflection.
+
+The replacement uses curve tessellation setup's precise curve deflection for circular rail counts, conical step calculation and surface node generation for interior candidates, and the common constrained Delaunay replay for connectivity. Oppositely oriented STEP circles are aligned by continuous angular parameter before constructing the classifier; unwrapping precedes sorting so a periodic-seam crossing remains connected.
+
+The reference whole-shape oracle shows the same four inspected strips changing from 10 vertices and 10 triangles at default deflection to 14 vertices and 16 triangles at absolute deflection 0.5, and 9 vertices and 8 triangles at deflection 2. JavaScript now matches those counts and Float32 vertex sets. The coarse oriented triangle graphs also match exactly. At the finer setting, one inspected interior rectangle still selects the other diagonal; its vertex set is identical. Reference classifier coordinates and the sampled range metric reproduce that reference graph when passed directly to the common triangulator, localizing the remaining difference to reconstructed UV/metric rounding rather than a missing connectivity rule.
+
+The default gallery audit retains all 60 affected cone-strip summaries and total counts. Twenty current planar geometry-summary differences in the same model are outside this cone path and were present before this replacement.
+
+A shared circular edge exposed a second existing rule that doubled the segment count whenever a neighboring cone wire exceeded an arbitrary edge count. Reference transfer diagnostics prove the actual cause: disabling missing seam repair removes the two replacement edge intervals. Missing seam repair selects an endpoint from its two periodic wires, and shell assembly splits the shared rail there. Both replacement edges apply their own circular minimum and angular walk. The count multiplier and edge-count selector have been removed; the sampler now consumes the geometric missing-seam anchor and tessellates each interval independently.
+
+Edge splitting creates a split vertex from its surface pcurve, rather than the original 3D circle. Retaining the continuous owner-wire parameter and evaluating the cone reproduces even the small surface-versus-curve tolerance residual at this new vertex. The public regression covers that shared seam at default, finer, and coarser deflection.
+
+The final broader check matches counts and all 60 Float32 vertex sets at default, absolute 0.5, and absolute 2 deflection. Default and coarse triangle graphs match all 60 strips. At fine deflection, 39 graphs match; the remaining differences retain identical vertices and localize to reference UV and metric rounding, which remains open work.

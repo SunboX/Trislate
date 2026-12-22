@@ -1,0 +1,10 @@
+folder,model,corpus_ordinal,measured_round,order_in_round,engine,original_import_ms,original_round_trip_ms,repeated_import_ms,repeated_round_trip_ms
+pcb-components,WR-FPC0.5-24Z.step,39,1,1,WASM,479.8,2308208.1,440,446.5
+pcb-components,WR-FPC0.5-24Z.step,39,1,2,0.0.70,348.7,363.3,251.5,256.5
+pcb-components,WR-FPC0.5-24Z.step,39,1,3,0.0.71,335.1,342.6,251.7,256.1
+pcb-components,WR-FPC0.5-24Z.step,39,2,1,0.0.70,235.3,240.2,220.6,225.7
+pcb-components,WR-FPC0.5-24Z.step,39,2,2,0.0.71,227.6,233.2,219.3,224
+pcb-components,WR-FPC0.5-24Z.step,39,2,3,WASM,430.6,437.5,425.5,430.7
+pcb-components,WR-FPC0.5-24Z.step,39,3,1,0.0.71,224.1,229.7,210.6,214.9
+pcb-components,WR-FPC0.5-24Z.step,39,3,2,WASM,429.1,436.7,414.7,419.9
+pcb-components,WR-FPC0.5-24Z.step,39,3,3,0.0.70,226.5,233.7,223.7,228

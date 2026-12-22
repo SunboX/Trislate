@@ -1,0 +1,236 @@
+import { BsplineWireShifts } from '../../bspline/wires/shifts.mjs'
+import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurve-endpoints.mjs'
+import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { PeriodicExtrusionBoundary } from './periodic-analytic-boundary-utils.mjs'
+import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
+import { evaluateTrimmedPeriodicPcurveUv } from '../../pcurves/trimmed-pcurve-evaluation.mjs'
+import { EdgeSampleChainUtils } from '../../sampling/edge-sample-chain-utils.mjs'
+
+/**
+ * Composes physical analytic extrusion rails in wire and shared-seam order.
+ * Shell assembly preserves the first original edge when joining open bounds. Mesh generation
+ * then allocates increasing 3D curve polygons and both seam pcurves at their first occurrence.
+ * @param {object} face Source face containing two open periodic rails.
+ * @param {object[]} lower Increasing-U lower rail pieces.
+ * @param {object[]} upper Increasing-U upper rail pieces.
+ * @param {object} settings Source-to-working parameter conversion.
+ * @param {number} cut Lower periodic patch bound.
+ * @param {number} period Supporting curve period.
+ * @param {object} surface Original periodic extrusion support.
+ * @param {number[]} [trimmedDomain=[cut,cut+period]] Independently adjusted rectangular patch bounds.
+ * @returns {object} Physical frontier, oriented constraints and classifier range samples.
+ */
+export function buildPeriodicAnalyticExtrusionFrontier(
+    face,
+    lower,
+    upper,
+    settings,
+    cut,
+    period,
+    surface,
+    trimmedDomain = [cut, cut + period]
+) {
+    const { ordered, scale, seamIdentity } = composePeriodicAnalyticExtrusionWire(
+        face, lower, upper, settings, cut, surface, trimmedDomain
+    )
+    const healed = EdgeSampleChainUtils.healOrderedWire(
+        ordered.map((chain) => ({
+            ...chain,
+            samples: chain.samples.map((sample) => ({
+                ...sample,
+                uv: WorkingUv.read(sample.uv, [1, scale]) ?? [sample.uv[0], sample.uv[1] * scale]
+            }))
+        }))
+    )
+    ordered.forEach((chain, index) => {
+        chain.samples = healed[index].samples.map((sample) => ({
+            ...sample,
+            uv: WorkingUv.retain([sample.uv[0], sample.uv[1] / scale], sample.uv, [1, scale])
+        }))
+        if (chain.piece) {
+            chain.piece.curveSamples = chain.samples
+            PeriodicExtrusionBoundary.refreshPieceTopologySamples(chain.piece)
+        }
+    })
+    const boundaryLoop = []
+    const allocate = PeriodicExtrusionBoundary.createBoundarySampleAllocator(boundaryLoop)
+    const registered = new Set()
+    const constraints = []
+    for (const chain of ordered) {
+        const group = chain.identity === seamIdentity ? ordered.filter((record) => record.identity === seamIdentity) : [chain]
+        for (const record of group) {
+            if (registered.has(record)) {
+                continue
+            }
+            registered.add(record)
+            const nodes = record.samples.map(allocate)
+            for (let index = 1; index < nodes.length; index += 1) {
+                if (nodes[index - 1] === nodes[index]) {
+                    continue
+                }
+                constraints.push(record.reversed ? [nodes[index], nodes[index - 1]] : [nodes[index - 1], nodes[index]])
+            }
+        }
+    }
+    const domainBoundaryUvs = ordered
+        .flatMap((chain) => (chain.reversed ? chain.samples.toReversed() : chain.samples).slice(0, -1))
+        .map((sample) => sample.uv)
+    return {
+        boundaryLoop,
+        uDomain: trimmedDomain.slice(),
+        constraintEdges: constraints,
+        rangeScaleSourceUvs: domainBoundaryUvs,
+        domainBoundaryUvs,
+        boundaryInsertionOrder: 'sum',
+        controlConstraintMode: 'replay',
+        controlInsertionOrder: 'sum',
+        retainedPhysicalChains: ordered
+    }
+}
+
+/**
+ * Builds the stored pcurve occurrences after shell assembly orders the rails, inserts
+ * both seam pcurves, and dispatches the resulting wire into the trimmed UV patch.
+ * Both the boundary analysis bounds walk and the subsequent mesher read these occurrences.
+ * @param {object} face Original periodic extrusion face.
+ * @param {object[]} lower Increasing-U lower rail pieces.
+ * @param {object[]} upper Increasing-U upper rail pieces.
+ * @param {object} settings Transfer units and wire tolerance context.
+ * @param {number} cut Selected periodic seam.
+ * @param {object} surface Original extrusion support.
+ * @param {number[]} trimmedDomain Adjusted U limits of the replacement patch.
+ * @returns {{ordered: object[], scale: number, seamIdentity: object}} Occurrences in the wire traversal.
+ */
+export function composePeriodicAnalyticExtrusionWire(face, lower, upper, settings, cut, surface, trimmedDomain) {
+    const scale = Number(settings.lengthUnitScale) || 1
+    /**
+     * Reads an oriented rail extremity without reversing its 3D curve polygon.
+     * @param {object} entry Entry selected from the current index or cache with `piece`, forward.
+     * @param {boolean} last Last flag in the calculation.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    const endpoint = (entry, last) => entry.piece.topologySamples[last === entry.forward ? entry.piece.topologySamples.length - 1 : 0]
+    const leftLow = endpoint(lower[0], false)
+    const rightLow = endpoint(lower.at(-1), true)
+    const leftHigh = endpoint(upper[0], false)
+    const rightHigh = endpoint(upper.at(-1), true)
+    /**
+     * Reads the independently retained line ordinate.
+     * @param {object} sample Input sample supplying `uv`, `compositionLineParameter`.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    const workingV = (sample) => sample.compositionLineParameter ?? WorkingUv.read(sample.uv, [1, scale])?.[1] ?? sample.uv[1] * scale
+    const seamV = [0.5 * (workingV(leftLow) + workingV(rightLow)), 0.5 * (workingV(leftHigh) + workingV(rightHigh))]
+    const seamIdentity = {}
+    /**
+     * Builds one constant-U pcurve of the shared generated seam.
+     * @param {number} u U coordinate in the surface parameter space.
+     * @param {unknown} low Low used by the operation.
+     * @param {unknown} high High used by the operation.
+     * @param {boolean} reversed Whether the occurrence runs in the opposite direction to the stored curve.
+     * @returns {{ identity: {}, reversed: unknown, samples: unknown[] }} Value.
+     */
+    const seam = (u, low, high, reversed) => ({
+        identity: seamIdentity,
+        reversed,
+        samples: [low, high].map((sample, index) => ({
+            ...sample,
+            parameter: seamV[index],
+            pcurve: {
+                type: 'line',
+                origin: [u, 0, 0],
+                direction: [0, 1 / scale, 0],
+                domain: seamV.slice(),
+                workingUnitPcurve: { type: 'line', origin: [u, 0, 0], direction: [0, 1, 0], domain: seamV.slice() },
+                parameterScaleFactor: [1, scale]
+            },
+            uv: WorkingUv.retain([u, seamV[index] / scale], [u, seamV[index]], [1, scale])
+        }))
+    })
+    const wire = [
+        ...lower.map(({ piece, forward }) => ({ piece, reversed: forward !== piece.topologyForward, samples: piece.curveSamples })),
+        seam(trimmedDomain[1], rightLow, rightHigh, false),
+        ...upper
+            .toReversed()
+            .map(({ piece, forward }) => ({ piece, reversed: forward === piece.topologyForward, samples: piece.curveSamples })),
+        seam(cut, leftLow, leftHigh, true)
+    ]
+    for (const chain of wire) {
+        if (chain.identity === seamIdentity) {
+            chain.samples[1].pcurve = chain.samples[0].pcurve
+        }
+    }
+    const firstBound = face.bounds[0]
+    const reverseSource = (face.sameSense !== false) !== (firstBound.sameSense !== false)
+    const originalEdge = firstBound.edges[reverseSource ? firstBound.edges.length - 1 : 0]
+    const candidates = wire.filter((chain) => chain.piece?.edge.id === originalEdge.id)
+    const firstPiece = candidates.toSorted((first, last) =>
+        first.reversed
+            ? (last.piece.sourceInterval ?? last.piece.domain)[1] - (first.piece.sourceInterval ?? first.piece.domain)[1]
+            : (first.piece.sourceInterval ?? first.piece.domain)[0] - (last.piece.sourceInterval ?? last.piece.domain)[0]
+    )[0]
+    const firstIndex = wire.indexOf(firstPiece)
+    const ordered = [...wire.slice(firstIndex), ...wire.slice(0, firstIndex)]
+    composePeriodicExtrusionPcurves(ordered, surface, settings, trimmedDomain)
+    return { ordered, scale, seamIdentity }
+}
+
+/**
+ * Applies shell assembly's complete-wire centering before patch reassignment.
+ * The original support uses its natural period; wire assignment to surface patches then translates by
+ * the grid interval's computed width, preserving both coefficient transforms.
+ * @param {object[]} wire Stored wire chains with increasing 3D curve sample order.
+ * @param {object} surface Original support.
+ * @param {object} settings Working units and shape-healing precision.
+ * @param {[number, number]} interval Lower periodic cutting line and the corresponding upper bound.
+ * @returns {void} Replaces samples in the supplied wire with their aligned pcurves.
+ */
+function composePeriodicExtrusionPcurves(wire, surface, settings, [cut, upper]) {
+    // Rail ordering uses periodic representatives, but the mesher translates the
+    // original stored coefficients only when periodic wire shift correction joins this complete wire.
+    for (const chain of wire) {
+        if (chain.piece?.unplacedCurveSamples) {
+            chain.samples = chain.piece.unplacedCurveSamples
+        }
+    }
+    const edges = wire.map((chain) => ({
+        ...(chain.piece?.edge ?? {}),
+        start: (chain.reversed ? chain.samples.at(-1) : chain.samples[0]).position,
+        end: (chain.reversed ? chain.samples[0] : chain.samples.at(-1)).position
+    }))
+    const shifted = BsplineWireShifts.fix(
+        edges,
+        wire.map((chain) => (chain.reversed ? chain.samples.toReversed() : chain.samples)),
+        surface,
+        settings
+    )
+    wire.forEach((chain, index) => {
+        chain.samples = chain.reversed ? shifted[index].toReversed() : shifted[index]
+    })
+    const bounds = [Infinity, -Infinity]
+    for (const chain of wire) {
+        const pcurve = chain.samples[0].pcurve
+        const first = chain.samples[0].parameter
+        const last = chain.samples.at(-1).parameter
+        for (const parameter of [first, 0.5 * (first + last), last]) {
+            const u = ProjectedPcurveEvaluation.evaluateParameters(pcurve, parameter)[0]
+            bounds[0] = Math.min(bounds[0], u)
+            bounds[1] = Math.max(bounds[1], u)
+        }
+    }
+    const width = upper - cut
+    const difference = 0.5 * (bounds[0] + bounds[1]) - 0.5 * (cut + upper)
+    const shift =
+        Math.abs(difference) <= 0.5 * width ? 0 : (difference > 0 ? -width : width) * Math.floor(Math.abs(difference) / width + 0.5)
+    if (shift) {
+        for (const chain of wire) {
+            CylinderBoundaryPcurves.translateOrderedPcurveChain(chain.samples, shift)
+        }
+    }
+    for (const chain of wire) {
+        const domain = chain.piece?.domain ?? chain.samples[0].pcurve.domain
+        for (const sample of chain.samples) {
+            sample.uv = evaluateTrimmedPeriodicPcurveUv(sample.pcurve, sample.parameter, domain)
+        }
+    }
+}

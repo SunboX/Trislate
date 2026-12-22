@@ -1,0 +1,13 @@
+# B-spline replay slots and public node publication
+
+The LQFP64 STEP face 26092 at absolute deflection `0.002` and angle `0.5` retains 101 internal source replay slots but has only 100 referenced nodes and 178 triangles. Internal slot 48 becomes unused during control iteration 2. Its stable ID is retained so later replay insertions, canonical UV lookup and reference link lifecycles remain correct.
+
+The reference original full-model meshing pass emits 100 referenced nodes. Its raw XYZ coordinates and full oriented graph were validated exactly against checked-in dist. Each of the five source control-iteration snapshots also agrees exactly with the corresponding referenced UV set and oriented graph: 38, 58, 81, 93 and 100 live nodes. There is no geometric or connectivity divergence at the alleged 101-versus-100 mismatch.
+
+`serializeMeshFaceEntries` already implements triangle collection: every registered boundary slot survives, while only referenced interior slots are appended to public output. Applying that existing serializer to the internal source sample yields the reference 100 nodes and 178 triangles, with maximum point distance `4.65e-15` and maximum normal distance `4.69e-8`.
+
+The private sampler test previously compared its complete internal slot array directly with reference public output and sorted each triangle's vertices, ignoring orientation and normals. It now compares the actual public serialization, retains all original fixture/settings cases, and requires joint XYZ/normal node correspondence plus the full oriented triangle graph and normal distance below `1e-7`. No node deletion, quota, target count or kernel behavior was added to make the assertion pass.
+
+The obsolete small-direct-spline wrapper selected exactly six B-spline edges and a control net no larger than 5 by 5. It has been removed, together with its unused imports and export. The earlier generic B-spline replay dispatch already handles all supported NURBS wires independently of edge and pole counts. Additional code-owned public controls exercise four-edge outer trims, one and two holes, reversed/rotated supports, different deflections and foot output.
+
+At this checkpoint the original strengthened LQFP/CK regression file passes all three tests. Four of the six new public structural controls pass. The rotated/reversed two-hole support at height 2.3 remains red in both output units and is retained as a separate regression for the missing reference face/wire orientation-healing stage. Its reference original-pass output was also validated exactly against dist; this failure is not resolved by deleting or compacting an internal replay slot.

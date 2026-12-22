@@ -1,0 +1,228 @@
+/** Resolves a wire's traversal order in parameter or spatial coordinates. */
+export class PcurveWireOrder {
+    static #MIN_NORMAL_DOUBLE = 2.2250738585072014e-308
+
+    /**
+     * Orders wire edges by the distances between their 2D endpoints.
+     * Wire ordering closes the current chain when that gap is shorter than its next join,
+     * then stitches the resulting loops by their best pair of endpoint gaps.
+     * @param {number[][]} begins Oriented pcurve start points.
+     * @param {number[][]} ends Oriented pcurve end points.
+     * @param {boolean} [keepLoops=false] loop preservation option.
+     * @returns {number[]} Signed one-based edge order.
+     */
+    static resolvePcurveWireOrder(begins, ends, keepLoops = false) {
+        if (!begins.length) {
+            return []
+        }
+        const used = begins.map(() => false)
+        const loops = []
+        let sequence = [1]
+        used[0] = true
+        let first = begins[0]
+        let last = ends[0]
+        for (let usedCount = 1; usedCount < begins.length; usedCount += 1) {
+            const candidate = PcurveWireOrder.#resolveWireOrderCandidate(begins, ends, used, first, last)
+            if (!candidate) {
+                return []
+            }
+            const edge = candidate.index + 1
+            if (candidate.distance <= PcurveWireOrder.#MIN_NORMAL_DOUBLE || candidate.distance < PcurveWireOrder.#squareUvDistance(first, last)) {
+                if (candidate.jointType === 0) {
+                    sequence.push(edge)
+                    last = ends[candidate.index]
+                } else if (candidate.jointType === 1) {
+                    sequence.unshift(edge)
+                    first = begins[candidate.index]
+                } else if (candidate.jointType === 2) {
+                    sequence.push(-edge)
+                    last = begins[candidate.index]
+                } else {
+                    sequence.unshift(-edge)
+                    first = ends[candidate.index]
+                }
+            } else {
+                loops.push(sequence)
+                sequence = [edge]
+                first = begins[candidate.index]
+                last = ends[candidate.index]
+            }
+            used[candidate.index] = true
+        }
+        loops.push(sequence)
+        if (keepLoops) {
+            return loops.flat()
+        }
+        const main = loops.shift()
+        while (loops.length) {
+            const join = PcurveWireOrder.#findLoopJoin(main, loops, begins, ends)
+            const loop = loops.splice(join.loop, 1)[0]
+            const inserted = loop.map((unused, index) => loop[(join.current + index) % loop.length] * (join.direct ? 1 : -1))
+            main.splice(join.main + 1, 0, ...inserted)
+        }
+        return main
+    }
+
+    /**
+     * Runs the same wire ordering walk on three-dimensional curve endpoints.
+     * Mode2D stores coordinate triple points with zero Z; Mode3D uses the identical distance walk.
+     * @param {number[][]} begins Oriented 3D starts in working units.
+     * @param {number[][]} ends Oriented 3D ends in working units.
+     * @param {boolean} [keepLoops=false] loop preservation option.
+     * @returns {number[]} Signed one-based edge order.
+     */
+    static resolveSpatialWireOrder(begins, ends, keepLoops = false) {
+        return PcurveWireOrder.resolvePcurveWireOrder(begins, ends, keepLoops)
+    }
+
+    /**
+     * Resolves nested loop/edge gap selection, preserving its strict tie rules.
+     * @param {number[]} main Signed edge sequence of the current main loop.
+     * @param {number[][]} loops Remaining signed loops.
+     * @param {number[][]} begins Pcurve start points.
+     * @param {number[][]} ends Pcurve end points.
+     * @returns {{loop: number, current: number, main: number, direct: boolean}} Selected splice.
+     */
+    static #findLoopJoin(main, loops, begins, ends) {
+        let bestDistance = Number.MAX_VALUE
+        let best = null
+        for (let loopIndex = 0; loopIndex < loops.length; loopIndex += 1) {
+            const loop = loops[loopIndex]
+            let loopDistance = Number.MAX_VALUE
+            let loopJoin = null
+            for (let current = 0; current < loop.length; current += 1) {
+                const currentFirst = PcurveWireOrder.#signedEndpoint(loop[current], false, begins, ends)
+                const currentLast = PcurveWireOrder.#signedEndpoint(loop[(current + loop.length - 1) % loop.length], true, begins, ends)
+                let gapDistance = Number.MAX_VALUE
+                let gapJoin = null
+                for (let mainIndex = 0; mainIndex < main.length && gapDistance !== 0; mainIndex += 1) {
+                    const mainFirst = PcurveWireOrder.#signedEndpoint(main[mainIndex], true, begins, ends)
+                    const mainLast = PcurveWireOrder.#signedEndpoint(main[(mainIndex + 1) % main.length], false, begins, ends)
+                    const directDistance = PcurveWireOrder.#squareUvDistance(currentFirst, mainFirst) + PcurveWireOrder.#squareUvDistance(currentLast, mainLast)
+                    let reverseDistance = PcurveWireOrder.#squareUvDistance(currentFirst, mainLast) + PcurveWireOrder.#squareUvDistance(currentLast, mainFirst)
+                    let distance
+                    if (directDistance < SQUARED_LINEAR_COINCIDENCE_TOLERANCE || directDistance < 2 * reverseDistance) {
+                        distance = directDistance
+                        reverseDistance = directDistance
+                    } else {
+                        distance = reverseDistance
+                    }
+                    if (distance < gapDistance && Math.abs(gapDistance - distance) > SQUARED_LINEAR_COINCIDENCE_TOLERANCE) {
+                        gapDistance = distance
+                        gapJoin = { main: mainIndex, direct: directDistance <= reverseDistance }
+                    }
+                }
+                if (gapDistance < loopDistance && Math.abs(loopDistance - gapDistance) > SQUARED_LINEAR_COINCIDENCE_TOLERANCE) {
+                    loopDistance = gapDistance
+                    loopJoin = { ...gapJoin, current }
+                }
+            }
+            if (loopDistance < bestDistance && Math.abs(bestDistance - loopDistance) > SQUARED_LINEAR_COINCIDENCE_TOLERANCE) {
+                bestDistance = loopDistance
+                best = { ...loopJoin, loop: loopIndex }
+            }
+        }
+        return best
+    }
+
+    /**
+     * Resolves a signed edge's oriented start or end point.
+     * @param {number} edge Topological edge occurrence, including its retained orientation and curve.
+     * @param {boolean} last Last flag in the calculation.
+     * @param {number[][]} begins Begins used by the operation.
+     * @param {number[][]} ends Ends used by the operation.
+     * @returns {number[]} Value produced by the current operation.
+     */
+    static #signedEndpoint(edge, last, begins, ends) {
+        return (last === edge > 0 ? ends : begins)[Math.abs(edge) - 1]
+    }
+
+    /**
+     * Selects the next edge and joint direction using the pcurve-order tie rules.
+     *
+     * @param {number[][]} begins Oriented pcurve starts.
+     * @param {number[][]} ends Oriented pcurve ends.
+     * @param {boolean[]} used Used-edge flags.
+     * @param {number[]} firstUv Current sequence head.
+     * @param {number[]} lastUv Current sequence tail.
+     * @returns {{index: number, jointType: number, distance: number}|null} Best unused edge.
+     * @private
+     */
+    static #resolveWireOrderCandidate(begins, ends, used, firstUv, lastUv) {
+        let bestJointType = 3
+        let bestDistance = Number.MAX_VALUE
+        let bestIndex = -1
+
+        for (let index = 0; index < begins.length; index += 1) {
+            if (used[index]) {
+                continue
+            }
+
+            const tailToHead = PcurveWireOrder.#squareUvDistance(lastUv, begins[index])
+            const tailToTail = PcurveWireOrder.#squareUvDistance(lastUv, ends[index])
+            const headToTail = PcurveWireOrder.#squareUvDistance(firstUv, ends[index])
+            const headToHead = PcurveWireOrder.#squareUvDistance(firstUv, begins[index])
+            const tailJointType = tailToHead <= tailToTail ? 0 : 2
+            const tailDistance = tailJointType === 0 ? tailToHead : tailToTail
+            const headJointType = headToTail <= headToHead ? 1 : 3
+            const headDistance = headJointType === 1 ? headToTail : headToHead
+            const candidate = PcurveWireOrder.#resolveWireJoint(tailJointType, tailDistance, headJointType, headDistance)
+
+            if (bestDistance > SQUARED_LINEAR_COINCIDENCE_TOLERANCE || candidate.jointType < bestJointType) {
+                const winsByDistance = candidate.distance < bestDistance
+                const winsConnectedTie =
+                    (candidate.distance === bestDistance || candidate.distance < SQUARED_LINEAR_COINCIDENCE_TOLERANCE) && candidate.jointType < bestJointType
+                if (winsByDistance || winsConnectedTie) {
+                    bestJointType = candidate.jointType
+                    bestDistance = candidate.distance
+                    bestIndex = index
+                }
+            }
+        }
+
+        return bestIndex >= 0
+            ? {
+                  index: bestIndex,
+                  jointType: bestJointType,
+                  distance: bestDistance
+              }
+            : null
+    }
+
+    /**
+     * Resolves whether an unused edge joins the sequence head or tail.
+     *
+     * @param {number} tailJointType Tail joint type.
+     * @param {number} tailDistance Squared tail distance.
+     * @param {number} headJointType Head joint type.
+     * @param {number} headDistance Squared head distance.
+     * @returns {{jointType: number, distance: number}} Selected joint.
+     * @private
+     */
+    static #resolveWireJoint(tailJointType, tailDistance, headJointType, headDistance) {
+        if (Math.abs(tailDistance - headDistance) < SQUARED_LINEAR_COINCIDENCE_TOLERANCE) {
+            return tailJointType < headJointType
+                ? { jointType: tailJointType, distance: tailDistance }
+                : { jointType: headJointType, distance: headDistance }
+        }
+        return tailDistance <= headDistance
+            ? { jointType: tailJointType, distance: tailDistance }
+            : { jointType: headJointType, distance: headDistance }
+    }
+
+    /**
+     * Computes coordinate pair squared distance in evaluation order.
+     * @param {number[]} first First sequence in the calculation.
+     * @param {number[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #squareUvDistance(first, second) {
+        const du = first[0] - second[0]
+        const dv = first[1] - second[1]
+        const distance = du * du + dv * dv
+        const dz = first.length > 2 && second.length > 2 ? first[2] - second[2] : 0
+        return dz === 0 ? distance : distance + dz * dz
+    }
+}
+
+const SQUARED_LINEAR_COINCIDENCE_TOLERANCE = 1e-7 * 1e-7

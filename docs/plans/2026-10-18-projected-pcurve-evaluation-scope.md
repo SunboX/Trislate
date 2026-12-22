@@ -1,0 +1,11 @@
+# Projection-walk evaluator lifetime
+
+A full Tork import profile identified repeated construction of the reference B-spline extrema surface lattice during generated-pcurve projection. `projectPointToBsplineSurface` opens a fresh evaluator context when called standalone. Calling it repeatedly from the pcurve generator therefore rebuilt identical point-independent grid values for successive target points.
+
+`buildProjectedBsplineCurveOnSurfaceApproximation` now retains the existing bounded evaluator context for the complete B-spline-surface projection operation. Point-to-surface projection initializes the extrema search once, then runs it separately for each 3D target. The cache keys retain the exact U/V lattice, including signed zero; target distances, seeds, roots, fitting, tolerances and endpoint options are unchanged. No cache escapes the synchronous operation.
+
+The new synthetic regression exercises a quadratic diagonal trim in three scaled/translated frames. Each previously rebuilt one identical lattice four times; each now builds it once. Complete pcurve coefficients, knots and endpoint state remain exactly equal to an explicitly scoped reference. Existing evaluator and reference projection controls pass.
+
+A separate prototype compared twelve complete generated pcurves from six public edge owners, with identical serialized results before and after scoping. The full public import SHA-256 is unchanged: `474ee90dffc81e05cc2a02c68abe7aa07182bc3d3f44a39ce63cf36814cb5ec8`, with 88 meshes, 10304 retained nodes and 11571 triangles. The profiled baseline took 157.8 seconds; the scoped run took 136.9 seconds under concurrent tests. Those wall times include different profiling overhead and machine load, so they are not an isolated speedup measurement.
+
+The settings-only test was not hitting its 70-second timeout: fresh runs took 12.7 and 14.5 seconds. Its actual failure was an obsolete expectation of 1117 owner groups. Reference `TraceStepTopology` confirms 310 faces and 1242 placed edge shapes representing exactly 1119 distinct STEP edge ids. Source owner ids match those reference ids with no additions or omissions; the assertion now records that independently verified count.

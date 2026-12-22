@@ -1,0 +1,234 @@
+/**
+ * @typedef {[string, boolean]} DirectedEdge Edge entity reference and whether the loop follows the edge direction.
+ */
+
+/** Writes small STEP files that contain only faces assembled from generated curves. */
+export class GeneratedStepFaces {
+    /** @type {string[]} */
+    #lines = []
+    /** @type {Map<string, string>} */
+    #vertices = new Map()
+    /** @type {string[]} */
+    #faces = []
+
+    /**
+     * Appends one entity instance.
+     * @param {string} text Entity body without its number.
+     * @returns {string} Entity reference.
+     */
+    add(text) {
+        this.#lines.push(`#${this.#lines.length + 1}=${text};`)
+        return `#${this.#lines.length}`
+    }
+
+    /**
+     * Writes a Cartesian point.
+     * @param {number[]} point XYZ in millimetres.
+     * @returns {string} Entity reference.
+     */
+    point(point) {
+        return this.add(`CARTESIAN_POINT('',(${point.map(GeneratedStepFaces.#real).join(',')}))`)
+    }
+
+    /**
+     * Writes a direction.
+     * @param {number[]} direction XYZ components.
+     * @returns {string} Entity reference.
+     */
+    direction(direction) {
+        return this.add(`DIRECTION('',(${direction.map(GeneratedStepFaces.#real).join(',')}))`)
+    }
+
+    /**
+     * Writes a right-handed placement.
+     * @param {number[]} [origin=[0, 0, 0]] Origin in millimetres.
+     * @param {number[]} [axis=[0, 0, 1]] Local Z direction.
+     * @param {number[]} [reference=[1, 0, 0]] Local X direction.
+     * @returns {string} Entity reference.
+     */
+    placement(origin = [0, 0, 0], axis = [0, 0, 1], reference = [1, 0, 0]) {
+        return this.add(`AXIS2_PLACEMENT_3D('',${this.point(origin)},${this.direction(axis)},${this.direction(reference)})`)
+    }
+
+    /**
+     * Writes a directed straight edge.
+     * @param {number[]} start First vertex.
+     * @param {number[]} end Last vertex.
+     * @returns {DirectedEdge} Forward edge.
+     */
+    line(start, end) {
+        const delta = end.map((value, axis) => value - start[axis])
+        const length = Math.hypot(...delta)
+        const vector = this.add(`VECTOR('',${this.direction(delta.map((value) => value / length))},1.)`)
+        return this.edge(this.add(`LINE('',${this.point(start)},${vector})`), start, end)
+    }
+
+    /**
+     * Writes a circular edge.
+     * @param {number[]} center Circle center.
+     * @param {number} radius Circle radius.
+     * @param {number[]} start First vertex.
+     * @param {number[]} end Last vertex, equal to the first for a full circle.
+     * @param {{axis?: number[], reference?: number[]}} [frame={}] Circle axis and zero-angle direction.
+     * @returns {DirectedEdge} Forward edge.
+     */
+    arc(center, radius, start, end, frame = {}) {
+        const placement = this.placement(center, frame.axis, frame.reference)
+        return this.edge(this.add(`CIRCLE('',${placement},${GeneratedStepFaces.#real(radius)})`), start, end)
+    }
+
+    /**
+     * Writes a clamped cubic spline through uniform knots.
+     * @param {number[][]} poles Control points.
+     * @returns {string} Curve reference.
+     */
+    cubic(poles) {
+        const spans = poles.length - 3
+        const multiplicities = Array.from({ length: spans + 1 }, (_, index) => (index === 0 || index === spans ? 4 : 1))
+        const knots = multiplicities.map((_, index) => `${index}.`)
+        const points = poles.map((pole) => this.point(pole)).join(',')
+        return this.add(
+            `B_SPLINE_CURVE_WITH_KNOTS('',3,(${points}),.UNSPECIFIED.,.F.,.F.,(${multiplicities.join(',')}),(${knots.join(',')}),.UNSPECIFIED.)`
+        )
+    }
+
+    /**
+     * Writes the piecewise cubic Hermite interpolant of a parametric curve.
+     * @param {(parameter: number) => number[]} evaluate Smooth curve in millimetres.
+     * @param {number} first Start parameter.
+     * @param {number} last End parameter.
+     * @param {number} spans Number of cubic spans.
+     * @returns {string} Curve reference.
+     */
+    interpolated(evaluate, first, last, spans) {
+        const step = (last - first) / spans
+        const offset = 1e-5
+        const poles = [evaluate(first)]
+        for (let span = 0; span < spans; span += 1) {
+            for (const side of [0, 1]) {
+                const parameter = first + (span + side) * step
+                const before = evaluate(parameter - offset)
+                const third = evaluate(parameter + offset).map((value, axis) => ((value - before[axis]) / (2 * offset)) * (step / 3))
+                poles.push(evaluate(parameter).map((value, axis) => value + (side === 0 ? third[axis] : -third[axis])))
+            }
+            poles.push(evaluate(first + (span + 1) * step))
+        }
+        if (Math.hypot(...poles[0].map((value, axis) => value - poles.at(-1)[axis])) < 1e-9) {
+            poles[poles.length - 1] = poles[0]
+        }
+        const multiplicities = Array.from({ length: spans + 1 }, (_, index) => (index === 0 || index === spans ? 4 : 3))
+        const points = poles.map((pole) => this.point(pole)).join(',')
+        const knots = multiplicities.map((_, index) => `${index}.`).join(',')
+        return this.add(
+            `B_SPLINE_CURVE_WITH_KNOTS('',3,(${points}),.UNSPECIFIED.,.F.,.F.,(${multiplicities.join(',')}),(${knots}),.UNSPECIFIED.)`
+        )
+    }
+
+    /**
+     * Writes an edge and shares vertices that have the same coordinates.
+     * @param {string} curve Curve reference.
+     * @param {number[]} start First vertex.
+     * @param {number[]} end Last vertex.
+     * @returns {DirectedEdge} Forward edge.
+     */
+    edge(curve, start, end) {
+        return [this.add(`EDGE_CURVE('',${this.#vertex(start)},${this.#vertex(end)},${curve},.T.)`), true]
+    }
+
+    /**
+     * Writes a face from its directed wires.
+     * @param {string} surface Surface reference.
+     * @param {DirectedEdge[][]} wires Outer wire followed by the holes.
+     * @returns {void}
+     */
+    face(surface, wires) {
+        const bounds = wires.map((wire, index) => {
+            const edges = wire.map(([edge, forward]) => this.add(`ORIENTED_EDGE('',*,*,${edge},${forward ? '.T.' : '.F.'})`))
+            const loop = this.add(`EDGE_LOOP('',(${edges.join(',')}))`)
+            return this.add(`${index === 0 ? 'FACE_OUTER_BOUND' : 'FACE_BOUND'}('',${loop},.T.)`)
+        })
+        this.#faces.push(this.add(`ADVANCED_FACE('',(${bounds.join(',')}),${surface},.T.)`))
+    }
+
+    /**
+     * Writes a planar face whose boundary is a POLY_LOOP.
+     * @param {number[][]} corners Distinct corner positions.
+     * @param {number[]} order Corner index of each listed point, where equal indices reference one point entity.
+     * @returns {void}
+     */
+    polyLoopFace(corners, order) {
+        const points = corners.map((corner) => this.point(corner))
+        const loop = this.add(`POLY_LOOP('',(${order.map((index) => points[index]).join(',')}))`)
+        const bound = this.add(`FACE_OUTER_BOUND('',${loop},.T.)`)
+        this.#faces.push(this.add(`ADVANCED_FACE('',(${bound}),${this.plane()},.T.)`))
+    }
+
+    /**
+     * Writes the XY plane or another plane.
+     * @param {string} [placement] Placement reference.
+     * @returns {string} Surface reference.
+     */
+    plane(placement = this.placement()) {
+        return this.add(`PLANE('',${placement})`)
+    }
+
+    /**
+     * Finishes the file as one open shell in millimetres.
+     * @returns {Uint8Array} STEP bytes.
+     */
+    bytes() {
+        const shell = this.add(`OPEN_SHELL('',(${this.#faces.join(',')}))`)
+        const model = this.add(`SHELL_BASED_SURFACE_MODEL('',(${shell}))`)
+        const length = this.add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))')
+        const angle = this.add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))')
+        const solidAngle = this.add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())')
+        const uncertainty = this.add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),${length},'distance_accuracy_value','')`)
+        const context = this.add(
+            `(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((${uncertainty}))` +
+                `GLOBAL_UNIT_ASSIGNED_CONTEXT((${length},${angle},${solidAngle}))REPRESENTATION_CONTEXT('','3D'))`
+        )
+        const shape = this.add(`MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(${model},${this.placement()}),${context})`)
+        const application = this.add("APPLICATION_CONTEXT('mechanical design')")
+        const product = this.add(`PRODUCT('part','part','',(${this.add(`PRODUCT_CONTEXT('',${application},'mechanical')`)}))`)
+        const formation = this.add(`PRODUCT_DEFINITION_FORMATION('','',${product})`)
+        const stage = this.add(`PRODUCT_DEFINITION_CONTEXT('part definition',${application},'design')`)
+        const definition = this.add(`PRODUCT_DEFINITION('','',${formation},${stage})`)
+        this.add(`SHAPE_DEFINITION_REPRESENTATION(${this.add(`PRODUCT_DEFINITION_SHAPE('','',${definition})`)},${shape})`)
+        const header =
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n" +
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 }'));\nENDSEC;\nDATA;\n"
+        return new TextEncoder().encode(`${header}${this.#lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`)
+    }
+
+    /**
+     * Reverses a wire.
+     * @param {DirectedEdge[]} wire Directed edges.
+     * @returns {DirectedEdge[]} The same edges walked backwards.
+     */
+    static reverse(wire) {
+        return wire.toReversed().map(([edge, forward]) => [edge, !forward])
+    }
+
+    /**
+     * Writes or reuses a topological vertex.
+     * @param {number[]} point Vertex position.
+     * @returns {string} Entity reference.
+     */
+    #vertex(point) {
+        const key = point.map((value) => value.toFixed(9)).join()
+        if (!this.#vertices.has(key)) {
+            this.#vertices.set(key, this.add(`VERTEX_POINT('',${this.point(point)})`))
+        }
+        return this.#vertices.get(key)
+    }
+
+    /**
+     * Formats a STEP real.
+     * @param {number} value Finite number.
+     * @returns {string} Literal with a decimal point.
+     */
+    static #real(value) {
+        const [mantissa, exponent] = String(value).split('e')
+        return `${mantissa.includes('.') ? mantissa : `${mantissa}.`}${exponent === undefined ? '' : `E${exponent}`}`
+    }
+}

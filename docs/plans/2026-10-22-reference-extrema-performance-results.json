@@ -1,0 +1,809 @@
+{
+  "date": "2026-10-22",
+  "version": "0.0.38",
+  "parameters": null,
+  "measurementCaveat": "Sequential Node imports shared the machine with other verification jobs. These timings are observations, not controlled uniform-speedup guarantees.",
+  "referenceStrictRender": {
+    "passed": 88,
+    "failed": 0,
+    "complete": true
+  },
+  "finalDigestCheck": {
+    "passed": 88,
+    "changed": 0
+  },
+  "models": [
+    {
+      "model": "pcb-components/0603.step",
+      "baselineMs": 327.89175,
+      "finalMs": 345.867875,
+      "wasmAuditMs": 123.67404199999999,
+      "completeResultDigest": "765b6e249d2b885a44ef370954da2a0aa3c3f8ed2567abb1048ae4b940da4558",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/0805.step",
+      "baselineMs": 16750.856208,
+      "finalMs": 7254.21175,
+      "wasmAuditMs": 573.1119170000001,
+      "completeResultDigest": "10f18345b55cd9ef9910bbef89470f70275363dc67d8870bf5d98eaf75159422",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/1206.step",
+      "baselineMs": 16.89812499999971,
+      "finalMs": 18.20600000000013,
+      "wasmAuditMs": 13.563167000000249,
+      "completeResultDigest": "c539ee2983bcdb56bdd9459089e25139c9eb0da44fabc9b7cfcf000ce2480c3f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/A14AB4P.step",
+      "baselineMs": 5603.576290999998,
+      "finalMs": 5558.918458,
+      "wasmAuditMs": 614.6185420000002,
+      "completeResultDigest": "735e819b01ccf280e875827810c08c0c10fc65f3c43b44f08873f5c4eb15c0e4",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/C2.5A.step",
+      "baselineMs": 163.39674999999988,
+      "finalMs": 184.29258400000072,
+      "wasmAuditMs": 60.655415999999605,
+      "completeResultDigest": "96c813292b44aa603a566c51a465a01098951a523d78db220aed32abe014f49f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/C3.0A.step",
+      "baselineMs": 631.0674580000014,
+      "finalMs": 449.09841699999924,
+      "wasmAuditMs": 32.98808300000019,
+      "completeResultDigest": "26c86db2fef8ef908d469910d1653ee01fb888640ab043ecd18e77728d2618c1",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/C3.5A.step",
+      "baselineMs": 607.4113749999997,
+      "finalMs": 423.96620900000016,
+      "wasmAuditMs": 32.21666600000026,
+      "completeResultDigest": "9eada1b012ef7ed788e3a6ce9f6445cc9354e794803a0d53a31d049c80ea14ac",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/C4.0A.step",
+      "baselineMs": 161.08787500000108,
+      "finalMs": 175.9686669999992,
+      "wasmAuditMs": 63.06304199999977,
+      "completeResultDigest": "28f10d9da8d456466a47ddc823d58218d91c9c75c827ec484dcc6df901b18192",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/C0805.step",
+      "baselineMs": 16851.079999999998,
+      "finalMs": 3807.443542000001,
+      "wasmAuditMs": 264.14695799999754,
+      "completeResultDigest": "5cead0dcf55745a031c5ca4889d35383989bcb3640e3e5d0dc2e3cf51d49e782",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/CK-6.35-636-6P.step",
+      "baselineMs": 28076.340583999998,
+      "finalMs": 3727.5641670000005,
+      "wasmAuditMs": 311.1299169999984,
+      "completeResultDigest": "c3396cc61b5ffb40785a2c101902b9e077fe2b855117dffca15f28e779abaacb",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/CON-6.35-YKB21-5012SN.step",
+      "baselineMs": 229.91595800001232,
+      "finalMs": 156.73716599999898,
+      "wasmAuditMs": 60.18066700000054,
+      "completeResultDigest": "d5c7f3f30171388fe954be3f22c7b5d32a8bde460a0ed4f7fc0395a9e2e743b8",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/CON-6.35-YKB21-5074.step",
+      "baselineMs": 252.41387499999837,
+      "finalMs": 160.27999999999884,
+      "wasmAuditMs": 70.63845800000126,
+      "completeResultDigest": "04e6993efa759730bf600da38296442c4f1128ff8234905c275ed6b783cc3007",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/ESD-0.2.step",
+      "baselineMs": 172.17762499999662,
+      "finalMs": 90.29216699999961,
+      "wasmAuditMs": 63.017250000000786,
+      "completeResultDigest": "e5bfff5274afd9647a73fe7c5fbe2584470dea284754c203f8244a8bd5cf3775",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/ESP_12.step",
+      "baselineMs": 36407.824540999994,
+      "finalMs": 12858.149875,
+      "wasmAuditMs": 2048.6994589999995,
+      "completeResultDigest": "4c47f32a2db24a1da2c160f1d151cb2c8c61c6b28ca4b9780fcc95caef8a449c",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/HTSSOP28.step",
+      "baselineMs": 304.05233299999963,
+      "finalMs": 378.3063750000001,
+      "wasmAuditMs": 129.6570419999989,
+      "completeResultDigest": "33ad2064097779eacec5d00054841e6612861f0e189b15f649b5fd129a0b4e14",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/LQFP64.step",
+      "baselineMs": 141445.81737499998,
+      "finalMs": 45322.40549999999,
+      "wasmAuditMs": 2798.133416000004,
+      "completeResultDigest": "5b59969e8638443c07cd675e9c4c6ac27e98cc59d3da37ed9d13a9553203c58a",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/PDFN5x6.step",
+      "baselineMs": 5486.731166999991,
+      "finalMs": 1454.0145000000048,
+      "wasmAuditMs": 313.76133399999526,
+      "completeResultDigest": "02be302241c97e92890e099dd6f6aa477f4e62bdf124fdc609692ff5ddf444c8",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/RVE-6.3-5.4.step",
+      "baselineMs": 3947.7147500000137,
+      "finalMs": 2382.6118330000027,
+      "wasmAuditMs": 163.75745900000038,
+      "completeResultDigest": "33ad32e6eefaac924cb43625e706ccf2c1bfe534fe04dc6bcb0ff63351181972",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/RVE-6.3-7.7.step",
+      "baselineMs": 218.94000000000233,
+      "finalMs": 292.1462920000049,
+      "wasmAuditMs": 111.06733299999905,
+      "completeResultDigest": "f8ed445a3555914cc8320d9ecb38b9cd87cea0e009a9039041751c81d6681020",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/Seam 3.2-2.5 4PAD-SMD.step",
+      "baselineMs": 16.70524999999907,
+      "finalMs": 20.785874999986845,
+      "wasmAuditMs": 13.579375000001164,
+      "completeResultDigest": "1f876353d2a98819d06f9ade2d0c4823c1b1bdcf6d544c7c26fb7da87f0d8f6a",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SMA.step",
+      "baselineMs": 12.239541999995708,
+      "finalMs": 17.522624999997788,
+      "wasmAuditMs": 17.974457999996957,
+      "completeResultDigest": "779b4f1d6743a028fd1b885fefc6e9ed6346228a40a4347271ce8b445f60d534",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SMB.step",
+      "baselineMs": 44.05754199999501,
+      "finalMs": 59.86637499999779,
+      "wasmAuditMs": 44.757500000006985,
+      "completeResultDigest": "e92c41fd94a578095ca6316072c3e7736b739fd5c09b080ec6712602fb35cfae",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SMD-1004S.step",
+      "baselineMs": 6963.000917000027,
+      "finalMs": 5116.13954199999,
+      "wasmAuditMs": 507.528416000001,
+      "completeResultDigest": "f575c8cea1b9e1dcefdb06c709d0495798a911ceebd7976f9f299a9358b6271f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SO16NB.step",
+      "baselineMs": 383.5193749999744,
+      "finalMs": 558.2764999999927,
+      "wasmAuditMs": 102.62591700001212,
+      "completeResultDigest": "6c49f79a9e7d6468e28b655417f26d5eb9a24255531a0f644165bfb91ffdc43f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SOD-123.step",
+      "baselineMs": 43.12004099995829,
+      "finalMs": 52.34879099999671,
+      "wasmAuditMs": 43.13466700000572,
+      "completeResultDigest": "b3f3470ba57bccc4b158c855f4b0ab2a25111e09dadcfab845799c6f0810876c",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SOIC-8.step",
+      "baselineMs": 183.73416600003839,
+      "finalMs": 220.70558300000266,
+      "wasmAuditMs": 137.00933400000213,
+      "completeResultDigest": "a1089d81b11c852d17a4d1793cacf539bf79c2233f62e308da221462f772e4f4",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SOP-8.step",
+      "baselineMs": 12715.999584000034,
+      "finalMs": 3524.8414579999953,
+      "wasmAuditMs": 310.06287500000326,
+      "completeResultDigest": "b1507343f6f32e337c7f1d81ed59f76bf4bd0fd72a7db4d5e2f048c15bcfe6b2",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SOT-23-5.step",
+      "baselineMs": 94.62249999999767,
+      "finalMs": 122.00112499999523,
+      "wasmAuditMs": 83.10074999999779,
+      "completeResultDigest": "d68de0fe8952b69a6e07149c35cde8f15f325b5f169dbbcf37a52eb4f613b271",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/SOT-23.step",
+      "baselineMs": 7229.560167000047,
+      "finalMs": 2322.7895839999983,
+      "wasmAuditMs": 369.18045800000255,
+      "completeResultDigest": "551e2327609ac772df45406e80a917cccd7c381f61306f8d2ca6ef6718b836e0",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/T6-3-2.step",
+      "baselineMs": 49.04704099998344,
+      "finalMs": 62.915750000000116,
+      "wasmAuditMs": 36.47770899999887,
+      "completeResultDigest": "6db8695c90fa591815b01e2cdec5e12e0d24579d66d48a388c88f5d3f7fc799d",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/TJ-306.step",
+      "baselineMs": 59.54737500002375,
+      "finalMs": 75.7917499999894,
+      "wasmAuditMs": 44.39350000000559,
+      "completeResultDigest": "2f3e8ff4065c61ac9a703e3f892a0f5cdb34e8f02b5b669c6ba5dc20694424ac",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/WR-FPC0.5-24Z.step",
+      "baselineMs": 918.6892089999747,
+      "finalMs": 1255.3588330000057,
+      "wasmAuditMs": 812.3017499999987,
+      "completeResultDigest": "3968560c6b4476921a9e3893900e2aed65c59ce32a9e6b73e5868b88df397754",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/XH2.54-02W.step",
+      "baselineMs": 91.3884160000016,
+      "finalMs": 119.35704099999566,
+      "wasmAuditMs": 107.61149999999907,
+      "completeResultDigest": "2a79693f4071ad33cdc49044f108ecb52bfc0d8cfaf933f27386f1a2ab60874f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "pcb-components/XH2.54-03Z.step",
+      "baselineMs": 9408.915083999978,
+      "finalMs": 3440.9189999999944,
+      "wasmAuditMs": 316.48641599999974,
+      "completeResultDigest": "2ef7de96559e7d0a1c1bf5cd88eaf59674038a7e1737efea251cf4406b9962a9",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/4pinplug.stp",
+      "baselineMs": 251.5505000000121,
+      "finalMs": 517.8034579999949,
+      "wasmAuditMs": 97.0595830000093,
+      "completeResultDigest": "296ff0b191493800087a3f31e647d4ddca53582512bfe6e9be33e3389f4c1efb",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/53711_74563f01_na.stp",
+      "baselineMs": 332.2792499999632,
+      "finalMs": 812.4366249999875,
+      "wasmAuditMs": 149.40187500001048,
+      "completeResultDigest": "6f4cce4250321efb949bb1ebc4df0e9d66c3dc632923f71274bc6eaf39447f59",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/1797609in.stp",
+      "baselineMs": 541.6423749999958,
+      "finalMs": 1379.3158750000002,
+      "wasmAuditMs": 336.0980830000044,
+      "completeResultDigest": "3da02590d915e4efcc2dd3333cd6dcd4c72b3903033ca7b2d9c1e973db477be1",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/2827056.stp",
+      "baselineMs": 1706.7377080000006,
+      "finalMs": 2941.512124999994,
+      "wasmAuditMs": 599.3872499999998,
+      "completeResultDigest": "dc7993be942a462eb55cdbae8da7fa295498994ec298c54ce728174aa207eb5f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/angle1.stp",
+      "baselineMs": 56.03020799998194,
+      "finalMs": 75.2200840000005,
+      "wasmAuditMs": 25.885957999998936,
+      "completeResultDigest": "23fa43a38a81c56e98c7cb8ea057600a359fe643deda69754ba3e39fa2cdbf89",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/as1_pe.stp",
+      "baselineMs": 128.74199999996927,
+      "finalMs": 215.59362499999406,
+      "wasmAuditMs": 73.29679100000067,
+      "completeResultDigest": "0cc78cd359218a3b97c5d02828afaca41d606e8153e321f117ac70eef2250606",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/bernetl.stp",
+      "baselineMs": 288.3119580000057,
+      "finalMs": 457.8064580000064,
+      "wasmAuditMs": 226.8828749999957,
+      "completeResultDigest": "b030fe249c1582224af67d2972f6315321c7b7ade0af163706455383b016443a",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/block.stp",
+      "baselineMs": 5.125250000040978,
+      "finalMs": 5.707832999993116,
+      "wasmAuditMs": 6.088083000009647,
+      "completeResultDigest": "ac33dc2281ab42d994f3a6ece0cb288263d17e162158706d41c727b0f97148bc",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/boeing_part_simple.stp",
+      "baselineMs": 252.4125420000055,
+      "finalMs": 390.42925000000105,
+      "wasmAuditMs": 149.8629579999979,
+      "completeResultDigest": "91069a9ea65c1c29d4c5dc529379fdc980051093f26c10a86877b60b9a1ed4ea",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/boeing_part.stp",
+      "baselineMs": 297.8743329999852,
+      "finalMs": 443.9744170000049,
+      "wasmAuditMs": 180.32479199999943,
+      "completeResultDigest": "89d019c0c8d50eb8f8c45342315ee326b649a60622fac51358836b453a1c2eb3",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/bracket1-part.stp",
+      "baselineMs": 245.77287500002421,
+      "finalMs": 335.7882079999981,
+      "wasmAuditMs": 75.49145899999712,
+      "completeResultDigest": "de8fcad772d7200964da7aa8a42cfc80e4273a760124203c7c486fa46fa9ec9d",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/bull.stp",
+      "baselineMs": 11806.097749999957,
+      "finalMs": 2092.265790999998,
+      "wasmAuditMs": 139.58404200000223,
+      "completeResultDigest": "1ec69feb6bb651f23c757b6a83ab677f2336e89edc9aa6dd4b803d75419962e5",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/calo.stp",
+      "baselineMs": 1144.179999999993,
+      "finalMs": 1863.1746660000063,
+      "wasmAuditMs": 1205.9117089999927,
+      "completeResultDigest": "b3df127a566da86979248dc7748c62a615d47ac749d4310093619fd06d033862",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/calosoe.stp",
+      "baselineMs": 1280.4075000000303,
+      "finalMs": 2109.936249999999,
+      "wasmAuditMs": 624.3148750000109,
+      "completeResultDigest": "aacd18e82a4282eb46dceb80a9e9dfba28d6b5051789590d322b980f536c80c5",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/chair.stp",
+      "baselineMs": 1339.4919579999987,
+      "finalMs": 954.3967499999853,
+      "wasmAuditMs": 202.52208299998892,
+      "completeResultDigest": "d1be45f6e1c77899fc71649c78b264e3f588ba881b3e290e29f9b6a3232a0b9c",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/clevis21.stp",
+      "baselineMs": 128.99762499995995,
+      "finalMs": 203.63608400002704,
+      "wasmAuditMs": 56.0012080000015,
+      "completeResultDigest": "7a4ba1922cfeed636b5a27db71d4e91814f01cd94347c2ca20b0f601cb500d4a",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/clevis22.stp",
+      "baselineMs": 172.01316700002644,
+      "finalMs": 260.43512499998906,
+      "wasmAuditMs": 82.27808399999049,
+      "completeResultDigest": "2cbfc851578b79e2888669c5e7d2c441b20fcfbb09b87094081db79aa2949e71",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/clevis23.stp",
+      "baselineMs": 151.41033300000709,
+      "finalMs": 207.00229199999012,
+      "wasmAuditMs": 70.0896659999853,
+      "completeResultDigest": "f92c95fd7a3970b4ea0244c98e56b98bdf012860770c1ac29ae23ad851ec2ba1",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/clip.stp",
+      "baselineMs": 103.78000000002794,
+      "finalMs": 135.37187500001164,
+      "wasmAuditMs": 105.28899999998976,
+      "completeResultDigest": "812ea6b3de06508998664d6f3eb17576134962c18ea41b1314e46692077c712f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/cubcylso.stp",
+      "baselineMs": 14.464791999955196,
+      "finalMs": 18.558583000005456,
+      "wasmAuditMs": 10.535750000010012,
+      "completeResultDigest": "fc1ffe2932fb3ab8f15b3af780b26147d619881eab9c477f1d96405ec8df2ea0",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/cubsomcy.stp",
+      "baselineMs": 14.119917000003625,
+      "finalMs": 18.72012499999255,
+      "wasmAuditMs": 8.573291000007885,
+      "completeResultDigest": "f4755c0d1fb8ad1c22c13db9fa9a6d5a990575de33f6581488e8b6289ab393b2",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/cylcub.stp",
+      "baselineMs": 11.945207999960985,
+      "finalMs": 17.794166000006953,
+      "wasmAuditMs": 16.01312499999767,
+      "completeResultDigest": "3d95118df3e153668357470558a14ab3fc81ab33c19e474eb639503acb06978d",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/daratech.stp",
+      "baselineMs": 665.1475829999545,
+      "finalMs": 1002.9727079999866,
+      "wasmAuditMs": 258.98554200000945,
+      "completeResultDigest": "33d1bd76614650bc88feab7ad5dc5069815e64155eb12e8a757b305e5298aed4",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/doghouse.stp",
+      "baselineMs": 37.77533300005598,
+      "finalMs": 63.44658300001174,
+      "wasmAuditMs": 35.475708999991184,
+      "completeResultDigest": "94d7b9f866716330ad7589314597be7c0b062fa28756459b5e53acf94a4512a9",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/filler.stp",
+      "baselineMs": 3983.2954170000157,
+      "finalMs": 800.9739589999954,
+      "wasmAuditMs": 72.02308300000732,
+      "completeResultDigest": "c7107db4cfd9e886cb71e8a467dce5f1fbe3de564685511ec7dd85891f89cd7d",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/gear.stp",
+      "baselineMs": 185.6224580000271,
+      "finalMs": 240.6357919999864,
+      "wasmAuditMs": 68.37912500000675,
+      "completeResultDigest": "a204f33fdd335ff7f00e0e85f654ee0270b5a03b24dcf2e831a1f7298d8f0933",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/gehaeuse.stp",
+      "baselineMs": 244.32320799998706,
+      "finalMs": 324.1315829999803,
+      "wasmAuditMs": 114.08995900000446,
+      "completeResultDigest": "77fad20ed9b46c5671470e7e45c1bc5d9e6926c722635c55845ecd5750a79f5b",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/hose-fitting.stp",
+      "baselineMs": 492.5679999999702,
+      "finalMs": 635.3107499999751,
+      "wasmAuditMs": 133.5903330000001,
+      "completeResultDigest": "ad3a006a443f0650c634a0b403911813c6ce12f03166c7fe3cab663b9796d2ab",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/interacting_pockets.stp",
+      "baselineMs": 78.29812499997206,
+      "finalMs": 113.67841699998826,
+      "wasmAuditMs": 54.52079199999571,
+      "completeResultDigest": "d4adccca771abb0087778b75ce0c658b94e2d4ec6f99db0873fcda368251cf55",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/iso14649-demo.stp",
+      "baselineMs": 419.75612500001444,
+      "finalMs": 597.4590840000019,
+      "wasmAuditMs": 194.47441600001184,
+      "completeResultDigest": "f766b5ece6e78f7b52ccdfaa2b2b264bda40cba3c3f2a86e696ac1d52a97f529",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/jack_in_the_box.stp",
+      "baselineMs": 30239.235958999954,
+      "finalMs": 32678.72758399998,
+      "wasmAuditMs": 2231.143375000014,
+      "completeResultDigest": "36ea60657483c85156468586739c4974060253cc31329fbe57a156c5ae8f8221",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/lower_carriage.stp",
+      "baselineMs": 49.041374999971595,
+      "finalMs": 55.81620900001144,
+      "wasmAuditMs": 50.3360410000023,
+      "completeResultDigest": "f814092a52222e0c298098500c636c15f0e688e29019ddd956256ac3a6a8f822",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/mohne.stp",
+      "baselineMs": 788.9831250000279,
+      "finalMs": 1019.0925419999985,
+      "wasmAuditMs": 281.87495800000033,
+      "completeResultDigest": "6b39367c2c6870d93bb06799de73f8363ffcd64cd14c4ed772ce6486296c75c4",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/monster4.stp",
+      "baselineMs": 2861.974125000008,
+      "finalMs": 4204.89929099998,
+      "wasmAuditMs": 338.1624170000141,
+      "completeResultDigest": "4a0a84d79def52a255432f96ca6b1664a3d16be80a29d448f571648cef191402",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/moon_buggy_asm.stp",
+      "baselineMs": 2150.9459999999963,
+      "finalMs": 930.3878750000149,
+      "wasmAuditMs": 161.11516699998174,
+      "completeResultDigest": "e5a6c28c904d58d34ae2c29530fcd4ab404d58e199bd7069675c920fe2e15c44",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/moon_buggy.stp",
+      "baselineMs": 27930.042749999964,
+      "finalMs": 7152.581957999995,
+      "wasmAuditMs": 530.0152079999971,
+      "completeResultDigest": "1966bf0f60f61c6202ec7d699b7847588ff1ae9df13649dcc9808324c586643d",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/mycami2.stp",
+      "baselineMs": 192.8354999999865,
+      "finalMs": 247.50283400001354,
+      "wasmAuditMs": 61.033499999990454,
+      "completeResultDigest": "2bdf11d4d03add6441e54e96d76cdc855fb4720bd4f3b4d742d07543b981f395",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/nasty_cheese.stp",
+      "baselineMs": 33870.186042000016,
+      "finalMs": 13101.816707999998,
+      "wasmAuditMs": 1156.4076669999922,
+      "completeResultDigest": "eba3e19aaa6295b846aac9c62808749d5e260a39e80f8909a6a03279f341ff60",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/ph4m3-st.stp",
+      "baselineMs": 3619.381166999985,
+      "finalMs": 2461.879249999998,
+      "wasmAuditMs": 173.95758300001035,
+      "completeResultDigest": "acab15d5b70e0ed149941ba4c3c653b70708cef0d7b350cce4dba1a3e34801cf",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/piston.stp",
+      "baselineMs": 11922.554084000003,
+      "finalMs": 2147.5627920000115,
+      "wasmAuditMs": 189.94924999997602,
+      "completeResultDigest": "8863e2dc42201225ee53420980a2922866e953c7e443eca290f827219e3fec57",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/rear.stp",
+      "baselineMs": 75624.864459,
+      "finalMs": 34329.77558300001,
+      "wasmAuditMs": 4177.072791999992,
+      "completeResultDigest": "fa98aca12203f4c4df32bb453625005ff7d0e8c2bd944a086513318bbe9f8860",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/socket.stp",
+      "baselineMs": 698.6462500000489,
+      "finalMs": 1030.2806249999849,
+      "wasmAuditMs": 64.35645800002385,
+      "completeResultDigest": "b27a0d4ba57e120c55657323880b728d0a4c75687aa2b618138f45f894d36dca",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/socks.stp",
+      "baselineMs": 19943.69645800005,
+      "finalMs": 23955.625874999998,
+      "wasmAuditMs": 1174.6567909999867,
+      "completeResultDigest": "9f0d260e7c5e4432b769ddfa631ea19180f1bb28d7700bc33fc3ef425431ec40",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/st203-bapl.stp",
+      "baselineMs": 69831.95187500003,
+      "finalMs": 41406.938333,
+      "wasmAuditMs": 2376.9765419999603,
+      "completeResultDigest": "a396d467d9537e68db7acae6c2ecfd32a4db788a0c5078ae4501696f33d876b8",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/team.stp",
+      "baselineMs": 305.6828750000568,
+      "finalMs": 363.32804100000067,
+      "wasmAuditMs": 111.05479200003901,
+      "completeResultDigest": "9def29bc52cb245810556d350ff59f2e15f73e14523a9b2d6f4471bfafae2d53",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/teampart.stp",
+      "baselineMs": 13006.336499999976,
+      "finalMs": 13849.876333000022,
+      "wasmAuditMs": 777.6752080000006,
+      "completeResultDigest": "3ff837365eb9617a45ec137e3c7ff2d58ce0e8feb97773edb5c84d855477f494",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/tork.stp",
+      "baselineMs": 96878.48275000008,
+      "finalMs": 15215.732375000021,
+      "wasmAuditMs": 1270.2346249999828,
+      "completeResultDigest": "c4169405f0cfdabb64d59504c0bdbc28d2ba78ade4b56a47f2bcde0c6751a178",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/turbine.stp",
+      "baselineMs": 10757.68975000002,
+      "finalMs": 14606.420958000002,
+      "wasmAuditMs": 2792.6980420000036,
+      "completeResultDigest": "113f27ddfede8936db13b3f337acffd5cfebd887e2dd435b4d549c70a7866e67",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/unterlaf.stp",
+      "baselineMs": 6843.087582999957,
+      "finalMs": 8253.976582999981,
+      "wasmAuditMs": 614.8304590000189,
+      "completeResultDigest": "49a13649d66b2384e63ee4c8a7228c62cda7d5d5dccb3ea71d71977aa8314168",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/upper_carriage.stp",
+      "baselineMs": 62.24824999994598,
+      "finalMs": 75.26375000004191,
+      "wasmAuditMs": 58.883999999961816,
+      "completeResultDigest": "cc4ee9024d09df2f02b49a655e570f6db5e313f4935bd1ef56cde69b133990e4",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/vaccase_asm_solid.stp",
+      "baselineMs": 1182.6883749999106,
+      "finalMs": 1442.1154589999933,
+      "wasmAuditMs": 448.6449159999611,
+      "completeResultDigest": "99aee193ffeef35c72392611d94523e683c0bf0c131db07416838d7ab5039bad",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/valve.stp",
+      "baselineMs": 179.77208299993072,
+      "finalMs": 196.4010840000119,
+      "wasmAuditMs": 49.83716600004118,
+      "completeResultDigest": "d78b885837883b3c2a512841631d43b5e0badf50b7bbc13fb13aadd3dc732c0f",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/vs_training.stp",
+      "baselineMs": 304.2387919999892,
+      "finalMs": 350.0144999999902,
+      "wasmAuditMs": 118.39570800005458,
+      "completeResultDigest": "af478e43c062bc83b2215333e9761bbf2221457344806983b5b7077fd577d465",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    },
+    {
+      "model": "steptools-ap203/weldment_asm_solid.stp",
+      "baselineMs": 3976.6447090000147,
+      "finalMs": 4802.508417000005,
+      "wasmAuditMs": 1780.9458330000052,
+      "completeResultDigest": "ec42658be49d275eb0c00dce272e4ec99848868e11c672b502db435aa38fbce6",
+      "baselineDigestEqual": true,
+      "referenceStrictRenderEqual": true
+    }
+  ]
+}

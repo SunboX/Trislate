@@ -1,0 +1,570 @@
+{
+  "referenceSource": "wire splitting along a line, 2D curve intersection, line coincidence test",
+  "tolerance": 1e-10,
+  "cases": [
+    {
+      "origin": [
+        0,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        9.02981393361794e-15,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        1.1854221308264336e-13,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        -2.2875e-13,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        -3.0029999999999996e-12,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        7.625e-10,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0,
+        0.19
+      ],
+      "direction": [
+        0.2,
+        0.9797958971132712
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        false
+      ]
+    },
+    {
+      "origin": [
+        0,
+        0.19
+      ],
+      "direction": [
+        -0.6,
+        0.8
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        true
+      ]
+    },
+    {
+      "origin": [
+        0.73,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.730000000000009,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.7300000000001186,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.73,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.7299999999997713,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.7299999999969969,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.73,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.7300000007624999,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 0.73,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        0.73,
+        0.19
+      ],
+      "direction": [
+        0.2,
+        0.9797958971132712
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0.73,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        false
+      ]
+    },
+    {
+      "origin": [
+        0.73,
+        0.19
+      ],
+      "direction": [
+        -0.6,
+        0.8
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 0.73,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        true
+      ]
+    },
+    {
+      "origin": [
+        4.71238898038469,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.7123889803846986,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.712388980384808,
+        0.19
+      ],
+      "direction": [
+        -1.1842378929335002e-15,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.71238898038469,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.7123889803844605,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.712388980381687,
+        0.19
+      ],
+      "direction": [
+        3e-14,
+        1
+      ],
+      "domain": [
+        0.2,
+        200
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.71238898038469,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.71238898114719,
+        0.19
+      ],
+      "direction": [
+        -1e-10,
+        1
+      ],
+      "domain": [
+        7.25,
+        8
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [],
+      "segments": 1,
+      "negativeZero": []
+    },
+    {
+      "origin": [
+        4.71238898038469,
+        0.19
+      ],
+      "direction": [
+        0.2,
+        0.9797958971132712
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        false
+      ]
+    },
+    {
+      "origin": [
+        4.71238898038469,
+        0.19
+      ],
+      "direction": [
+        -0.6,
+        0.8
+      ],
+      "domain": [
+        -1,
+        1
+      ],
+      "seam": 4.71238898038469,
+      "parameters": [
+        0
+      ],
+      "segments": 0,
+      "negativeZero": [
+        true
+      ]
+    }
+  ]
+}

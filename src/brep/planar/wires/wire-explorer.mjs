@@ -1,0 +1,284 @@
+import { InverseTrigonometry } from '../../surfaces/analytic/numeric/inverse-trigonometry.mjs'
+import { BsplineCurve } from '../../surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { Trigonometry } from '../../surfaces/analytic/numeric/trigonometry.mjs'
+
+/** Walks planar wire connectivity using angle and parameter ordering. */
+export class PlanarWireExplorer {
+    static #RESOLUTION = 2.2250738585072014e-308
+
+    /**
+     * Applies connected wire traversal on a plane, retaining an incomplete traversal.
+     * Vertex identities, rather than endpoint proximity, define the outgoing lists.
+     * The initial vertex list is cleared as a whole, even when it branches.
+     * @param {object[]} edges Topological edge occurrences with oriented vertex identities.
+     * @returns {{edges:object[],complete:boolean,available:boolean}} Visited occurrences and count status.
+     */
+    static exploreWire(edges) {
+        if (
+            !edges.length ||
+            edges.some(
+                (edge) =>
+                    edge.startVertexId == null ||
+                    edge.endVertexId == null ||
+                    !['line', 'bspline_curve'].includes((edge.pcurve ?? edge.curve)?.type)
+            )
+        ) {
+            return { edges, complete: true, available: false }
+        }
+        const outgoing = new Map()
+        const unmatched = []
+        let vertexTolerance = 0
+        /**
+         * Applies indexed map add/remove, including its last-element relocation.
+         * @param {object} vertex Vertex used by the operation.
+         * @param {number} orientation Orientation used by the operation.
+         * @returns {void}
+         */
+        function toggle(vertex, orientation) {
+            const index = unmatched.findIndex((entry) => entry.vertex === vertex)
+            if (index < 0) {
+                unmatched.push({ vertex, orientation })
+            } else {
+                const last = unmatched.pop()
+                if (index < unmatched.length) {
+                    unmatched[index] = last
+                }
+            }
+        }
+        for (const edge of edges) {
+            let list = outgoing.get(edge.startVertexId)
+            if (!list) {
+                outgoing.set(edge.startVertexId, (list = []))
+            }
+            list.push(edge)
+            toggle(edge.startVertexId, 0)
+            toggle(edge.endVertexId, 1)
+            vertexTolerance = Math.max(vertexTolerance, edge.vertexTolerance ?? 0)
+        }
+        if (vertexTolerance < COINCIDENCE_TOLERANCE) {
+            for (const edge of edges) {
+                vertexTolerance = Math.max(vertexTolerance, edge.edgeTolerance ?? COINCIDENCE_TOLERANCE)
+            }
+        }
+        if (vertexTolerance < COINCIDENCE_TOLERANCE) {
+            return { edges: [], complete: false, available: true }
+        }
+        const tolerance = 2 * vertexTolerance
+        const start = unmatched.length ? unmatched.find((entry) => entry.orientation === 0)?.vertex : edges[0].startVertexId
+        const first = outgoing.get(start)
+        if (!first?.length) {
+            return { edges: [], complete: false, available: true }
+        }
+        let current = first[0]
+        first.length = 0
+        const visited = []
+        while (current) {
+            visited.push(current)
+            const list = outgoing.get(current.endVertexId)
+            if (!list?.length) {
+                break
+            }
+            if (list.length === 1) {
+                const next = list[0]
+                if (next.startVertexId !== current.endVertexId) {
+                    break
+                }
+                if (next.startVertexId === next.endVertexId) {
+                    const previous = PlanarWireExplorer.#value(current, current.range[current.reversed ? 0 : 1])
+                    const firstPoint = PlanarWireExplorer.#value(next, next.range[next.reversed ? 1 : 0])
+                    const lastPoint = PlanarWireExplorer.#value(next, next.range[next.reversed ? 0 : 1])
+                    if (PlanarWireExplorer.#squareDistance(previous, firstPoint) > PlanarWireExplorer.#squareDistance(previous, lastPoint)) {
+                        break
+                    }
+                }
+                current = next
+                list.length = 0
+            } else {
+                const selected = PlanarWireExplorer.#selectNext(current, list, tolerance)
+                if (selected === null) {
+                    return { edges: visited, complete: false, available: false }
+                }
+                if (selected < 0) {
+                    break
+                }
+                current = list.splice(selected, 1)[0]
+            }
+        }
+        return { edges: visited, complete: visited.length === edges.length, available: true }
+    }
+
+    /**
+     * Computes the length and signed angle of the 2D vectors.
+     * @param {number[]} first First sequence in the calculation.
+     * @param {number[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static wireVectorAngle(first, second) {
+        const denominator = Math.sqrt(PlanarWireExplorer.#squaredMagnitude(first)) * Math.sqrt(PlanarWireExplorer.#squaredMagnitude(second))
+        const cosine = (first[0] * second[0] + first[1] * second[1]) / denominator
+        const sine = (first[0] * second[1] - first[1] * second[0]) / denominator
+        if (cosine > -Math.SQRT1_2 && cosine < Math.SQRT1_2) {
+            return sine > 0 ? InverseTrigonometry.acos(cosine) : -InverseTrigonometry.acos(cosine)
+        }
+        if (cosine > 0) {
+            return InverseTrigonometry.asin(sine)
+        }
+        return sine > 0 ? Math.PI - InverseTrigonometry.asin(sine) : -Math.PI - InverseTrigonometry.asin(sine)
+    }
+
+    /**
+     * Selects the degenerate-first, nearest and smallest-angle continuation.
+     * @param {object} current Input current supplying reversed, `range`, `id`.
+     * @param {object[]} edges Edges used by the operation.
+     * @param {number} tolerance Comparison tolerance in the same space as the tested values.
+     * @returns {number|null} Next, or null when unavailable.
+     */
+    static #selectNext(current, edges, tolerance) {
+        const reference = PlanarWireExplorer.#value(current, current.range[current.reversed ? 0 : 1])
+        const middleParameter = PlanarWireExplorer.#nextParameter(current, reference, tolerance, current.reversed)
+        if (middleParameter === null) {
+            return null
+        }
+        const middle = PlanarWireExplorer.#value(current, middleParameter)
+        const referenceDirection = [middle[0] - reference[0], middle[1] - reference[1]]
+        if (PlanarWireExplorer.#squaredMagnitude(referenceDirection) < PlanarWireExplorer.#RESOLUTION) {
+            return -1
+        }
+        let selected = -1
+        let minimumAngle = 3 * Math.PI
+        let angle = 3 * Math.PI
+        for (const degenerate of [true, false]) {
+            let minimumDistance = Number.MAX_VALUE
+            for (let index = 0; index < edges.length; index += 1) {
+                const edge = edges[index]
+                if (edge.id === current.id || (edge.startVertexId === edge.endVertexId) !== degenerate) {
+                    continue
+                }
+                const beginning = PlanarWireExplorer.#value(edge, edge.range[edge.reversed ? 1 : 0])
+                if (Math.abs(edge.range[1] - edge.range[0]) > PARAMETRIC_COINCIDENCE_TOLERANCE) {
+                    const parameter = PlanarWireExplorer.#nextParameter(edge, beginning, tolerance, !edge.reversed)
+                    if (parameter === null) {
+                        return null
+                    }
+                    let near = PlanarWireExplorer.#value(edge, parameter)
+                    if (PlanarWireExplorer.#squareDistance(beginning, near) <= PlanarWireExplorer.#RESOLUTION) {
+                        const derivative = PlanarWireExplorer.#firstDerivative(edge, parameter)
+                        if (!derivative) {
+                            return null
+                        }
+                        near = beginning.map((coordinate, axis) => coordinate + (edge.reversed ? -derivative[axis] : derivative[axis]))
+                        if (PlanarWireExplorer.#squareDistance(beginning, near) <= PlanarWireExplorer.#RESOLUTION) {
+                            continue
+                        }
+                    }
+                    angle = Math.abs(PlanarWireExplorer.wireVectorAngle([near[0] - beginning[0], near[1] - beginning[1]], referenceDirection))
+                }
+                if (angle <= minimumAngle) {
+                    let distance = PlanarWireExplorer.#squareDistance(reference, beginning)
+                    // This condition compares a squared distance with parameter tolerance.
+                    if (distance <= PARAMETRIC_COINCIDENCE_TOLERANCE) {
+                        distance = 0
+                    }
+                    if (
+                        Math.abs(beginning[0] - reference[0]) < tolerance &&
+                        Math.abs(beginning[1] - reference[1]) < tolerance &&
+                        distance <= minimumDistance
+                    ) {
+                        minimumAngle = angle
+                        selected = index
+                        minimumDistance = distance
+                    }
+                }
+            }
+            if (selected >= 0) {
+                break
+            }
+        }
+        return selected
+    }
+
+    /**
+     * Advances by one thousandth of the pcurve range and clips at its endpoints.
+     * @param {object} edge Topological edge occurrence, including its retained orientation and curve with `range`.
+     * @param {unknown[]} reference Reference used by the operation.
+     * @param {number} tolerance Comparison tolerance in the same space as the tested values.
+     * @param {boolean} reverse Whether to reverse.
+     * @returns {number|null} Value, or null when unavailable.
+     */
+    static #nextParameter(edge, reference, tolerance, reverse) {
+        const [first, last] = edge.range
+        const step = Math.abs(last - first) / 1000
+        let parameter = reverse ? first : last
+        while (reverse ? parameter < last : parameter > first) {
+            const next = parameter + (reverse ? step : -step)
+            if (next === parameter) {
+                return null
+            }
+            parameter = next
+            const point = PlanarWireExplorer.#value(edge, parameter)
+            if (Math.abs(reference[0] - point[0]) >= tolerance || Math.abs(reference[1] - point[1]) >= tolerance) {
+                break
+            }
+        }
+        return reverse ? Math.min(parameter, last) : Math.max(parameter, first)
+    }
+
+    /**
+     * Evaluates the underlying 2D curve, independently of adaptor endpoints.
+     * @param {object} edge Topological edge occurrence, including its retained orientation and curve with pcurve, `curve`, `value2d`.
+     * @param {number} parameter Parameter on the input curve, in its own parameterization.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    static #value(edge, parameter) {
+        const curve = edge.pcurve ?? edge.curve
+        return curve.type === 'bspline_curve'
+            ? BsplineCurve.evaluateParametricPosition(curve, parameter, { clampParameter: false }).slice(0, 2)
+            : edge.value2d(parameter)
+    }
+
+    /**
+     * Evaluates the direct curve tangent used when a probe chord vanishes.
+     * @param {object} edge Topological edge occurrence, including its retained orientation and curve with pcurve, `curve`.
+     * @param {number} parameter Parameter on the input curve, in its own parameterization.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    static #firstDerivative(edge, parameter) {
+        const curve = edge.pcurve ?? edge.curve
+        if (curve.type === 'line') {
+            return curve.direction
+        }
+        if (curve.type === 'bspline_curve') {
+            return BsplineCurve.evaluateLocalDerivatives(curve, parameter, 1, { clampParameter: false })?.[1]
+        }
+        if (curve.type === 'circle' || curve.type === 'ellipse') {
+            const sine = Trigonometry.sin(parameter),
+                cosine = Trigonometry.cos(parameter)
+            return [0, 1].map((axis) => -curve.majorRadius * sine * curve.xAxis[axis] + curve.minorRadius * cosine * curve.yAxis[axis])
+        }
+        return null
+    }
+
+    /**
+     * Computes squared 2D vector length in traversal order.
+     * @param {number[]} vector Direction or displacement components used by the computation.
+     * @returns {number} Value.
+     */
+    static #squaredMagnitude(vector) {
+        return vector[0] * vector[0] + vector[1] * vector[1]
+    }
+
+    /**
+     * Computes squared 2D distance in traversal order.
+     * @param {unknown[]} first First sequence in the calculation.
+     * @param {unknown[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #squareDistance(first, second) {
+        const x = first[0] - second[0],
+            y = first[1] - second[1]
+        return x * x + y * y
+    }
+}
+
+const COINCIDENCE_TOLERANCE = 1e-7
+const PARAMETRIC_COINCIDENCE_TOLERANCE = COINCIDENCE_TOLERANCE * 0.01

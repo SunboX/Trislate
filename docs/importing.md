@@ -1,0 +1,225 @@
+# Importing CAD files
+
+Use `ReadFile` when your app accepts several formats. Give it the file extension and the contents of the file.
+The result contains plain JavaScript arrays that you can pass to your renderer or process in Node.js.
+
+[Node.js quick start](../README.md#quick-start) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
+
+## Open a local file in the browser
+
+Copy the contents of [`dist/src/`](../dist/src/) into a `trislate/` directory next to this HTML page.
+Serve the page and modules over HTTP or HTTPS. Keep `index.mjs`, `chunk.mjs` and `mesh-worker.mjs` together
+so the browser can resolve their relative URLs. With a bundler, import from `'trislate'` instead.
+
+```html
+<label>Open a model <input type="file" accept=".step,.stp,.iges,.igs,.brep,.wrl,.vrml"></label>
+<output></output>
+
+<script type="module">
+    import { ReadFile } from './trislate/index.mjs'
+
+    const input = document.querySelector('input')
+    const output = document.querySelector('output')
+
+    input.addEventListener('change', async () => {
+        const [file] = input.files
+        if (!file) {
+            return
+        }
+
+        const format = file.name.split('.').pop()
+        const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
+        if (!model.success) {
+            output.textContent = model.error ?? 'Could not read this model'
+            return
+        }
+
+        const count = model.meshes.length
+        output.textContent = `Loaded ${count} ${count === 1 ? 'mesh' : 'meshes'}`
+    })
+</script>
+```
+
+The browser reads the selected file locally. For repeated visits, you can [cache the result in IndexedDB](browser-import-cache.md#reusable-apis).
+
+## Supported formats
+
+| Format | Extensions | What the reader imports |
+| --- | --- | --- |
+| STEP | `.step`, `.stp` | Part 21 models with parts, assemblies, placements and colors. Optional wires and open-shell flags. |
+| IGES | `.iges`, `.igs` | Standalone blocks and manifold solids. One child per supported solid in directory order. |
+| BREP | `.brep` | ASCII topology versions 1–3. Placed meshes appear on the root in traversal order. |
+| VRML | `.wrl`, `.vrml` | Static `IndexedFaceSet` meshes in VRML 1.0 ASCII and 2.0 UTF-8. |
+
+### IGES solids
+
+The reader accepts 80-column records for blocks (type 150) and manifold solids (type 186). It supports
+closed shells with explicit edge loops, lines and B-spline curves on planes and B-spline surfaces.
+It applies transformations, names, face colors and model units. Loose surfaces, subfigure instances,
+Boolean construction trees and trims defined only by parameter-space curves are outside this subset.
+
+### ASCII BREP assemblies
+
+The reader traverses nested compounds, solids, shells and faces with line, circular or elliptical edges
+on analytic surfaces. Repeated occurrences share a triangulation and receive independent output arrays.
+The reader rebuilds triangles from spatial geometry. Binary files, mesh-only shapes and edges defined
+only by parameter-space curves are unsupported. Isolated wires and vertices contribute no triangles.
+
+See [Exchange readers](source-layout.md#exchange-readers) for the IGES and BREP transfer steps.
+
+### VRML scenes
+
+The reader supports `Coordinate` and `Coordinate3`, `Group` and `Separator`, `Transform`, and `DEF`/`USE`
+instances. It applies placement to mesh positions and converts diffuse material colors from sRGB to
+linear RGB. Appearance can precede or follow geometry. Supply `params.fileName` for fallback labels.
+
+The reader splits each polygon into a triangle fan. For concave polygons, some triangles may extend
+outside the polygon. Deflection settings have no effect on VRML meshes.
+
+The reader skips unsupported content, never fetches external resources and returns `success: false`
+for invalid or empty geometry. Unsupported features include textures, animations, scripts, `PROTO`,
+primitive solids, lines and points, per-face and per-vertex color and normal indexing, and `scaleOrientation`.
+
+## Readers
+
+Import the readers from `'trislate'`. The first argument to `ReadFile` is a case-insensitive extension
+without the leading dot, such as `'step'` or `'IGS'`. An unknown format returns `{ success: false }`.
+
+| Call | Result |
+| --- | --- |
+| `await ReadFile(format, bytes, params, options)` | Selects the reader by format and always returns a promise. |
+| `await ReadStepFile(bytes, params, options)` | STEP result. The instance API `new StepImporter().read(bytes, params, options)` takes the same arguments. |
+| `await ReadIgesFile(bytes, params, options)` | IGES solid result. |
+| `await ReadBrepFile(bytes, params, options)` | ASCII BREP result. |
+| `ReadVrmlFile(bytes, params)` | VRML result, returned synchronously. |
+
+- `bytes` accepts text, an `ArrayBuffer`, or a view such as a Node.js `Buffer`, `Uint8Array` or `DataView`.
+  Only the bytes in the view's range are read.
+- `params` controls units, tessellation and VRML fallback labels.
+- `options` controls [optional geometry](#optional-geometry), [STEP recovery](#step-recovery) and [worker execution](#progress-and-workers).
+
+Both optional arguments default to `null`. To pass only `options`, use `null` for `params`.
+
+## Use the result
+
+Check `model.success` before using the geometry. A failed import may include a message in `model.error`.
+If your application needs triangles, check the meshes too. For example, a STEP file can contain only wires.
+
+On success, `model.root` is the top node of the model tree. Each node has a `name`, a `children` array
+and a `meshes` array of zero-based indices into `model.meshes`. To draw a particular node, look up each
+of its mesh indices and repeat for its children. To draw the entire model, iterate over `model.meshes`
+once. Mesh positions already include occurrence placement.
+
+| Mesh field | How to use it |
+| --- | --- |
+| `name` | Label the mesh in a viewer. |
+| `attributes.position.array` | Read three consecutive numbers per vertex, in XYZ order. |
+| `attributes.normal.array` | Use these optional XYZ vectors for shading, in vertex order. |
+| `index.array` | Read three zero-based vertex indices per triangle. |
+| `color` | Use this optional RGB value as the mesh's default color. |
+| `brep_faces` | Map triangle indices to source faces and their color overrides. Empty for VRML. |
+
+### Select a face from a triangle
+
+A viewer usually reports the index of the triangle under the pointer. To select the whole face,
+find the range containing that zero-based triangle index in the picked mesh.
+
+```js
+const face = mesh.brep_faces.find(({ first, last }) => first <= triangleIndex && triangleIndex <= last)
+
+if (face) {
+    const indices = mesh.index.array.slice(3 * face.first, 3 * (face.last + 1))
+    const color = face.color ?? mesh.color
+    console.log(indices, color)
+}
+```
+
+Both endpoints are inclusive. Multiply by three to access the triangle's entries in the index array.
+A face with `last < first` has no triangles. A face's linear RGB color overrides the mesh color,
+including on placed parts. A `null` override means the mesh color applies.
+
+For a viewer that runs imports in a worker, the [transfer helpers](browser-import-cache.md#binary-worker-output)
+pack ordinary geometry arrays into transferable buffers.
+
+## Units and tessellation
+
+Set `params.linearUnit` to `millimeter` (the default), `centimeter`, `meter`, `inch` or `foot`.
+STEP and IGES convert the declared file units to the requested unit. VRML starts in meters.
+BREP has no unit declaration, so coordinates and absolute tolerances stay in the model's own units.
+
+For STEP, IGES and BREP, linear deflection controls the distance tolerance when approximating curves
+and surfaces. Angular deflection limits the change in direction during sampling. Smaller values
+generally produce denser meshes. For example, to request an absolute tolerance of 0.05 mm, use
+
+```js
+const model = await ReadFile('step', bytes, {
+    linearUnit: 'millimeter',
+    linearDeflectionType: 'absolute_value',
+    linearDeflection: 0.05
+})
+```
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `linearDeflectionType` | `bounding_box_ratio` | Multiply the mean of the three bounding box dimensions by `linearDeflection`. Choose `absolute_value` for a fixed distance in the output unit. |
+| `linearDeflection` | `0.001` | Absolute distances must be at least `1e-7` in the output unit. In ratio mode, a computed distance below that threshold selects one millimeter. |
+| `angularDeflection` | `0.5` | Angle in radians, with a minimum of `1e-12`. |
+
+STEP unit and mode names are case-sensitive. Unknown strings select the defaults. The reader also
+accepts UTF-8 names in an `ArrayBuffer`, `Uint8Array`, `Uint8ClampedArray` or `Int8Array`.
+Incompatible name types cause a `BindingError` before file processing.
+
+An invalid deflection causes the STEP reader to reject with a `RangeError` when a top-level shape
+reaches the mesher. Ratio mode skips shapes with empty bounds before checking the angle. If no
+top-level shape transfers, the reader returns `{ success: false }`.
+
+## Optional geometry
+
+Pass these flags in `options`, the fourth argument to `ReadFile` or the third argument to a solid reader.
+
+- **Surface normals** — `includeSurfaceNormals: true` adds `attributes.surfaceNormal.array` to STEP,
+  IGES and BREP meshes. These normals follow the underlying curved surfaces and share the vertex
+  order of the triangle-based `attributes.normal.array`.
+- **Open shells** — `includeOpenShellFlags: true` marks STEP meshes owned by an `OPEN_SHELL` with
+  `openShell: true`. A viewer can use this to outline exposed sheet edges.
+- **Wires** — `includeWires: true` exports finite curves from STEP geometric sets and bounded edges
+  from edge-based wireframe models. Each edge runs between its topological vertices.
+
+With wires enabled, `model.lines` appears when there are lines to export. Each line stores XYZ triplets
+in `attributes.position.array` and endpoint index pairs in `index.array`. Each pair draws one segment.
+When a product has a solid, curves from a related, otherwise unassigned curve-only representation
+carry `auxiliary: true`. You can exclude those lines from display and camera bounds. Surface triangles
+remain in `model.meshes`.
+
+## STEP recovery
+
+By default, the reader retains complete records around malformed records, truncated section endings
+and unresolved references. It can transfer an explicit shape representation even if the product
+metadata chain is damaged. Check `model.diagnostics` for the processing stage, message and available
+source offset or entity ID. Recovered geometry can be incomplete. The reader omits faces missing
+required supporting geometry and vertices missing coordinates.
+
+Pass `{ recover: false }` in `options` for strict STEP syntax and reference linking. Non-finite mesh
+positions or normals cause a failed import with an error message.
+
+## Progress and workers
+
+STEP imports run serially by default. Use `onProgress` to track the import from 0 to 1.
+Set `parallelMesh` to distribute the meshing stage across browser workers.
+
+```js
+import { ReadStepFile } from 'trislate'
+
+const model = await ReadStepFile(bytes, null, {
+    onProgress: ({ stage, progress }) => console.log(stage, progress),
+    parallelMesh: {
+        workerCount: 3,
+        includeCaller: true,
+        onLaneReport: ({ lostWorkers }) => console.log('Workers lost', lostWorkers)
+    }
+})
+```
+
+With `includeCaller: true`, the calling thread counts toward the requested worker count. This example
+uses up to two workers and the caller. If workers cannot start, the caller finishes the pending jobs.
+See the [worker options](../src/api/types.mjs) for custom workers and scheduling.

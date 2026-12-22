@@ -1,0 +1,9 @@
+# Reference conical apex frontier and empty face output
+
+The circular apex-cone sampler now follows the generated singular edge, seam pcurves, boundary registration order, and constrained Delaunay input used by the comparison build. It replaces the former three-dimensional shortest-diagonal row stitching and its seam-placement heuristics.
+
+The reference path is periodic degeneracy repair, seam edge subdivision, conical step calculation, surface parameter subdivision and mesh initialization. Cone V is the reference slant parameter. The metric evaluates twenty chords on three iso curves, and the cone range splitter controls both inserted seam parameters and interior rows. Boundary points retain their circle parameters and the two UV nodes at the apex remain distinct.
+
+Conical surface construction clamps the transferred semi-angle to angular tolerance (1e-12). Periodic degeneracy repair cannot create the singular apex edge when the angle is at most linear tolerance. That case produces an empty reference tessellation; an unrelated planar fallback must not fill it. The serializer retains the empty mesh and its `{first: 0, last: -1}` face range, as reference hierarchy mesh export does, and leaves an absent mesh color absent.
+
+Verification uses unchanged `dist` for complete point multiplicity and oriented geometric triangle graphs: all fifty circular apex cones in the public AP203 assembly at angular deflections 0.25, 0.5, and 1; three code-owned synthetic cones varying placement, circular trim origin and face orientation; and exact public empty output for a negative STEP semi-angle. A diagnostic-only `TraceStepTopology` cone descriptor verifies the transfer clamp independently at negative, sub-angular-tolerance and ordinary positive angles. The focused cone, serializer and reference diagnostic batch passes 181 tests. This proves this cone family, not gallery-wide parity; separate two-circle conical bands remain under investigation.

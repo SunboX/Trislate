@@ -1,0 +1,11 @@
+# Retained cylindrical pcurve frontiers
+
+The custom-budget cylinder residual first diverged after correct edge tessellation. Reference retained 15 nodes and 13 triangles; the old row zipper retained the same nodes but emitted 14 triangles. Its initial anchor triangle overlapped the triangles subsequently emitted for the first row cell. The implementation also selected that algorithm by a one-line/one-circle/one-spline topology combination and used a fitted deflection-based anchor tolerance.
+
+Reference base triangulation registers curve polygons and inserts the healed pcurve frontier into the constrained Delaunay mesh. The existing stored-wire replay reproduces that operation. For the affected public face its allocation order, every edge parameter, range bounds, metric deltas and entire triangle buffer match the validated original reference meshing pass. The original trace's positions and connectivity were first checked against dist.
+
+The cylinder replay entry now accepts supported stored B-spline pcurves alongside line, circle and ellipse pcurves. Unavailable wire replay can still fall through to another supported representation. The obsolete row zipper, its topology selector and its private row-anchor construction have been removed rather than hidden behind a different dispatch condition.
+
+Minimal face variants exposed a second topology shortcut: `shouldSkipOwnerLocalCurveOnSurfaceSplit` excluded cylindrical owners with one wire and at most three edges. Pcurve deflection refinement has no such topology gate. Subject to the retained edge's free-edge, same-parameter and same-range contract, it tests every owning non-planar pcurve. The excluded owner supplied five midpoint parameters in the original reference trace. Removing that skip restores all five without adding a refinement quota.
+
+Regression coverage includes the public custom-budget face and minimal trims under three placements and three meshing budgets, comparing positions, normals and complete oriented connectivity. Existing mixed and analytic cylinder controls exercise other curve combinations. The separate custom-budget torus normal residual was subsequently resolved by retaining reference frontier allocation and material-side links; see [the torus allocation analysis](2026-10-19-reference-torus-frontier-allocation.md).

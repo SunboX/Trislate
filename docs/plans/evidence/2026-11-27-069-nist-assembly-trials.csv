@@ -1,0 +1,245 @@
+trial,worker_set,import_ordinal,timed_engine_order,build,import_ms
+combined and single removals,1,5,1,original graph,289
+combined and single removals,1,5,2,original assembly,260.4
+combined and single removals,1,5,3,original styles,303.2
+combined and single removals,1,5,4,0.0.68,268.1
+combined and single removals,1,5,5,original units,299
+combined and single removals,1,5,6,all assembly changes,292.4
+combined and single removals,1,6,1,original assembly,287.3
+combined and single removals,1,6,2,0.0.68,258
+combined and single removals,1,6,3,original graph,262.4
+combined and single removals,1,6,4,all assembly changes,267.3
+combined and single removals,1,6,5,original styles,274
+combined and single removals,1,6,6,original units,280.3
+combined and single removals,1,7,1,0.0.68,301.8
+combined and single removals,1,7,2,all assembly changes,305.1
+combined and single removals,1,7,3,original assembly,259
+combined and single removals,1,7,4,original units,299.2
+combined and single removals,1,7,5,original graph,315
+combined and single removals,1,7,6,original styles,309.4
+combined and single removals,1,8,1,all assembly changes,266.6
+combined and single removals,1,8,2,original units,263.6
+combined and single removals,1,8,3,0.0.68,267.5
+combined and single removals,1,8,4,original styles,272.4
+combined and single removals,1,8,5,original assembly,259.8
+combined and single removals,1,8,6,original graph,276.1
+combined and single removals,2,5,1,original assembly,257.2
+combined and single removals,2,5,2,0.0.68,257.3
+combined and single removals,2,5,3,original graph,291.3
+combined and single removals,2,5,4,all assembly changes,302.7
+combined and single removals,2,5,5,original styles,291
+combined and single removals,2,5,6,original units,289.3
+combined and single removals,2,6,1,0.0.68,256.5
+combined and single removals,2,6,2,all assembly changes,263.5
+combined and single removals,2,6,3,original assembly,258.7
+combined and single removals,2,6,4,original units,261.9
+combined and single removals,2,6,5,original graph,261.7
+combined and single removals,2,6,6,original styles,266
+combined and single removals,2,7,1,all assembly changes,304.6
+combined and single removals,2,7,2,original units,313
+combined and single removals,2,7,3,0.0.68,303.1
+combined and single removals,2,7,4,original styles,315
+combined and single removals,2,7,5,original assembly,292.8
+combined and single removals,2,7,6,original graph,306.3
+combined and single removals,2,8,1,original units,272
+combined and single removals,2,8,2,original styles,282.8
+combined and single removals,2,8,3,all assembly changes,265.2
+combined and single removals,2,8,4,original graph,262.7
+combined and single removals,2,8,5,0.0.68,264.1
+combined and single removals,2,8,6,original assembly,261.8
+combined and single removals,3,5,1,0.0.68,260.9
+combined and single removals,3,5,2,all assembly changes,290.7
+combined and single removals,3,5,3,original assembly,254.2
+combined and single removals,3,5,4,original units,303
+combined and single removals,3,5,5,original graph,301.1
+combined and single removals,3,5,6,original styles,292.3
+combined and single removals,3,6,1,all assembly changes,261.5
+combined and single removals,3,6,2,original units,270.1
+combined and single removals,3,6,3,0.0.68,300.7
+combined and single removals,3,6,4,original styles,291.6
+combined and single removals,3,6,5,original assembly,265.4
+combined and single removals,3,6,6,original graph,280.1
+combined and single removals,3,7,1,original units,312
+combined and single removals,3,7,2,original styles,317.4
+combined and single removals,3,7,3,all assembly changes,319
+combined and single removals,3,7,4,original graph,314.1
+combined and single removals,3,7,5,0.0.68,266.4
+combined and single removals,3,7,6,original assembly,303.3
+combined and single removals,3,8,1,original styles,273
+combined and single removals,3,8,2,original graph,270.7
+combined and single removals,3,8,3,original units,266.4
+combined and single removals,3,8,4,original assembly,264
+combined and single removals,3,8,5,all assembly changes,270.8
+combined and single removals,3,8,6,0.0.68,256.7
+combined and single removals,4,5,1,all assembly changes,294.5
+combined and single removals,4,5,2,original units,304.8
+combined and single removals,4,5,3,0.0.68,263.5
+combined and single removals,4,5,4,original styles,302.2
+combined and single removals,4,5,5,original assembly,264.2
+combined and single removals,4,5,6,original graph,309.7
+combined and single removals,4,6,1,original units,267.9
+combined and single removals,4,6,2,original styles,268.9
+combined and single removals,4,6,3,all assembly changes,266.8
+combined and single removals,4,6,4,original graph,265.2
+combined and single removals,4,6,5,0.0.68,267.9
+combined and single removals,4,6,6,original assembly,261.4
+combined and single removals,4,7,1,original styles,320.5
+combined and single removals,4,7,2,original graph,309.2
+combined and single removals,4,7,3,original units,311.9
+combined and single removals,4,7,4,original assembly,300.6
+combined and single removals,4,7,5,all assembly changes,311.3
+combined and single removals,4,7,6,0.0.68,298
+combined and single removals,4,8,1,original graph,269.4
+combined and single removals,4,8,2,original assembly,269.4
+combined and single removals,4,8,3,original styles,269.7
+combined and single removals,4,8,4,0.0.68,262
+combined and single removals,4,8,5,original units,270.2
+combined and single removals,4,8,6,all assembly changes,276.3
+combined and single removals,5,5,1,original units,299.2
+combined and single removals,5,5,2,original styles,292.4
+combined and single removals,5,5,3,all assembly changes,295.5
+combined and single removals,5,5,4,original graph,297.6
+combined and single removals,5,5,5,0.0.68,262.3
+combined and single removals,5,5,6,original assembly,260.2
+combined and single removals,5,6,1,original styles,267
+combined and single removals,5,6,2,original graph,265.7
+combined and single removals,5,6,3,original units,266.7
+combined and single removals,5,6,4,original assembly,260.6
+combined and single removals,5,6,5,all assembly changes,265.4
+combined and single removals,5,6,6,0.0.68,296
+combined and single removals,5,7,1,original graph,315.5
+combined and single removals,5,7,2,original assembly,293.9
+combined and single removals,5,7,3,original styles,316.2
+combined and single removals,5,7,4,0.0.68,263.2
+combined and single removals,5,7,5,original units,316.1
+combined and single removals,5,7,6,all assembly changes,316.3
+combined and single removals,5,8,1,original assembly,260.9
+combined and single removals,5,8,2,0.0.68,327.5
+combined and single removals,5,8,3,original graph,271.6
+combined and single removals,5,8,4,all assembly changes,270.2
+combined and single removals,5,8,5,original styles,267.5
+combined and single removals,5,8,6,original units,270.1
+combined and single removals,6,5,1,original styles,301.7
+combined and single removals,6,5,2,original graph,295.5
+combined and single removals,6,5,3,original units,313.5
+combined and single removals,6,5,4,original assembly,256
+combined and single removals,6,5,5,all assembly changes,303.8
+combined and single removals,6,5,6,0.0.68,269.1
+combined and single removals,6,6,1,original graph,269.5
+combined and single removals,6,6,2,original assembly,259.9
+combined and single removals,6,6,3,original styles,269.7
+combined and single removals,6,6,4,0.0.68,299
+combined and single removals,6,6,5,original units,273.4
+combined and single removals,6,6,6,all assembly changes,273.3
+combined and single removals,6,7,1,original assembly,303.8
+combined and single removals,6,7,2,0.0.68,267.8
+combined and single removals,6,7,3,original graph,310.3
+combined and single removals,6,7,4,all assembly changes,309.1
+combined and single removals,6,7,5,original styles,315.3
+combined and single removals,6,7,6,original units,303.4
+combined and single removals,6,8,1,0.0.68,259.6
+combined and single removals,6,8,2,all assembly changes,269.5
+combined and single removals,6,8,3,original assembly,274.1
+combined and single removals,6,8,4,original units,265.8
+combined and single removals,6,8,5,original graph,267.1
+combined and single removals,6,8,6,original styles,273.6
+single additions,1,5,1,only graph changed,261.3
+single additions,1,5,2,0.0.68,272.7
+single additions,1,5,3,only styles changed,270
+single additions,1,5,4,original assembly,264
+single additions,1,5,5,only units changed,261.7
+single additions,1,6,1,only styles changed,292.9
+single additions,1,6,2,only units changed,260.8
+single additions,1,6,3,only graph changed,255.7
+single additions,1,6,4,original assembly,299.2
+single additions,1,6,5,0.0.68,264.4
+single additions,1,7,1,original assembly,260.6
+single additions,1,7,2,only units changed,301.6
+single additions,1,7,3,0.0.68,298.2
+single additions,1,7,4,only styles changed,256.5
+single additions,1,7,5,only graph changed,293.8
+single additions,1,8,1,0.0.68,264.5
+single additions,1,8,2,only graph changed,263.3
+single additions,1,8,3,original assembly,258.9
+single additions,1,8,4,only styles changed,256.9
+single additions,1,8,5,only units changed,274.1
+single additions,2,5,1,0.0.68,266.7
+single additions,2,5,2,original assembly,270.7
+single additions,2,5,3,only graph changed,267.1
+single additions,2,5,4,only units changed,269.8
+single additions,2,5,5,only styles changed,274.1
+single additions,2,6,1,only graph changed,270.6
+single additions,2,6,2,only styles changed,277.4
+single additions,2,6,3,0.0.68,266.4
+single additions,2,6,4,only units changed,266.9
+single additions,2,6,5,original assembly,281.3
+single additions,2,7,1,only units changed,312.4
+single additions,2,7,2,only styles changed,309.7
+single additions,2,7,3,original assembly,296.8
+single additions,2,7,4,only graph changed,304.5
+single additions,2,7,5,0.0.68,307.4
+single additions,2,8,1,original assembly,249.3
+single additions,2,8,2,0.0.68,270.3
+single additions,2,8,3,only units changed,272.2
+single additions,2,8,4,only graph changed,268.5
+single additions,2,8,5,only styles changed,265
+single additions,3,5,1,original assembly,267.2
+single additions,3,5,2,only units changed,270.8
+single additions,3,5,3,0.0.68,274
+single additions,3,5,4,only styles changed,270.3
+single additions,3,5,5,only graph changed,267.1
+single additions,3,6,1,0.0.68,313.1
+single additions,3,6,2,only graph changed,264
+single additions,3,6,3,original assembly,263.7
+single additions,3,6,4,only styles changed,301.6
+single additions,3,6,5,only units changed,263.9
+single additions,3,7,1,only styles changed,266.4
+single additions,3,7,2,only graph changed,310.1
+single additions,3,7,3,only units changed,311.6
+single additions,3,7,4,0.0.68,366.7
+single additions,3,7,5,original assembly,313.5
+single additions,3,8,1,only units changed,280.2
+single additions,3,8,2,original assembly,263.5
+single additions,3,8,3,only styles changed,257.9
+single additions,3,8,4,0.0.68,264.5
+single additions,3,8,5,only graph changed,278.5
+single additions,4,5,1,only units changed,282.1
+single additions,4,5,2,only styles changed,271.8
+single additions,4,5,3,original assembly,268.9
+single additions,4,5,4,only graph changed,269.3
+single additions,4,5,5,0.0.68,263.3
+single additions,4,6,1,original assembly,290.3
+single additions,4,6,2,0.0.68,261.9
+single additions,4,6,3,only units changed,295
+single additions,4,6,4,only graph changed,266.8
+single additions,4,6,5,only styles changed,298.5
+single additions,4,7,1,only graph changed,304.2
+single additions,4,7,2,0.0.68,307.5
+single additions,4,7,3,only styles changed,261.2
+single additions,4,7,4,original assembly,263.5
+single additions,4,7,5,only units changed,261.9
+single additions,4,8,1,only styles changed,254.9
+single additions,4,8,2,only units changed,260.9
+single additions,4,8,3,only graph changed,267.8
+single additions,4,8,4,original assembly,265.2
+single additions,4,8,5,0.0.68,282.7
+single additions,5,5,1,only styles changed,261.7
+single additions,5,5,2,only graph changed,269.8
+single additions,5,5,3,only units changed,266.4
+single additions,5,5,4,0.0.68,279.8
+single additions,5,5,5,original assembly,299.9
+single additions,5,6,1,only units changed,309
+single additions,5,6,2,original assembly,303.3
+single additions,5,6,3,only styles changed,265.4
+single additions,5,6,4,0.0.68,301.5
+single additions,5,6,5,only graph changed,267.1
+single additions,5,7,1,0.0.68,266.5
+single additions,5,7,2,original assembly,263
+single additions,5,7,3,only graph changed,296.5
+single additions,5,7,4,only units changed,271.4
+single additions,5,7,5,only styles changed,296.7
+single additions,5,8,1,only graph changed,256.8
+single additions,5,8,2,only styles changed,266.4
+single additions,5,8,3,0.0.68,260.9
+single additions,5,8,4,only units changed,251.9
+single additions,5,8,5,original assembly,254.8

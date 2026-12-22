@@ -1,0 +1,940 @@
+{
+    "defaultModelFolder": "step-scenes",
+    "modelCount": 48,
+    "models": [
+        {
+            "folderName": "step-scenes",
+            "name": "angle-section",
+            "fileName": "angle-section.step",
+            "path": "./step-scenes/angle-section.step",
+            "type": "STEP",
+            "sizeBytes": 8318
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "beveled-cylinder",
+            "fileName": "beveled-cylinder.step",
+            "path": "./step-scenes/beveled-cylinder.step",
+            "type": "STEP",
+            "sizeBytes": 2109
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "blue-block",
+            "fileName": "blue-block.step",
+            "path": "./step-scenes/blue-block.step",
+            "type": "STEP",
+            "sizeBytes": 5970
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "box",
+            "fileName": "box.step",
+            "path": "./step-scenes/box.step",
+            "type": "STEP",
+            "sizeBytes": 5297
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "channel",
+            "fileName": "channel.step",
+            "path": "./step-scenes/channel.step",
+            "type": "STEP",
+            "sizeBytes": 10564
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "cone",
+            "fileName": "cone.step",
+            "path": "./step-scenes/cone.step",
+            "type": "STEP",
+            "sizeBytes": 1828
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "cylinder-elbow",
+            "fileName": "cylinder-elbow.step",
+            "path": "./step-scenes/cylinder-elbow.step",
+            "type": "STEP",
+            "sizeBytes": 2942
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "cylinder-window",
+            "fileName": "cylinder-window.step",
+            "path": "./step-scenes/cylinder-window.step",
+            "type": "STEP",
+            "sizeBytes": 3118
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "cylinder",
+            "fileName": "cylinder.step",
+            "path": "./step-scenes/cylinder.step",
+            "type": "STEP",
+            "sizeBytes": 2008
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "dome",
+            "fileName": "dome.step",
+            "path": "./step-scenes/dome.step",
+            "type": "STEP",
+            "sizeBytes": 2324
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "flange",
+            "fileName": "flange.step",
+            "path": "./step-scenes/flange.step",
+            "type": "STEP",
+            "sizeBytes": 130106
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "frame",
+            "fileName": "frame.step",
+            "path": "./step-scenes/frame.step",
+            "type": "STEP",
+            "sizeBytes": 16185
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "gear-array",
+            "fileName": "gear-array.step",
+            "path": "./step-scenes/gear-array.step",
+            "type": "STEP",
+            "sizeBytes": 100312
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "gear",
+            "fileName": "gear.step",
+            "path": "./step-scenes/gear.step",
+            "type": "STEP",
+            "sizeBytes": 97133
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "hexagonal-prism",
+            "fileName": "hexagonal-prism.step",
+            "path": "./step-scenes/hexagonal-prism.step",
+            "type": "STEP",
+            "sizeBytes": 8766
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "honeycomb",
+            "fileName": "honeycomb.step",
+            "path": "./step-scenes/honeycomb.step",
+            "type": "STEP",
+            "sizeBytes": 20235
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "hyperbolic-trim",
+            "fileName": "hyperbolic-trim.step",
+            "path": "./step-scenes/hyperbolic-trim.step",
+            "type": "STEP",
+            "sizeBytes": 2885
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "i-beam",
+            "fileName": "i-beam.step",
+            "path": "./step-scenes/i-beam.step",
+            "type": "STEP",
+            "sizeBytes": 15157
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "inch-bar",
+            "fileName": "inch-bar.step",
+            "path": "./step-scenes/inch-bar.step",
+            "type": "STEP",
+            "sizeBytes": 5495
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "notched-torus",
+            "fileName": "notched-torus.step",
+            "path": "./step-scenes/notched-torus.step",
+            "type": "STEP",
+            "sizeBytes": 3364
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "panel-grid",
+            "fileName": "panel-grid.step",
+            "path": "./step-scenes/panel-grid.step",
+            "type": "STEP",
+            "sizeBytes": 12214
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "parabolic-patch",
+            "fileName": "parabolic-patch.step",
+            "path": "./step-scenes/parabolic-patch.step",
+            "type": "STEP",
+            "sizeBytes": 2872
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "pentagonal-socket",
+            "fileName": "pentagonal-socket.step",
+            "path": "./step-scenes/pentagonal-socket.step",
+            "type": "STEP",
+            "sizeBytes": 22917
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "pinion",
+            "fileName": "pinion.step",
+            "path": "./step-scenes/pinion.step",
+            "type": "STEP",
+            "sizeBytes": 52126
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "plate",
+            "fileName": "plate.step",
+            "path": "./step-scenes/plate.step",
+            "type": "STEP",
+            "sizeBytes": 5346
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "precision bushing",
+            "fileName": "precision bushing.step",
+            "path": "./step-scenes/precision%20bushing.step",
+            "type": "STEP",
+            "sizeBytes": 3996
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "pulley",
+            "fileName": "pulley.step",
+            "path": "./step-scenes/pulley.step",
+            "type": "STEP",
+            "sizeBytes": 5983
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "rational-extrusion",
+            "fileName": "rational-extrusion.step",
+            "path": "./step-scenes/rational-extrusion.step",
+            "type": "STEP",
+            "sizeBytes": 4108
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "rotor",
+            "fileName": "rotor.step",
+            "path": "./step-scenes/rotor.step",
+            "type": "STEP",
+            "sizeBytes": 10866
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "seamed-cone",
+            "fileName": "seamed-cone.step",
+            "path": "./step-scenes/seamed-cone.step",
+            "type": "STEP",
+            "sizeBytes": 2007
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "shallow-cone",
+            "fileName": "shallow-cone.step",
+            "path": "./step-scenes/shallow-cone.step",
+            "type": "STEP",
+            "sizeBytes": 1822
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "sleeve-array",
+            "fileName": "sleeve-array.step",
+            "path": "./step-scenes/sleeve-array.step",
+            "type": "STEP",
+            "sizeBytes": 6943
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "slotted-plate",
+            "fileName": "slotted-plate.step",
+            "path": "./step-scenes/slotted-plate.step",
+            "type": "STEP",
+            "sizeBytes": 15369
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spacer",
+            "fileName": "spacer.step",
+            "path": "./step-scenes/spacer.step",
+            "type": "STEP",
+            "sizeBytes": 3006
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "sphere-cylinder",
+            "fileName": "sphere-cylinder.step",
+            "path": "./step-scenes/sphere-cylinder.step",
+            "type": "STEP",
+            "sizeBytes": 6491
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spherical-cap",
+            "fileName": "spherical-cap.step",
+            "path": "./step-scenes/spherical-cap.step",
+            "type": "STEP",
+            "sizeBytes": 2139
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spherical-window",
+            "fileName": "spherical-window.step",
+            "path": "./step-scenes/spherical-window.step",
+            "type": "STEP",
+            "sizeBytes": 5409
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spline-canopy",
+            "fileName": "spline-canopy.step",
+            "path": "./step-scenes/spline-canopy.step",
+            "type": "STEP",
+            "sizeBytes": 5349
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spline-panel",
+            "fileName": "spline-panel.step",
+            "path": "./step-scenes/spline-panel.step",
+            "type": "STEP",
+            "sizeBytes": 3346
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "spline-ribbon",
+            "fileName": "spline-ribbon.step",
+            "path": "./step-scenes/spline-ribbon.step",
+            "type": "STEP",
+            "sizeBytes": 3504
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "star",
+            "fileName": "star.step",
+            "path": "./step-scenes/star.step",
+            "type": "STEP",
+            "sizeBytes": 14243
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "stepped-sleeve",
+            "fileName": "stepped-sleeve.step",
+            "path": "./step-scenes/stepped-sleeve.step",
+            "type": "STEP",
+            "sizeBytes": 4935
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "taper-neck",
+            "fileName": "taper-neck.step",
+            "path": "./step-scenes/taper-neck.step",
+            "type": "STEP",
+            "sizeBytes": 2631
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "tiny-block",
+            "fileName": "tiny-block.step",
+            "path": "./step-scenes/tiny-block.step",
+            "type": "STEP",
+            "sizeBytes": 5740
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "torus-elbow",
+            "fileName": "torus-elbow.step",
+            "path": "./step-scenes/torus-elbow.step",
+            "type": "STEP",
+            "sizeBytes": 2962
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "torus-patch",
+            "fileName": "torus-patch.step",
+            "path": "./step-scenes/torus-patch.step",
+            "type": "STEP",
+            "sizeBytes": 2970
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "triangular-prism",
+            "fileName": "triangular-prism.step",
+            "path": "./step-scenes/triangular-prism.step",
+            "type": "STEP",
+            "sizeBytes": 5195
+        },
+        {
+            "folderName": "step-scenes",
+            "name": "washer",
+            "fileName": "washer.step",
+            "path": "./step-scenes/washer.step",
+            "type": "STEP",
+            "sizeBytes": 2987
+        }
+    ],
+    "modelFolders": {
+        "step-scenes": {
+            "name": "step-scenes",
+            "modelCount": 48,
+            "models": [
+                {
+                    "folderName": "step-scenes",
+                    "name": "angle-section",
+                    "fileName": "angle-section.step",
+                    "path": "./step-scenes/angle-section.step",
+                    "type": "STEP",
+                    "sizeBytes": 8318
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "beveled-cylinder",
+                    "fileName": "beveled-cylinder.step",
+                    "path": "./step-scenes/beveled-cylinder.step",
+                    "type": "STEP",
+                    "sizeBytes": 2109
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "blue-block",
+                    "fileName": "blue-block.step",
+                    "path": "./step-scenes/blue-block.step",
+                    "type": "STEP",
+                    "sizeBytes": 5970
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "box",
+                    "fileName": "box.step",
+                    "path": "./step-scenes/box.step",
+                    "type": "STEP",
+                    "sizeBytes": 5297
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "channel",
+                    "fileName": "channel.step",
+                    "path": "./step-scenes/channel.step",
+                    "type": "STEP",
+                    "sizeBytes": 10564
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "cone",
+                    "fileName": "cone.step",
+                    "path": "./step-scenes/cone.step",
+                    "type": "STEP",
+                    "sizeBytes": 1828
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "cylinder-elbow",
+                    "fileName": "cylinder-elbow.step",
+                    "path": "./step-scenes/cylinder-elbow.step",
+                    "type": "STEP",
+                    "sizeBytes": 2942
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "cylinder-window",
+                    "fileName": "cylinder-window.step",
+                    "path": "./step-scenes/cylinder-window.step",
+                    "type": "STEP",
+                    "sizeBytes": 3118
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "cylinder",
+                    "fileName": "cylinder.step",
+                    "path": "./step-scenes/cylinder.step",
+                    "type": "STEP",
+                    "sizeBytes": 2008
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "dome",
+                    "fileName": "dome.step",
+                    "path": "./step-scenes/dome.step",
+                    "type": "STEP",
+                    "sizeBytes": 2324
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "flange",
+                    "fileName": "flange.step",
+                    "path": "./step-scenes/flange.step",
+                    "type": "STEP",
+                    "sizeBytes": 130106
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "frame",
+                    "fileName": "frame.step",
+                    "path": "./step-scenes/frame.step",
+                    "type": "STEP",
+                    "sizeBytes": 16185
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "gear-array",
+                    "fileName": "gear-array.step",
+                    "path": "./step-scenes/gear-array.step",
+                    "type": "STEP",
+                    "sizeBytes": 100312
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "gear",
+                    "fileName": "gear.step",
+                    "path": "./step-scenes/gear.step",
+                    "type": "STEP",
+                    "sizeBytes": 97133
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "hexagonal-prism",
+                    "fileName": "hexagonal-prism.step",
+                    "path": "./step-scenes/hexagonal-prism.step",
+                    "type": "STEP",
+                    "sizeBytes": 8766
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "honeycomb",
+                    "fileName": "honeycomb.step",
+                    "path": "./step-scenes/honeycomb.step",
+                    "type": "STEP",
+                    "sizeBytes": 20235
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "hyperbolic-trim",
+                    "fileName": "hyperbolic-trim.step",
+                    "path": "./step-scenes/hyperbolic-trim.step",
+                    "type": "STEP",
+                    "sizeBytes": 2885
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "i-beam",
+                    "fileName": "i-beam.step",
+                    "path": "./step-scenes/i-beam.step",
+                    "type": "STEP",
+                    "sizeBytes": 15157
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "inch-bar",
+                    "fileName": "inch-bar.step",
+                    "path": "./step-scenes/inch-bar.step",
+                    "type": "STEP",
+                    "sizeBytes": 5495
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "notched-torus",
+                    "fileName": "notched-torus.step",
+                    "path": "./step-scenes/notched-torus.step",
+                    "type": "STEP",
+                    "sizeBytes": 3364
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "panel-grid",
+                    "fileName": "panel-grid.step",
+                    "path": "./step-scenes/panel-grid.step",
+                    "type": "STEP",
+                    "sizeBytes": 12214
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "parabolic-patch",
+                    "fileName": "parabolic-patch.step",
+                    "path": "./step-scenes/parabolic-patch.step",
+                    "type": "STEP",
+                    "sizeBytes": 2872
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "pentagonal-socket",
+                    "fileName": "pentagonal-socket.step",
+                    "path": "./step-scenes/pentagonal-socket.step",
+                    "type": "STEP",
+                    "sizeBytes": 22917
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "pinion",
+                    "fileName": "pinion.step",
+                    "path": "./step-scenes/pinion.step",
+                    "type": "STEP",
+                    "sizeBytes": 52126
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "plate",
+                    "fileName": "plate.step",
+                    "path": "./step-scenes/plate.step",
+                    "type": "STEP",
+                    "sizeBytes": 5346
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "precision bushing",
+                    "fileName": "precision bushing.step",
+                    "path": "./step-scenes/precision%20bushing.step",
+                    "type": "STEP",
+                    "sizeBytes": 3996
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "pulley",
+                    "fileName": "pulley.step",
+                    "path": "./step-scenes/pulley.step",
+                    "type": "STEP",
+                    "sizeBytes": 5983
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "rational-extrusion",
+                    "fileName": "rational-extrusion.step",
+                    "path": "./step-scenes/rational-extrusion.step",
+                    "type": "STEP",
+                    "sizeBytes": 4108
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "rotor",
+                    "fileName": "rotor.step",
+                    "path": "./step-scenes/rotor.step",
+                    "type": "STEP",
+                    "sizeBytes": 10866
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "seamed-cone",
+                    "fileName": "seamed-cone.step",
+                    "path": "./step-scenes/seamed-cone.step",
+                    "type": "STEP",
+                    "sizeBytes": 2007
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "shallow-cone",
+                    "fileName": "shallow-cone.step",
+                    "path": "./step-scenes/shallow-cone.step",
+                    "type": "STEP",
+                    "sizeBytes": 1822
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "sleeve-array",
+                    "fileName": "sleeve-array.step",
+                    "path": "./step-scenes/sleeve-array.step",
+                    "type": "STEP",
+                    "sizeBytes": 6943
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "slotted-plate",
+                    "fileName": "slotted-plate.step",
+                    "path": "./step-scenes/slotted-plate.step",
+                    "type": "STEP",
+                    "sizeBytes": 15369
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spacer",
+                    "fileName": "spacer.step",
+                    "path": "./step-scenes/spacer.step",
+                    "type": "STEP",
+                    "sizeBytes": 3006
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "sphere-cylinder",
+                    "fileName": "sphere-cylinder.step",
+                    "path": "./step-scenes/sphere-cylinder.step",
+                    "type": "STEP",
+                    "sizeBytes": 6491
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spherical-cap",
+                    "fileName": "spherical-cap.step",
+                    "path": "./step-scenes/spherical-cap.step",
+                    "type": "STEP",
+                    "sizeBytes": 2139
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spherical-window",
+                    "fileName": "spherical-window.step",
+                    "path": "./step-scenes/spherical-window.step",
+                    "type": "STEP",
+                    "sizeBytes": 5409
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spline-canopy",
+                    "fileName": "spline-canopy.step",
+                    "path": "./step-scenes/spline-canopy.step",
+                    "type": "STEP",
+                    "sizeBytes": 5349
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spline-panel",
+                    "fileName": "spline-panel.step",
+                    "path": "./step-scenes/spline-panel.step",
+                    "type": "STEP",
+                    "sizeBytes": 3346
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "spline-ribbon",
+                    "fileName": "spline-ribbon.step",
+                    "path": "./step-scenes/spline-ribbon.step",
+                    "type": "STEP",
+                    "sizeBytes": 3504
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "star",
+                    "fileName": "star.step",
+                    "path": "./step-scenes/star.step",
+                    "type": "STEP",
+                    "sizeBytes": 14243
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "stepped-sleeve",
+                    "fileName": "stepped-sleeve.step",
+                    "path": "./step-scenes/stepped-sleeve.step",
+                    "type": "STEP",
+                    "sizeBytes": 4935
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "taper-neck",
+                    "fileName": "taper-neck.step",
+                    "path": "./step-scenes/taper-neck.step",
+                    "type": "STEP",
+                    "sizeBytes": 2631
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "tiny-block",
+                    "fileName": "tiny-block.step",
+                    "path": "./step-scenes/tiny-block.step",
+                    "type": "STEP",
+                    "sizeBytes": 5740
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "torus-elbow",
+                    "fileName": "torus-elbow.step",
+                    "path": "./step-scenes/torus-elbow.step",
+                    "type": "STEP",
+                    "sizeBytes": 2962
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "torus-patch",
+                    "fileName": "torus-patch.step",
+                    "path": "./step-scenes/torus-patch.step",
+                    "type": "STEP",
+                    "sizeBytes": 2970
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "triangular-prism",
+                    "fileName": "triangular-prism.step",
+                    "path": "./step-scenes/triangular-prism.step",
+                    "type": "STEP",
+                    "sizeBytes": 5195
+                },
+                {
+                    "folderName": "step-scenes",
+                    "name": "washer",
+                    "fileName": "washer.step",
+                    "path": "./step-scenes/washer.step",
+                    "type": "STEP",
+                    "sizeBytes": 2987
+                }
+            ]
+        },
+        "vrml-scenes": {
+            "name": "vrml-scenes",
+            "modelCount": 19,
+            "models": [
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "concentric-bands",
+                    "fileName": "concentric-bands.wrl",
+                    "path": "./vrml-scenes/concentric-bands.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 27757
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "crossed-beams",
+                    "fileName": "crossed-beams.wrl",
+                    "path": "./vrml-scenes/crossed-beams.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 1889
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "dense-array",
+                    "fileName": "dense-array.wrl",
+                    "path": "./vrml-scenes/dense-array.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 46434
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "dense-torus",
+                    "fileName": "dense-torus.wrl",
+                    "path": "./vrml-scenes/dense-torus.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 639912
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "dense-wave",
+                    "fileName": "dense-wave.wrl",
+                    "path": "./vrml-scenes/dense-wave.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 1029190
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "faceted-torus",
+                    "fileName": "faceted-torus.wrl",
+                    "path": "./vrml-scenes/faceted-torus.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 10342
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "fluted-vessel",
+                    "fileName": "fluted-vessel.wrl",
+                    "path": "./vrml-scenes/fluted-vessel.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 136210
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "hexagonal-grid",
+                    "fileName": "hexagonal-grid.wrl",
+                    "path": "./vrml-scenes/hexagonal-grid.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 4143
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "hexagonal-prism",
+                    "fileName": "hexagonal-prism.wrl",
+                    "path": "./vrml-scenes/hexagonal-prism.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 638
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "layered-waves",
+                    "fileName": "layered-waves.wrl",
+                    "path": "./vrml-scenes/layered-waves.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 66142
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "nested-orbits",
+                    "fileName": "nested-orbits.wrl",
+                    "path": "./vrml-scenes/nested-orbits.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 9933
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "radial-pillars",
+                    "fileName": "radial-pillars.wrl",
+                    "path": "./vrml-scenes/radial-pillars.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 3285
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "scaled-grid",
+                    "fileName": "scaled-grid.wrl",
+                    "path": "./vrml-scenes/scaled-grid.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 6455
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "sine-ribbon",
+                    "fileName": "sine-ribbon.wrl",
+                    "path": "./vrml-scenes/sine-ribbon.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 7170
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "spiral-stairs",
+                    "fileName": "spiral-stairs.wrl",
+                    "path": "./vrml-scenes/spiral-stairs.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 7078
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "stepped-tower",
+                    "fileName": "stepped-tower.wrl",
+                    "path": "./vrml-scenes/stepped-tower.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 6144
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "taper-pair",
+                    "fileName": "taper-pair.wrl",
+                    "path": "./vrml-scenes/taper-pair.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 1778
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "tilted-rings",
+                    "fileName": "tilted-rings.wrl",
+                    "path": "./vrml-scenes/tilted-rings.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 27398
+                },
+                {
+                    "folderName": "vrml-scenes",
+                    "name": "twisted-column",
+                    "fileName": "twisted-column.wrl",
+                    "path": "./vrml-scenes/twisted-column.wrl",
+                    "type": "WRL",
+                    "sizeBytes": 11805
+                }
+            ]
+        }
+    }
+}

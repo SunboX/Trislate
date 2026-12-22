@@ -1,0 +1,72 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: trislate
+Upstream-Contact: André Fiedler / SunboX
+Source: https://github.com/SunboX/Trislate
+Comment: See NOTICE.md for attribution and third-party notices.
+
+Files: src/**
+    .github/**
+    .gitattributes
+    .gitignore
+    .prettierrc.json
+    test/*.mjs
+    test/**/*.mjs
+    tools/**
+    package.json
+    package-lock.json
+Copyright: 2026 André Fiedler
+    Other rights holders as recorded in the project history
+License: GPL-3.0-or-later
+
+Files: README.md
+    AGENTS.md
+    CONTRIBUTING.md
+    COMMERCIAL-LICENSE.md
+    NOTICE.md
+    .reuse/dep5
+    docs/**
+Copyright: 2026 André Fiedler
+License: CC-BY-SA-4.0
+
+Files: LICENSE.md
+    NOTICE
+Copyright: 2026 André Fiedler
+License: GPL-3.0-or-later
+
+Files: test/testfiles/README.md
+Copyright: 2026 André Fiedler
+License: CC-BY-SA-4.0
+
+Files: test/testfiles/models-manifest.json
+    test/testfiles/step-scenes/*.step
+    test/testfiles/vrml-scenes/*.wrl
+Copyright: 2026 André Fiedler
+License: GPL-3.0-or-later
+
+Files: test/src/compat/reference-planar-intersection-extended-synthetic.json
+    test/src/compat/reference-planar-intersection-synthetic.json
+    test/src/fixtures/reference-planar-self-intersections.json
+    test/src/helpers/periodic-bspline-stored-pcurves.json
+    test/src/helpers/reference-analytic-projection-states.json
+    test/src/helpers/reference-bspline-adaptor-derivatives.json
+    test/src/helpers/reference-bspline-adaptor-points.json
+    test/src/helpers/reference-bspline-adaptor-span-states.json
+    test/src/helpers/reference-bspline-coordinate-derivatives.json
+    test/src/helpers/reference-bspline-curve-resolution.json
+    test/src/helpers/reference-bspline-direct-periodic-points.json
+    test/src/helpers/reference-bspline-extrusion-grid-states.json
+    test/src/helpers/reference-bspline-line-fit-samples.json
+    test/src/helpers/reference-bspline-local-boundary-states.json
+    test/src/helpers/reference-curve-parameter-insertion.json
+    test/src/helpers/reference-extrusion-wire-bounds.json
+    test/src/helpers/reference-libm-samples.json
+    test/src/helpers/reference-line-seam-intersections.json
+    test/src/helpers/reference-projection-curve-lattice.json
+    test/src/helpers/reference-revolution-adaptor-states.json
+    test/src/helpers/reference-revolution-grid-states.json
+    test/src/helpers/reference-surface-extrema-states.json
+    test/src/helpers/reference-surface-newton-states.json
+    test/src/helpers/reference-tangential-deflection-precision.json
+Copyright: 2026 André Fiedler
+License: GPL-3.0-or-later
+Comment: Numerical test cases generated from project-defined inputs and their measured results.

@@ -1,0 +1,11 @@
+# Raster coordinates for paired views
+
+The display uses an independent Three.js scene, perspective camera and orbit controls for each importer. Drawing equivalent geometry at two different positions in a shared WebGL framebuffer produced small color differences on antialiased pixels. Exchanging the positions of the two views reproduced the same differences with either importer. Comparing each importer at the same position gave identical pixels.
+
+The renderer draws each complete scene at the origin of one shared antialiased WebGL drawing buffer with sRGB output. It copies that frame onto the display canvas at integer physical pixel coordinates. Each view shares a locally rasterized copy of the original rounded CSS background so device-coordinate gradient dithering also matches across the two columns. The transparent CAD frame remains independent of that background. The viewport size comes from the card's content dimensions and device pixel ratio. A partially visible card retains its full camera projection while the display clips its image. This follows the single-renderer canvas copy technique documented in the [Three.js multiple-scenes guide](https://threejs.org/manual/pages/multiple-scenes.html).
+
+The renderer retains a frame per visible view. Orbiting invalidates that camera's frame, resizing updates its projection, and leaving the window releases the frame. Independent scenes continue to display differences in geometry, material and camera position.
+
+The rounded border now has an opaque local substrate in the same color as the surrounding card. The first full-screen comparison had matched the CAD frame and every opaque pixel, but measured 997 partly covered border pixels and 28,844 exterior corner pixels that differed after composition over the page. Drawing the substrate and border in local coordinates made both full viewport rectangles identical. Paired screenshots at widths of 1,439, 1,440 and 1,441 CSS pixels and device pixel ratios of 1, 1.25, 2 and 3 matched on all 19,128,080 tested pixels, including independent orbit controls.
+
+The regression test covered independent scenes, physical pixel placement, partial clipping, resizing and the display-density cap.

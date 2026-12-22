@@ -1,0 +1,11 @@
+# Geometric B-spline closure
+
+U closure test and V closure test measure the surface geometry rather than trusting STEP's descriptive closure flags. This distinction matters to periodic wire shift correction: a nearly closed spline can require period correction even when both its closed and periodic flags are false.
+
+The shared `reference-surface-closure.mjs` helper follows the reference sequence. It first compares the natural boundary iso curves using a B-spline equality test, including the rational flags and weights. Otherwise, a clamped polynomial direction compares endpoint pole rows or columns. Rational and unclamped directions probe the first orthogonal knot and each consecutive knot midpoint. The maximum boundary gap determines the result, with the corresponding middle-distance check rejecting a surface whose boundary gap exceeds its interior extent. Tolerance is at least the geometric coincidence tolerance. The U implementation deliberately changes from cached adaptor evaluation to direct B-spline surface point evaluation after its first probe; the V implementation keeps the adaptor throughout, as the reference source does.
+
+The helper accepts pole coordinates, requested precision, and the coincidence tolerance in the same length unit. Its default coincidence tolerance is the reference millimetre value; source-unit callers must convert that value. The existing point-projection closure-range helper is unchanged.
+
+The diagnostic WASM `TraceBSplineSurfaceNewton` accepts `traceClosure: true` to query fresh reference surface analysis instances instead of performing a Newton solve. Tests compare 160 synthetic net, scale, transposition, and precision combinations in both parameter directions, plus an independent periodic case. Coverage includes rational and unclamped nets, close and open boundaries, misleading STEP-style flags, midpoint rejection, and two-pole surfaces. Existing Newton diagnostics still pass.
+
+For the traced comparison surface with STEP source ID 3160, both implementations return U closure at precision 0.03 even though the descriptive flags are false. Its U gap is exactly `0.000010972187703716393` and its open V gap is exactly `0.7876874349967243` in the source geometry. Wire-healing integration and its full graph comparison are tracked with that caller's work.

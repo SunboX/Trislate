@@ -1,0 +1,9 @@
+# Reference ordering of separate pcurve loops
+
+The reference B-spline face trace showed six mesh-wire edges. The JavaScript shared replay returned no wire and fell back to a different mesher, producing 343 nodes and 418 triangles instead of the reference reader's 128 nodes and 210 triangles. The first divergence was not a sampling quota: `EdgeSampleChainUtils.orderConnectedWire` explicitly returned an empty array when the nearest next endpoint was farther away than the current closing gap.
+
+Wire ordering closes and stores that sequence, starts another, and finally joins the resulting loops. Its default loop preservation option is false. The join searches every pair of gaps in reference loop/edge iteration order, keeps the reference direct/reverse preference and squared linear tolerance tie tests, then splices signed edge indices. Wire registration consumes the resulting order even when the pcurve source describes several initially separated loops.
+
+The JavaScript port now follows that process in a dedicated pure ordering module. Edge samples remain immutable and the model healer still runs afterward. The reference diagnostic build exposes `TracePcurveWireOrder` for direct two-dimensional endpoint-array comparisons without loading or mutating a model.
+
+All sixteen code-owned variations of separated polygon loops match the compiled reference signed order exactly. The previous implementation fails all sixteen. Variations cover loop counts, polygon sizes, direction, phase, source permutation, small endpoint gaps and translations. The original difficult B-spline face now uses the shared replay and matches reference retained node/triangle counts, positions, normals and oriented graph; one unused frontier node is retained by both. Other NURBS faces still have independent frontier-repair differences and are tracked separately.

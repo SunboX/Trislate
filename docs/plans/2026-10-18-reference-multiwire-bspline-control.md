@@ -1,0 +1,9 @@
+# Reference multiwire B-spline control replay
+
+The public surface subset regression initially produced 100 retained nodes and 91 triangles instead of the reference reader's 44 nodes and 52 triangles. The direct-spline dispatch rejected mixed edge orientations and a six-by-six control net, then entered the fallback. The existing holed-spline path also inserted a fixed closing midpoint and limited interior nodes with a boundary-count quota.
+
+Reference shape traversal visits outer wire selection first. Mesh initialization allocates the pcurve polygons of every wire into one structure, and link insertion preserves each pcurve's orientation. The frontier material lies to the left: outer links run counterclockwise and hole links clockwise. A diagnostic replay using the correct hole orientation reproduces all 44 retained nodes, 52 oriented triangles and every exported normal; maximum XYZ difference is below 2e-12.
+
+`sampleBsplineTrimControlReplay` now concatenates the wire allocations with explicit offset frontier links, retains separate outer and inner classifier domains, inserts the complete reference NURBS range-node batch and runs reference deflection control. The old midpoint insertion, knot rounding, merged-replay selection and interior-node quota have been removed from `holed-pure-spline-patches.mjs`. Eligibility follows supported pcurve types rather than pole counts or edge orientation.
+
+The new public subset passes default-equivalent absolute and varied deflection settings. Code-owned curved biquadratic fixtures pass with two holes, reversed face orientation, cyclic rigid placement and worker structured cloning; a flat one-hole variant passes too. The public full-shape job also produces the reference 44/52 result. Integration checks remain in progress, particularly the spring's other holed trims; this is not full-gallery acceptance.

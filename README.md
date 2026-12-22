@@ -1,0 +1,64 @@
+# ![Trislate — CAD in. Triangles out.](docs/brand/trislate-banner.svg)
+
+**Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
+
+[Quick start](#quick-start) · [Browser example](docs/importing.md#open-a-local-file-in-the-browser) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+
+## What you can build
+
+- **Assembly viewers.** Let users find a part by name in a STEP assembly and isolate it in the scene.
+- **Inspection tools.** Map a clicked triangle back to its CAD face to highlight the whole surface or inspect its color.
+- **Preview generators.** Choose coarser meshes for thumbnails and finer ones for close-ups.
+
+## Quick start
+
+Install Trislate in your project.
+
+```sh
+npm install trislate
+```
+
+Save this Node.js example as `inspect.mjs`. It counts CAD faces and triangles in each mesh.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { ReadFile } from 'trislate'
+
+const bytes = await readFile(process.argv[2])
+const model = await ReadFile('step', bytes)
+
+if (!model.success) {
+    throw new Error(model.error ?? 'Could not read the STEP file')
+}
+
+for (const mesh of model.meshes) {
+    const faces = mesh.brep_faces.length
+    const triangles = mesh.index.array.length / 3
+    console.log(`${faces} faces, ${triangles} triangles`)
+}
+```
+
+Run it with your own STEP file, replacing `part.step` with its path.
+
+```sh
+node inspect.mjs part.step
+```
+
+For the gear in the banner, the script prints `72 faces, 280 triangles`.
+
+## Next steps
+
+| Task | Guide |
+| --- | --- |
+| Draw a model | [Meshes, colors and assemblies](docs/importing.md#use-the-result) |
+| Highlight a face | [Triangle lookup](docs/importing.md#select-a-face-from-a-triangle) |
+| Set mesh detail | [Units and tessellation](docs/importing.md#units-and-tessellation) |
+| Load large STEP files | [Progress and workers](docs/importing.md#progress-and-workers) |
+| Reopen a model | [Browser caching](docs/browser-import-cache.md#reusable-apis) |
+| Build and test | [Development](docs/source-layout.md#development) |
+
+## License
+
+Trislate is available under the [GNU GPL v3.0 or later](LICENSE.md). For proprietary applications, see [commercial licensing](COMMERCIAL-LICENSE.md).
+
+Copyright (C) 2026 André Fiedler / SunboX. Preserve the [required notice](NOTICE) and [third-party notices](NOTICE.md) when redistributing Trislate.

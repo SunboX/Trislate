@@ -1,0 +1,15 @@
+# Cylinder pcurve and tolerance parity
+
+The reference is the checked-in `dist` importer for public positions, normals and complete oriented triangle graphs. Diagnostic WASM supplies the transferred pcurve representation and boundary UVs; it does not supply production output tables.
+
+Analytic curve projection shortcuts plane supports. Cylinder supports first use line fitting: project the first, second, penultimate and last source-curve points, repair periodic branches, and validate their endpoint chord on the normal lines at the reference `23 + 22n` parameter lattice. A nearly coaxial circle or axial line can retain a small transverse pcurve slope. Replacing that representation with the idealized cylinder projection result loses information used by Delaunay decisions.
+
+`generated-cylinder-endpoint-pcurve.mjs` reuses the reference periodic repair, endpoint-line check and straight-pcurve factory. Its analytic projection follows cylinder parameter recovery: transform the point by multiplication followed by inverse translation. Pcurves retain working coefficients so evaluating a line happens before conversion back to document UV units. Scaling coefficients before evaluation changes cancellation at shared endpoints.
+
+Pcurve approximation calls line fitting once. When the angular direction reverses near an endpoint, periodic repair can move a probe by a full turn. The chord through those repaired probes can fail the normal-line test. The projector then recomputes the projected samples and retains the interpolated cubic. The cylinder owner uses that projection directly. Retesting a chord through the cubic’s endpoints can discard its curvature and change a Delaunay diagonal. Synthetic regressions compare the owner’s degree, poles, knots and evaluated UVs with the compiled projector across turn directions and length units.
+
+The analytic wire consumes retained circular parameters and parameterized shared B-spline polygons. The latter include every owner's pcurve deflection inserts before any face evaluates its own stored pcurve. Reference wire healing and frontier allocation then operate on those stored UVs. The old four-edge circle interval reconstruction and the compact two-B-spline pole signature, fixed six segments and fixed 14-node acceptance were removed.
+
+`generated-analytic-pcurve-tolerance.mjs` measures the pcurve actually accepted on a B-spline support. This follows edge validation's 23 weighted control parameters and 1.00001 distance enlargement. Measuring a freshly projected nearest surface point instead hides the approximation error of an accepted straight pcurve. The existing shared-vertex tolerance propagation then gives adjacent cylinders the correct range-splitter tolerance.
+
+Regression coverage compares public SMD and AP203 cylinders by a bijective retained-point mapping, normals and oriented triangle multisets. A separate diagnostic regression checks reference circle pcurve origins and directions exactly. The ruled-boundary regression covers default and quarter deflection, including shared pcurve tolerances. These are scoped guarantees; the full galleries remain the integration acceptance criterion.

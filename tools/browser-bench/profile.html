@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <link rel="icon" type="image/svg+xml" href="../../docs/brand/trislate-mark.svg" />
+        <title>Trislate Chrome profiler</title>
+        <style>
+            body {
+                font:
+                    13px/1.4 ui-monospace,
+                    monospace;
+                margin: 16px;
+            }
+        </style>
+    </head>
+    <body>
+        <img src="../../docs/brand/trislate.svg" alt="Trislate" width="144" height="36" />
+        <p>
+            Query: <code>?engine=prof&amp;models=step-scenes/gear-array.step&amp;warm=1&amp;runs=3&amp;interval=1</code> — see
+            <code>docs/browser-benchmarking.md</code>.
+        </p>
+        <pre id="out">loading</pre>
+        <script type="module" src="./profile.mjs"></script>
+    </body>
+</html>

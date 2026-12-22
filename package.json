@@ -1,0 +1,65 @@
+{
+    "name": "trislate",
+    "version": "0.0.95",
+    "description": "Trislate is a plain JavaScript importer for STEP, VRML, IGES solids and ASCII BREP assemblies.",
+    "license": "GPL-3.0-or-later",
+    "main": "./dist/src/index.mjs",
+    "files": [
+        "dist/src/",
+        "src/",
+        "tools/build-src.mjs",
+        "tools/bundle/",
+        "tools/generate-fitting-tables.mjs",
+        "tools/math/",
+        "docs/brand/",
+        "docs/importing.md",
+        "docs/browser-import-cache.md",
+        "docs/source-layout.md",
+        "docs/numerical-compatibility.md",
+        "docs/performance-tooling.md",
+        "docs/plans/evidence/README.md",
+        "LICENSES/GPL-3.0-or-later.txt",
+        "LICENSES/CC-BY-SA-4.0.txt",
+        "LICENSES/MIT.txt",
+        "LICENSE.md",
+        "NOTICE",
+        "NOTICE.md",
+        "COMMERCIAL-LICENSE.md"
+    ],
+    "keywords": [
+        "3d",
+        "model",
+        "converter",
+        "step",
+        "iges",
+        "brep",
+        "stp",
+        "vrml",
+        "wrl"
+    ],
+    "devDependencies": {
+        "esbuild": "0.28.2"
+    },
+    "scripts": {
+        "build:src": "node tools/build-src.mjs",
+        "generate:elementary": "node tools/math/logarithm.mjs && node tools/math/power.mjs && node tools/math/exponential.mjs && node tools/math/arctangent.mjs && node tools/math/trigonometry.mjs",
+        "generate:fitting-tables": "node tools/generate-fitting-tables.mjs",
+        "generate:step-scenes": "node tools/generate-step-scenes.mjs",
+        "generate:vrml-scenes": "node tools/generate-vrml-scenes.mjs",
+        "generate:model-manifest": "node tools/generate-model-manifest.mjs",
+        "test": "node test/run-tests.mjs all",
+        "test:src": "node test/run-tests.mjs src",
+        "bench:browser": "node tools/browser-bench/server.mjs",
+        "bench:bundle": "node tools/browser-bench/build-bundle.mjs",
+        "bench:headless": "node tools/browser-bench/headless.mjs",
+        "perf:digest": "node tools/perf/parity-digest.mjs",
+        "perf:reference": "node tools/perf/reference-corpus.mjs",
+        "perf:alloc": "node --max-semi-space-size=1 tools/perf/node-alloc.mjs",
+        "perf:pair": "node tools/perf/node-pair.mjs",
+        "perf:profile": "node --max-semi-space-size=1 tools/perf/node-profile.mjs",
+        "perf:cpuprofile": "node tools/perf/cpuprofile.mjs"
+    },
+    "browser": {
+        "fs": false
+    }
+}
