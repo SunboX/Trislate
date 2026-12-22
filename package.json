@@ -12,6 +12,7 @@
         "tools/generate-fitting-tables.mjs",
         "tools/math/",
         "docs/brand/",
+        "docs/examples/three.html",
         "docs/importing.md",
         "docs/browser-import-cache.md",
         "docs/browser-benchmarking.md",

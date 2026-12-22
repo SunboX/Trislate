@@ -2,7 +2,7 @@
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-[npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+[npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -80,6 +80,33 @@ Shape {
 To try your own model, [open a local file in the browser](docs/importing.md#open-a-local-file-in-the-browser).
 The browser downloads the JavaScript modules from jsDelivr and processes the file locally.
 You can also [host the modules yourself](docs/importing.md#host-the-modules-yourself).
+
+## Three.js
+
+Save [the standalone viewer](docs/examples/three.html) as `three.html` and open it in your browser.
+Drag to rotate the sample, scroll to zoom, or choose **Open model** to inspect your own file.
+
+If you already have a Three.js `scene`, add the meshes from a successful `ReadFile` result.
+This short example uses normal shading so you can see the surfaces without setting up lights.
+
+```js
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js'
+
+const material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })
+for (const mesh of model.meshes) {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.attributes.position.array, 3))
+    geometry.setIndex(mesh.index.array)
+    if (mesh.attributes.normal) {
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.attributes.normal.array, 3))
+    } else {
+        geometry.computeVertexNormals()
+    }
+    scene.add(new THREE.Mesh(geometry, material))
+}
+```
+
+See [Rendering with Three.js](docs/importing.md#rendering-with-threejs) for CAD colors, camera framing and assembly placement.
 
 ## Next steps
 

@@ -3,7 +3,7 @@
 Use `ReadFile` when your app accepts several formats. Give it the file extension and the contents of the file.
 The result contains plain JavaScript arrays that you can pass to your renderer or process in Node.js.
 
-[Node.js quick start](../README.md#quick-start) · [Browser via jsDelivr](#open-a-local-file-in-the-browser) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
+[Node.js quick start](../README.md#quick-start) · [Browser via jsDelivr](#open-a-local-file-in-the-browser) · [Three.js](#rendering-with-threejs) · [Formats](#supported-formats) · [Readers](#readers) · [Results](#use-the-result) · [Tessellation](#units-and-tessellation) · [Options](#optional-geometry)
 
 ## Install
 
@@ -189,6 +189,57 @@ including on placed parts. A `null` override means the mesh color applies.
 
 For a viewer that runs imports in a worker, the [transfer helpers](browser-import-cache.md#binary-worker-output)
 pack ordinary geometry arrays into transferable buffers.
+
+## Rendering with Three.js
+
+Download [three.html](examples/three.html) and open it in a WebGL 2 browser. The page loads Trislate 1.0.0,
+Three.js 0.188.0 and OrbitControls from jsDelivr. It starts with an embedded VRML model and reads
+any file you choose locally. Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges.
+Try [gear-array.step](../test/testfiles/step-scenes/gear-array.step) to see all five gears in their assembly positions.
+
+The [README example](../README.md#threejs) converts each mesh into a Three.js `BufferGeometry`.
+Keep the index order so a raycast's `faceIndex` still maps to the [original CAD face](#select-a-face-from-a-triangle).
+Use the supplied normals when present. For meshes without normals, the viewer uses flat shading.
+
+### Preserve mesh and face colors
+
+Trislate returns linear RGB triples. For a mesh with a color, use `new THREE.Color().fromArray(mesh.color)`. To draw a face
+in a different color, assign a material to its range of indices. For example, given a face with a
+color override and a material array whose second entry uses that color, the group for that face is
+
+```js
+const start = 3 * face.first
+const count = 3 * (face.last - face.first + 1)
+geometry.addGroup(start, count, 1)
+```
+
+Face ranges include the last triangle. Skip empty ranges and cover the remaining triangles with
+the default mesh material. The [viewer source](examples/three.html) handles both uncolored faces and
+meshes without any face records. Use [blue-block.step](../test/testfiles/step-scenes/blue-block.step)
+to check that one face has a lighter color than the rest of the block.
+
+### Frame the entire assembly
+
+Add the Three.js meshes to one `THREE.Group`. Trislate already places the vertices in model space,
+so centering each geometry separately would move all the parts to the same point. Fit the camera
+to the whole group after loading.
+
+```js
+const bounds = new THREE.Box3().setFromObject(group)
+const sphere = bounds.getBoundingSphere(new THREE.Sphere())
+const vertical = THREE.MathUtils.degToRad(camera.fov / 2)
+const horizontal = Math.atan(Math.tan(vertical) * camera.aspect)
+const distance = 1.1 * sphere.radius / Math.sin(Math.min(vertical, horizontal))
+controls.target.copy(sphere.center)
+camera.position.set(1, 0.95, 1).setLength(distance).add(sphere.center)
+camera.near = sphere.radius / 1000
+camera.far = distance * 100
+camera.updateProjectionMatrix()
+controls.update()
+```
+
+The viewer uses the smaller of the horizontal and vertical fields of view to fit the sphere,
+including on narrow screens. It releases the previous model's geometries and materials when you open another file.
 
 ## Units and tessellation
 

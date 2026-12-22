@@ -49,6 +49,7 @@ test('npm includes the importer, build sources and notices without distributing 
         'docs/brand/trislate.svg',
         'docs/brand/trislate-mark.svg',
         'docs/brand/trislate-banner.svg',
+        'docs/examples/three.html',
         'docs/importing.md',
         'docs/browser-import-cache.md',
         'docs/browser-benchmarking.md',
