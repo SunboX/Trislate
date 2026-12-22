@@ -135,6 +135,9 @@ test('the published demo works under a project path and ships drawable standalon
         assert.ok((await readFile(path.join(site, file))).equals(await readFile(source)), file)
     }
 
+    const drawing = await readFile(new URL('tools/demo/site/bracket.svg', root))
+    assert.ok(drawing.equals(await readFile(path.join(site, 'bracket.svg'))))
+    assert.match(await readFile(path.join(site, 'gallery.css'), 'utf8'), /url\(bracket\.svg\)/)
     const home = await readFile(path.join(site, 'index.html'), 'utf8')
     const defaults = checkPage(home, base, base, formats.get('step'))
     const offered = new Set()
