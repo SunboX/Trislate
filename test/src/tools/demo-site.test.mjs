@@ -33,11 +33,12 @@ function attribute(tag, name) {
  * @param {URL} page Browser location of the page.
  * @param {URL} base Project URL shared by the root and all format pages.
  * @param {string[]} extensions Accepted suffixes for this format, including the leading dot.
+ * @param {string} revision Shared layout version used when switching between formats.
  * @returns {Set<string>} Distinct model file names available from this page.
  */
-function checkPage(html, page, base, extensions) {
+function checkPage(html, page, base, extensions, revision) {
     // Resolve each URL in its own element type so a favicon cannot stand in for a model header image.
-    const routes = Array.from(formats.keys(), (format) => format + '/')
+    const routes = Array.from(formats.keys(), (format) => `${format}/?gallery=${revision}`)
     for (const [tags, key, targets] of [
         [/<a\s[^>]*>/gi, 'href', [...routes, ...licenses]],
         [/<link\s[^>]*>/gi, 'href', ['gallery.css']],
@@ -150,11 +151,14 @@ test('the published demo works under a project path and ships drawable standalon
     assert.ok(drawing.equals(await readFile(path.join(site, 'bracket.svg'))))
     assert.match(await readFile(path.join(site, 'gallery.css'), 'utf8'), /url\(bracket\.svg\)/)
     const home = await readFile(path.join(site, 'index.html'), 'utf8')
-    const defaults = checkPage(home, base, base, formats.get('step'))
+    // Unversioned format links can reuse cached HTML that has no model sections for the current script.
+    const revision = home.match(/\?gallery=([a-f0-9]+)"/)?.[1]
+    assert.ok(revision, 'The gallery must bypass stale format pages on navigation')
+    const defaults = checkPage(home, base, base, formats.get('step'), revision)
     const offered = new Set()
     for (const [format, extensions] of formats) {
         const html = await readFile(path.join(site, format, 'index.html'), 'utf8')
-        const files = checkPage(html, new URL(format + '/', base), base, extensions)
+        const files = checkPage(html, new URL(format + '/', base), base, extensions, revision)
         if (format === 'step') {
             assert.deepEqual(files, defaults)
         }

@@ -87,7 +87,9 @@ function localSection(file) {
  */
 async function display(article, file, eye) {
     const output = article.querySelector('.loading')
-    const [{ Viewer }, { meshes, duration }] = await Promise.all([import('./viewer.mjs'), read(file, output.querySelector('span'))])
+    // Older pages use the loading label itself for progress when opening a local file.
+    const progress = output.querySelector('span') ?? output
+    const [{ Viewer }, { meshes, duration }] = await Promise.all([import('./viewer.mjs'), read(file, progress)])
     const vrml = /\.(wrl|vrml)$/i.test(file.name)
     const viewer = new Viewer(article.querySelector('canvas'), meshes, vrml, eye)
     const reset = article.querySelector('.reset')
@@ -173,9 +175,29 @@ const observer = new IntersectionObserver(
     { rootMargin: '220px' }
 )
 
-// The build supplies the headings, anchors and downloads. Only import models near the viewport.
-for (const article of models.querySelectorAll('article')) {
-    observer.observe(article)
+// A cached page from before static rendering has an empty model list. Request fresh HTML
+// once, preserving deep links and replacing the broken entry in browser history.
+const articles = models.querySelectorAll('article')
+const page = new URL(location.href)
+if (!articles.length) {
+    if (page.searchParams.get('gallery') !== 'refresh') {
+        page.searchParams.set('gallery', 'refresh')
+        location.replace(page)
+    } else {
+        status.dataset.state = 'error'
+        status.textContent = 'Error'
+        notice.querySelector('span').textContent = 'Could not load the gallery. Reload the page or open a local model.'
+        notice.hidden = false
+    }
+} else {
+    // Keep bookmarks independent of the deployment that served the navigation links.
+    if (page.searchParams.has('gallery')) {
+        page.searchParams.delete('gallery')
+        history.replaceState(history.state, '', page)
+    }
+    for (const article of articles) {
+        observer.observe(article)
+    }
 }
 
 let local

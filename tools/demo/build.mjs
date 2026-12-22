@@ -84,12 +84,12 @@ for (const path of pages) {
 }
 
 /**
- * Keep the HTML and its controls in sync when a browser has cached an earlier deployment.
- * @param {string} file Path of the stylesheet or script relative to the gallery source.
- * @returns {Promise<string>} Short content hash for the asset URL.
+ * Identify compatible gallery pages and assets across deployments.
+ * @param {string|Buffer} content Page template or asset bytes.
+ * @returns {string} Short content hash for the URL.
  */
-async function version(file) {
-    return createHash('sha256').update(await readFile(new URL(file, source))).digest('hex').slice(0, 12)
+function version(content) {
+    return createHash('sha256').update(content).digest('hex').slice(0, 12)
 }
 
 const card = await readFile(new URL('model.html', source), 'utf8')
@@ -108,10 +108,13 @@ function modelCard(name = '', file = '') {
 }
 
 const template = (await readFile(new URL('index.html', source), 'utf8'))
-    .replace('{{styleVersion}}', await version('gallery.css'))
-    .replace('{{scriptVersion}}', await version('gallery.mjs'))
+    .replace('{{styleVersion}}', version(await readFile(new URL('gallery.css', source))))
+    .replace('{{scriptVersion}}', version(await readFile(new URL('gallery.mjs', source))))
     .replace('{{theme}}', await readFile(new URL('docs/theme.mjs', root), 'utf8'))
     .replace('{{local}}', modelCard())
+// A format switch can hit an older cached document even when the script URL is versioned.
+// The shared template includes the viewer markup and both asset versions.
+const galleryVersion = version(template)
 for (const [format, entries] of galleries) {
     const cards = []
     for (const { name, file, data } of entries) {
@@ -123,7 +126,7 @@ for (const [format, entries] of galleries) {
     }
     const links = Array.from(galleries.keys(), (key) => {
         const current = key === format ? ' aria-current="page"' : ''
-        return `<a href="{{root}}${key}/"${current}>${key.toUpperCase()}</a>`
+        return `<a href="{{root}}${key}/?gallery=${galleryVersion}"${current}>${key.toUpperCase()}</a>`
     })
     const html = template
         .replace('{{navigation}}', links.join('\n'))
