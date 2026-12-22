@@ -192,7 +192,8 @@ pack ordinary geometry arrays into transferable buffers.
 
 ## Rendering with Three.js
 
-Download [three.html](examples/three.html) and open it in a WebGL 2 browser. The page loads Trislate 1.0.0,
+[Try the live demo](https://sunbox.github.io/Trislate/) or open [three.html](examples/three.html)
+locally in a WebGL 2 browser. The page loads Trislate 1.0.0,
 Three.js 0.188.0 and OrbitControls from jsDelivr. It starts with an embedded VRML model and reads
 any file you choose locally. Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges.
 Try [gear-array.step](../test/testfiles/step-scenes/gear-array.step) to see all five gears in their assembly positions.
