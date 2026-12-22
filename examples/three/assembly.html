@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 André Fiedler -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Assembly · Three.js · Trislate</title>
+        <link rel="icon" type="image/svg+xml" href="../../docs/brand/trislate-mark.svg" />
+        <link rel="stylesheet" href="./viewer.css" />
+        <script type="importmap">
+            {
+                "imports": {
+                    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+                    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+                }
+            }
+        </script>
+        <script type="module">
+            import('./assembly.mjs').catch(() => {
+                document.querySelector('#status').textContent = 'Could not start the viewer. Check WebGL 2 and access to jsDelivr.'
+            })
+        </script>
+    </head>
+    <body>
+        <header>
+            <h1>
+                <a class="brand" href="../" aria-label="All examples">
+                    <img src="../../docs/brand/trislate.svg" width="118" height="30" alt="Trislate" />
+                </a>
+                <span>Three.js</span>
+            </h1>
+            <nav aria-label="Examples">
+                <a href="colors.html">CAD colors</a>
+                <a href="picking.html">Face picking</a>
+                <a href="assembly.html" aria-current="page">Assembly</a>
+            </nav>
+            <button id="open" disabled>Open model</button>
+            <input id="file" type="file" accept=".step,.stp,.iges,.igs,.brep,.wrl,.vrml" hidden />
+        </header>
+        <main>
+            <section aria-label="Assembly">
+                <select id="part" aria-label="Assembly part" disabled></select>
+                <button id="isolate" disabled>Isolate</button>
+                <button id="show-all" disabled>Show all</button>
+                <output id="detail"></output>
+            </section>
+            <div class="viewport">
+                <canvas aria-label="Interactive 3D model"></canvas>
+                <button id="reset" disabled>Reset view</button>
+            </div>
+        </main>
+        <footer>
+            <output id="status">Loading modules…</output>
+            <span>Drag to rotate · Scroll or pinch to zoom</span>
+        </footer>
+    </body>
+</html>

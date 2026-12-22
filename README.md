@@ -2,7 +2,7 @@
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-**[Live demo](https://sunbox.github.io/Trislate/)** · [npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+**[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -83,8 +83,14 @@ You can also [host the modules yourself](docs/importing.md#host-the-modules-your
 
 ## Three.js
 
-[Open the live Three.js demo](https://sunbox.github.io/Trislate/) or download [the standalone viewer](docs/examples/three.html).
-Drag to rotate the sample, scroll to zoom, or choose **Open model** to inspect your own file. Your file stays in the browser.
+Explore the [STEP planetary drive](https://sunbox.github.io/Trislate/step/), [WRL sculptures](https://sunbox.github.io/Trislate/wrl/),
+[IGES solids](https://sunbox.github.io/Trislate/iges/) and [BREP radial engine](https://sunbox.github.io/Trislate/brep/).
+Drag to rotate, scroll to zoom or download a sample. Choose **Open model** or drop your own file on any gallery page.
+Your file stays in the browser.
+
+Try the [Three.js examples](https://sunbox.github.io/Trislate/examples/) to highlight a face, inspect colors or isolate a part.
+The [example sources](examples/) also show how to read an assembly in Node.js and export OBJ geometry.
+For a single HTML file, download [the standalone viewer](docs/examples/three.html).
 
 If you already have a Three.js `scene`, add the meshes from a successful `ReadFile` result.
 This short example uses normal shading so you can see the surfaces without setting up lights.

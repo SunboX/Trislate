@@ -12,6 +12,7 @@ Files: src/**
     test/*.mjs
     test/**/*.mjs
     tools/**
+    examples/**
     package.json
     package-lock.json
 Copyright: 2026 André Fiedler
@@ -25,6 +26,7 @@ Files: README.md
     NOTICE.md
     .reuse/dep5
     docs/**
+    examples/README.md
 Copyright: 2026 André Fiedler
 License: CC-BY-SA-4.0
 

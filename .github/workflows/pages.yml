@@ -4,7 +4,19 @@ on:
   push:
     branches: [main]
     paths:
-      - docs/examples/three.html
+      - tools/demo/**
+      - examples/**
+      - docs/index.html
+      - docs/hub.css
+      - docs/theme.mjs
+      - docs/brand/**
+      - docs/artwork/**
+      - test/helpers/box.mjs
+      - test/testfiles/step-scenes/**
+      - test/testfiles/vrml-scenes/**
+      - test/src/tools/demo-site.test.mjs
+      - dist/src/**
+      - LICENSES/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -22,10 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Prepare the standalone viewer
-        run: |
-          mkdir _site
-          cp docs/examples/three.html _site/index.html
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the gallery and every model
+        run: node --test test/src/tools/demo-site.test.mjs
+      - name: Build the gallery, guides and examples
+        run: node tools/demo/build.mjs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

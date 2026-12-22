@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Documentation · Trislate</title>
+        <meta name="description" content="Read CAD files in JavaScript and render the result in your own viewer." />
+        <link rel="icon" href="./brand/trislate-mark.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="./hub.css" />
+        <script type="module" src="./theme.mjs"></script>
+    </head>
+    <body>
+        <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+            <defs>
+                <path id="forward" d="M4 12h16m-7-7 7 7-7 7" />
+                <path id="external" d="M5 19 19 5M7 5h12v12" />
+            </defs>
+        </svg>
+        <a class="skip" href="#main">Skip to content</a>
+        <header>
+            <div class="bar">
+                <a class="brand" href="../"><img src="./brand/trislate.svg" width="148" height="37" alt="Trislate" /></a>
+                <nav aria-label="Main">
+                    <a href="../docs/" aria-current="page">Documentation</a>
+                    <a href="../examples/">Examples</a>
+                    <a href="../">Live demo</a>
+                </nav>
+                <div class="tools">
+                    <a href="https://github.com/SunboX/Trislate">GitHub <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg></a>
+                    <button id="theme" type="button" aria-label="Switch to dark mode" hidden>
+                        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M21.5 15A10 10 0 0 1 9 2.5 10 10 0 1 0 21.5 15Z" />
+                        </svg>
+                        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4.3" />
+                            <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+        <main id="main">
+            <div class="hero">
+                <div class="intro">
+                    <div class="copy">
+                        <h1>Documentation</h1>
+                        <p>Read CAD files in JavaScript and render the result in your own viewer.</p>
+                        <div class="actions">
+                            <a class="primary" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#install">Get started <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg></a>
+                            <a class="secondary" href="../examples/">Browse examples <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg></a>
+                        </div>
+                    </div>
+                    <img class="drawing" src="./artwork/flange.svg" width="560" height="360" alt="" />
+                </div>
+            </div>
+            <div class="topics">
+                <section>
+                    <h2>Import files</h2>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/README.md#quick-start">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M5 16V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v10M2 16h20l-1 1.5a2 2 0 0 1-1.7.9H4.7a2 2 0 0 1-1.7-.9Z" />
+                        </svg>
+                        <span><strong>Browser &amp; Node.js</strong>Use Trislate in the browser or in a Node.js environment.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#supported-formats">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5ZM13.5 3v5.5H19" />
+                        </svg>
+                        <span><strong>File formats</strong>Supported CAD formats and how to load them.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#readers">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M10 3.8 10.6 2h2.8l.6 1.8 2.4 1 1.7-.9 2 2-.9 1.7 1 2.4 1.8.6v2.8l-1.8.6-1 2.4.9 1.7-2 2-1.7-.9-2.4 1-.6 1.8h-2.8l-.6-1.8-2.4-1-1.7.9-2-2 .9-1.7-1-2.4-1.8-.6v-2.8l1.8-.6 1-2.4-.9-1.7 2-2 1.7.9Z" />
+                        </svg>
+                        <span><strong>Readers &amp; options</strong>Choose the right reader and configure import options.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                </section>
+                <section>
+                    <h2>Work with meshes</h2>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#use-the-result">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="m2 8 10-5 10 5-10 5ZM3.5 11.25 2 12l10 5 10-5-1.5-.75m-17 4L2 16l10 5 10-5-1.5-.75" />
+                        </svg>
+                        <span><strong>Meshes &amp; assemblies</strong>Work with meshes, assemblies, and their structure.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#rendering-with-threejs">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10" />
+                        </svg>
+                        <span><strong>Three.js rendering</strong>Render imported CAD data with Three.js.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#units-and-tessellation">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M12 2 1 20h22ZM12 2v12L1 20m11-6 11 6" />
+                        </svg>
+                        <span><strong>Tessellation</strong>How CAD geometry is tessellated into renderable meshes.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                </section>
+            </div>
+            <aside aria-labelledby="more">
+                <h2 id="more">Inside Trislate</h2>
+                <a href="https://github.com/SunboX/Trislate/blob/main/docs/source-layout.md">Source map</a>
+                <a href="https://github.com/SunboX/Trislate/blob/main/docs/browser-import-cache.md">Browser cache</a>
+                <a href="https://github.com/SunboX/Trislate/blob/main/docs/performance-tooling.md">Performance</a>
+                <a href="https://github.com/SunboX/Trislate/tree/main/docs/plans">Design notes</a>
+            </aside>
+        </main>
+        <footer>
+            <a href="../"><img src="./brand/trislate-mark.svg" alt="" width="24" height="24" /> Trislate</a>
+            <span>Developer documentation</span>
+            <small>© Trislate</small>
+        </footer>
+    </body>
+</html>

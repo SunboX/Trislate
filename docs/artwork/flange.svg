@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 360" role="img" aria-labelledby="title description">
+    <title id="title">Mounting flange</title>
+    <desc id="description">Dimensions in millimetres. A 160 mm flange with a 90 mm boss, a 60 mm bore and eight 10 mm holes on a 120 mm pitch circle. The plate is 12 mm thick and the overall height is 28 mm.</desc>
+    <style>
+        svg { color: #093293; }
+        .part { stroke: #1045c9; stroke-width: 2; stroke-linejoin: round; }
+        .fine { stroke: #1a53cb; stroke-width: 1; }
+        .center { stroke-dasharray: 10 3 2 3; }
+        .dimension { stroke: currentColor; stroke-width: 1.15; marker-start: url(#arrow); marker-end: url(#arrow); }
+        text { fill: currentColor; font: 500 18px system-ui, sans-serif; text-anchor: middle; }
+        @media (prefers-color-scheme: dark) {
+            svg { color: #c1e0ff; }
+            .part { stroke: #88c4ff; }
+            .fine { stroke: #79b4ff; }
+        }
+    </style>
+    <defs>
+        <linearGradient id="face" x2="0" y2="1">
+            <stop stop-color="#b5dcff" stop-opacity=".12"/>
+            <stop offset=".54" stop-color="#7ebcff" stop-opacity=".18"/>
+            <stop offset="1" stop-color="#d8efff" stop-opacity=".13"/>
+        </linearGradient>
+        <linearGradient id="side">
+            <stop stop-color="#438af1" stop-opacity=".4"/>
+            <stop offset=".22" stop-color="#7fbaff" stop-opacity=".32"/>
+            <stop offset=".46" stop-color="#469cf9" stop-opacity=".29"/>
+            <stop offset=".77" stop-color="#6cafff" stop-opacity=".23"/>
+            <stop offset="1" stop-color="#267def" stop-opacity=".37"/>
+        </linearGradient>
+        <linearGradient id="inside">
+            <stop stop-color="#2677e9" stop-opacity=".53"/>
+            <stop offset=".45" stop-color="#448ffa" stop-opacity=".25"/>
+            <stop offset=".78" stop-color="#7cb6ff" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#2377ed" stop-opacity=".6"/>
+        </linearGradient>
+        <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+            <path fill="currentColor" d="M0 0 9 3.5 0 7Z"/>
+        </marker>
+        <g id="hole">
+            <ellipse class="part" rx="11" ry="6.5" fill="url(#inside)"/>
+            <path class="fine" d="M-14 0H14 M0-9V9" opacity=".8"/>
+        </g>
+    </defs>
+
+    <!-- Orthographic projection. Each millimetre spans 2.2 units across, 1.3 in depth and 1.775 vertically. -->
+    <g fill="none">
+        <g class="part">
+            <path fill="url(#side)" d="M99 204a176 104 0 0 0 352 0v21.3a176 104 0 0 1-352 0Z"/>
+            <path fill="url(#face)" fill-rule="evenodd" d="M99 204a176 104 0 1 0 352 0a176 104 0 1 0-352 0Z
+                M176 204a99 58.5 0 0 0 198 0v-28.4a99 58.5 0 0 0-198 0Z"/>
+        </g>
+
+        <!-- Eight bores at 45 degree intervals, with the rear bore hidden by the boss. -->
+        <g transform="translate(275 204)">
+            <ellipse class="fine" rx="132" ry="78" stroke-dasharray="6 3"/>
+            <use href="#hole" x="-132"/>
+            <use href="#hole" x="132"/>
+            <use href="#hole" x="-93.34" y="-55.15"/>
+            <use href="#hole" x="93.34" y="-55.15"/>
+            <use href="#hole" x="-93.34" y="55.15"/>
+            <use href="#hole" x="93.34" y="55.15"/>
+            <use href="#hole" y="78"/>
+            <ellipse class="fine" cy="-78" rx="11" ry="6.5" fill="#418ef5" fill-opacity=".12" stroke-dasharray="4 2"/>
+        </g>
+
+        <g class="part">
+            <path fill="url(#side)" d="M176 175.6a99 58.5 0 0 0 198 0V204a99 58.5 0 0 1-198 0Z"/>
+            <path fill="url(#face)" fill-rule="evenodd" d="M176 175.6a99 58.5 0 1 0 198 0a99 58.5 0 1 0-198 0Z
+                M209 175.6a66 39 0 1 0 132 0a66 39 0 1 0-132 0Z"/>
+            <!-- The lower lip is visible through the top ellipse only up to the two intersections. -->
+            <path fill="url(#inside)" d="M224.13 200.45a66 39 0 1 1 101.74 0a66 39 0 0 0-101.74 0Z"/>
+        </g>
+        <path class="fine center" d="M86 204H465 M275 95V344"/>
+
+        <g class="fine">
+            <path d="M99 198V16 M451 198V16 M176 170V158 M176 140V49 M374 170V158 M374 140V49 M209 170V81 M341 170V81"/>
+            <path d="M380 175.6H528 M457 204H486 M457 225.3H528"/>
+        </g>
+        <g class="dimension">
+            <path d="M99 27H451"/>
+            <path d="M176 60H374"/>
+            <path d="M209 91H341"/>
+            <path d="M478 204V225.3"/>
+            <path d="M520 175.6V225.3"/>
+        </g>
+        <path stroke="currentColor" stroke-width="1.15" marker-end="url(#arrow)" d="M8 346H105L174 265"/>
+        <g>
+            <text x="275" y="20">Ø160</text>
+            <text x="275" y="53">Ø90</text>
+            <text x="275" y="84">Ø60</text>
+            <text x="497" y="221">12</text>
+            <text x="540" y="207">28</text>
+            <text x="56" y="317" style="font-size:16px">8 × Ø10</text>
+            <text x="56" y="338" style="font-size:16px">(Ø120 PCD)</text>
+        </g>
+    </g>
+</svg>

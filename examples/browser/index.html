@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Inspect a CAD model · Trislate</title>
+        <link rel="icon" href="../../docs/brand/trislate-mark.svg" type="image/svg+xml" />
+        <style>
+            body {
+                margin: 0;
+                background: #f3f6fb;
+                color: #172a46;
+                font: 1rem/1.5 system-ui, sans-serif;
+            }
+            main {
+                width: min(46rem, 90%);
+                margin: clamp(2rem, 8vh, 6rem) auto;
+                overflow-wrap: anywhere;
+            }
+            .brand {
+                display: inline-flex;
+                color-scheme: light;
+                margin-bottom: 12px;
+            }
+            h1 {
+                margin: 0.4rem 0;
+                font-size: clamp(1.8rem, 5vw, 2.6rem);
+                letter-spacing: -0.035em;
+                line-height: 1.15;
+            }
+            p {
+                color: #475e7c;
+                margin: 0.8rem 0 1.5rem;
+            }
+            input, section {
+                box-sizing: border-box;
+                width: 100%;
+                padding: 1.25rem;
+                border: 1px solid #cad6e7;
+                border-radius: 0.75rem;
+                background: white;
+                font: inherit;
+            }
+            input::file-selector-button {
+                margin-right: 1rem;
+                padding: 0.65rem 1rem;
+                border: 0;
+                border-radius: 0.4rem;
+                background: #1756bb;
+                color: white;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            output {
+                display: block;
+                margin: 1rem 0;
+            }
+            dl {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+                gap: 1rem;
+                margin: 0;
+                padding-bottom: 1.25rem;
+                border-bottom: 1px solid #dfe7f3;
+            }
+            dt {
+                color: #475e7c;
+                font-size: 0.9rem;
+            }
+            dd {
+                margin: 0;
+                font-size: 1.45rem;
+                font-weight: 650;
+                font-variant-numeric: tabular-nums;
+            }
+            h2 {
+                font-size: 1.15rem;
+            }
+            summary {
+                padding: 0.3rem 0;
+                color: #1756bb;
+                cursor: pointer;
+            }
+            details > :is(details, div) {
+                margin-left: 0.5rem;
+                padding-left: 1rem;
+                border-left: 1px solid #cad6e7;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <a class="brand" href="../" aria-label="All examples">
+                <img src="../../docs/brand/trislate.svg" width="144" height="36" alt="Trislate" />
+            </a>
+            <h1>Inspect a CAD model</h1>
+            <p>Choose a STEP, IGES, BREP or VRML file to see its meshes and assembly tree. Your file stays in this browser.</p>
+            <input id="file" type="file" aria-label="Choose a CAD file" accept=".step,.stp,.iges,.igs,.brep,.wrl,.vrml" />
+            <output id="status" for="file"></output>
+            <section id="results" aria-label="Model details" hidden>
+                <dl>
+                    <div><dt>Meshes</dt><dd id="meshes"></dd></div>
+                    <div><dt>Vertices</dt><dd id="vertices"></dd></div>
+                    <div><dt>Triangles</dt><dd id="triangles"></dd></div>
+                    <div><dt>CAD faces</dt><dd id="faces"></dd></div>
+                </dl>
+                <h2>Assembly</h2>
+                <div id="tree"></div>
+            </section>
+        </main>
+        <script type="module">
+            const input = document.querySelector('#file')
+            const status = document.querySelector('#status')
+            const results = document.querySelector('#results')
+            const tree = document.querySelector('#tree')
+
+            input.addEventListener('change', async () => {
+                const [file] = input.files
+                if (!file) {
+                    return
+                }
+                input.disabled = true
+                results.hidden = true
+                tree.replaceChildren()
+                status.textContent = `Opening ${file.name}…`
+                try {
+                    // Only the importer is fetched. The selected file is read directly from the browser's File API.
+                    const { ReadFile } = await import('https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs')
+                    const format = file.name.split('.').pop()
+                    const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
+                    if (!model.success) {
+                        throw new Error(model.error ?? 'Unsupported format or invalid model')
+                    }
+
+                    let vertices = 0
+                    let triangles = 0
+                    let faces = 0
+                    for (const mesh of model.meshes) {
+                        vertices += mesh.attributes.position.array.length / 3
+                        triangles += mesh.index.array.length / 3
+                        faces += mesh.brep_faces.length
+                    }
+                    document.querySelector('#meshes').textContent = model.meshes.length.toLocaleString()
+                    document.querySelector('#vertices').textContent = vertices.toLocaleString()
+                    document.querySelector('#triangles').textContent = triangles.toLocaleString()
+                    document.querySelector('#faces').textContent = faces.toLocaleString()
+
+                    // Assembly nodes point into the shared mesh list. Use textContent for all labels from the file.
+                    const pending = [{ node: model.root, parent: tree }]
+                    while (pending.length) {
+                        const { node, parent } = pending.pop()
+                        const branch = document.createElement('details')
+                        branch.open = node === model.root || parent.parentElement === tree
+                        const label = document.createElement('summary')
+                        label.textContent = node.name || (node === model.root ? file.name : 'Unnamed part')
+                        branch.append(label)
+                        parent.append(branch)
+                        for (const index of node.meshes) {
+                            const mesh = model.meshes[index]
+                            const line = document.createElement('div')
+                            const count = mesh.index.array.length / 3
+                            line.textContent = `Mesh ${index + 1} · ${count.toLocaleString()} triangles`
+                            branch.append(line)
+                        }
+                        for (let i = node.children.length - 1; i >= 0; i--) {
+                            pending.push({ node: node.children[i], parent: branch })
+                        }
+                    }
+                    status.textContent = `Loaded ${file.name}`
+                    results.hidden = false
+                } catch (error) {
+                    status.textContent = `Could not open ${file.name}. ${error.message}`
+                    input.value = ''
+                } finally {
+                    input.disabled = false
+                }
+            })
+        </script>
+    </body>
+</html>

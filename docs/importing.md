@@ -192,11 +192,21 @@ pack ordinary geometry arrays into transferable buffers.
 
 ## Rendering with Three.js
 
-[Try the live demo](https://sunbox.github.io/Trislate/) or open [three.html](examples/three.html)
-locally in a WebGL 2 browser. The page loads Trislate 1.0.0,
-Three.js 0.188.0 and OrbitControls from jsDelivr. It starts with an embedded VRML model and reads
-any file you choose locally. Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges.
-Try [gear-array.step](../test/testfiles/step-scenes/gear-array.step) to see all five gears in their assembly positions.
+Browse the [STEP](https://sunbox.github.io/Trislate/step/), [WRL](https://sunbox.github.io/Trislate/wrl/),
+[IGES](https://sunbox.github.io/Trislate/iges/) and [BREP](https://sunbox.github.io/Trislate/brep/) galleries in a WebGL 2 browser.
+Choose **Open model** or drop a file on any page. The gallery reads your file locally in a worker and places it above the examples.
+Closing it releases its geometry. A failed import keeps the previous model available.
+
+Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges. **Model details** shows file size, bounds and CAD face count.
+Import time measures the reader call, excluding downloads, worker startup and drawing.
+The gallery loads example files from GitHub Pages as you scroll. It stores only your theme preference in local storage.
+The browser loads Trislate 1.0.0, Three.js 0.188.0 and its viewer helpers from jsDelivr.
+
+Try the focused [CAD colors](https://sunbox.github.io/Trislate/examples/three/colors.html),
+[face picking](https://sunbox.github.io/Trislate/examples/three/picking.html) and
+[assembly](https://sunbox.github.io/Trislate/examples/three/assembly.html) examples.
+See [example sources and model origins](https://github.com/SunboX/Trislate/tree/main/examples) for local setup.
+You can also open [three.html](examples/three.html) locally. This standalone viewer starts with an embedded VRML model.
 
 The [README example](../README.md#threejs) converts each mesh into a Three.js `BufferGeometry`.
 Keep the index order so a raycast's `faceIndex` still maps to the [original CAD face](#select-a-face-from-a-triangle).

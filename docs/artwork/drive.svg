@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 360" role="img" aria-labelledby="title description">
+    <title id="title">Planetary drive</title>
+    <desc id="description">A 24-tooth sun drives three 24-tooth planets inside a 72-tooth ring. The housing is 168 mm across,
+        with a 140.4 mm inside diameter and twelve 5.4 mm mounting holes on a 158 mm pitch circle.</desc>
+    <style>
+        svg { color: #093293; --ink: #1045c9; --fine: #1a53cb; --surface: #eef7ff; --shadow: #bedfff; --hub: #cce6ff; }
+        .part { stroke: var(--ink); stroke-width: .95; stroke-linejoin: round; }
+        .edge { stroke: var(--ink); stroke-width: .72; stroke-linejoin: round; }
+        .detail { stroke: var(--fine); stroke-width: .5; }
+        .surface { fill: var(--surface); }
+        .hub { fill: var(--hub); }
+        .fine { stroke: var(--fine); stroke-width: 1; }
+        .center { stroke-dasharray: 10 3 2 3; }
+        .dimension { stroke: currentColor; stroke-width: 1.15; marker-start: url(#arrow); marker-end: url(#arrow); }
+        text { fill: currentColor; font: 500 18px system-ui, sans-serif; text-anchor: middle; }
+        @media (prefers-color-scheme: dark) {
+            svg { color: #c1e0ff; --ink: #88c4ff; --fine: #79b4ff; --surface: #182f52; --shadow: #0c1932; --hub: #224476; }
+        }
+    </style>
+    <defs>
+        <linearGradient id="side">
+            <stop stop-color="#438af1" stop-opacity=".4"/>
+            <stop offset=".22" stop-color="#7fbaff" stop-opacity=".32"/>
+            <stop offset=".46" stop-color="#469cf9" stop-opacity=".29"/>
+            <stop offset=".77" stop-color="#6cafff" stop-opacity=".23"/>
+            <stop offset="1" stop-color="#267def" stop-opacity=".37"/>
+        </linearGradient>
+        <linearGradient id="inside">
+            <stop stop-color="#2677e9" stop-opacity=".55"/>
+            <stop offset=".45" stop-color="#448ffa" stop-opacity=".25"/>
+            <stop offset=".78" stop-color="#7cb6ff" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#2377ed" stop-opacity=".6"/>
+        </linearGradient>
+        <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+            <path fill="currentColor" d="M0 0 9 3.5 0 7Z"/>
+        </marker>
+
+        <!-- A 30-degree sector contains six internal teeth and one mounting hole. -->
+        <path id="tooth" class="edge surface" d="M74.22-2.2 70.2-.7 70.2.7 74.22 2.2 74.13 4.27"/>
+        <g id="sector">
+            <use href="#tooth"/>
+            <use href="#tooth" transform="rotate(5)"/>
+            <use href="#tooth" transform="rotate(10)"/>
+            <use href="#tooth" transform="rotate(15)"/>
+            <use href="#tooth" transform="rotate(20)"/>
+            <use href="#tooth" transform="rotate(25)"/>
+            <circle class="edge" cx="79" r="2.7" fill="url(#inside)"/>
+            <path class="detail" d="M75.4 0H82.6 M79-3.6V3.6"/>
+        </g>
+        <g id="quarter">
+            <use href="#sector"/>
+            <use href="#sector" transform="rotate(30)"/>
+            <use href="#sector" transform="rotate(60)"/>
+        </g>
+        <clipPath id="opening">
+            <circle r="74.25"/>
+        </clipPath>
+
+        <!-- One 24-tooth profile in millimetres. Reflection shifts the tooth phase by half a pitch for the planets. -->
+        <path id="spur" d="M21.74 -0.51 25.78 0.91 25.68 2.46 21.49 3.35 21.14 5.13 24.67 7.55 24.17 9.02 19.89 8.79
+            19.09 10.43 21.87 13.68 21.01 14.97 16.94 13.64 15.74 15.01 17.59 18.88 16.42 19.9 12.83 17.56
+            11.32 18.57 12.1 22.79 10.71 23.47 7.85 20.28 6.12 20.87 5.79 25.14 4.27 25.44 2.33 21.62
+            0.51 21.74 -0.91 25.78 -2.46 25.68 -3.35 21.49 -5.13 21.14 -7.55 24.67 -9.02 24.17 -8.79 19.89
+            -10.43 19.09 -13.68 21.87 -14.97 21.01 -13.64 16.94 -15.01 15.74 -18.88 17.59 -19.9 16.42 -17.56 12.83
+            -18.57 11.32 -22.79 12.1 -23.47 10.71 -20.28 7.85 -20.87 6.12 -25.14 5.79 -25.44 4.27 -21.62 2.33
+            -21.74 0.51 -25.78 -0.91 -25.68 -2.46 -21.49 -3.35 -21.14 -5.13 -24.67 -7.55 -24.17 -9.02 -19.89 -8.79
+            -19.09 -10.43 -21.87 -13.68 -21.01 -14.97 -16.94 -13.64 -15.74 -15.01 -17.59 -18.88 -16.42 -19.9 -12.83 -17.56
+            -11.32 -18.57 -12.1 -22.79 -10.71 -23.47 -7.85 -20.28 -6.12 -20.87 -5.79 -25.14 -4.27 -25.44 -2.33 -21.62
+            -0.51 -21.74 0.91 -25.78 2.46 -25.68 3.35 -21.49 5.13 -21.14 7.55 -24.67 9.02 -24.17 8.79 -19.89
+            10.43 -19.09 13.68 -21.87 14.97 -21.01 13.64 -16.94 15.01 -15.74 18.88 -17.59 19.9 -16.42 17.56 -12.83
+            18.57 -11.32 22.79 -12.1 23.47 -10.71 20.28 -7.85 20.87 -6.12 25.14 -5.79 25.44 -4.27 21.62 -2.33Z"/>
+        <g id="flanks">
+            <!-- Project the front silhouette down by the 20 mm planet thickness. -->
+            <path class="edge" fill="var(--shadow)" d="M-25.78-.91 25.78.91
+                25.78 28.21 25.68 29.76 24.67 29.97 24.67 34.85 24.17 36.32 21.87 36.2 21.87 40.98 21.01 42.27
+                17.59 41.15 17.59 46.18 16.42 47.2 12.83 44.86 12.1 45.35 12.1 50.09 10.71 50.77 7.85 47.58
+                6.12 48.17 5.79 52.44 4.27 52.74 2.33 48.92 0.51 49.04 -0.91 53.08 -2.46 52.98 -3.35 48.79
+                -5.13 48.44 -7.55 51.97 -9.02 51.47 -9.02 47.08 -10.43 46.39 -13.68 49.17 -14.97 48.31 -14.97 43.08
+                -15.01 43.04 -18.88 44.89 -19.9 43.72 -19.9 38.87 -22.79 39.4 -23.47 38.01 -23.47 33.22 -25.14 33.09
+                -25.44 31.57 -25.44 26.51 -25.78 26.39Z"/>
+            <path class="detail" d="M-25.44 4.27v27.3 M-25.14 5.79v27.3 M-23.47 10.71v27.3 M-22.79 12.1v27.3 M-19.9 16.42v27.3 M-18.88 17.59v27.3
+                M-15.01 15.74v27.3 M-14.97 21.01v27.3 M-13.68 21.87v27.3 M-10.43 19.09v27.3 M-9.02 24.17v27.3 M-7.55 24.67v27.3
+                M-5.13 21.14v27.3 M-3.35 21.49v27.3 M-2.46 25.68v27.3 M-0.91 25.78v27.3 M0.51 21.74v27.3 M2.33 21.62v27.3
+                M4.27 25.44v27.3 M5.79 25.14v27.3 M6.12 20.87v27.3 M7.85 20.28v27.3 M10.71 23.47v27.3 M12.1 22.79v27.3
+                M12.83 17.56v27.3 M16.42 19.9v27.3 M17.59 18.88v27.3 M21.01 14.97v27.3 M21.87 13.68v27.3 M24.17 9.02v27.3
+                M24.67 7.55v27.3 M25.68 2.46v27.3 M25.78 0.91v27.3"/>
+        </g>
+        <path id="carrier" d="M-31.65-9.05 47.08 17.68-15.43 72.49Z" stroke-linejoin="round"/>
+        <g id="planet">
+            <use href="#flanks"/>
+            <use href="#spur" class="surface part"/>
+            <circle class="hub edge" r="13.8"/>
+            <circle class="surface edge" r="12.5" cy="-2"/>
+            <circle class="hub edge" r="7.7" cy="-3.6"/>
+            <circle class="surface edge" r="7.45" cy="-6.7"/>
+            <path class="edge" d="M4-6.7 2-3.24H-2L-4-6.7 -2-10.16H2Z" fill="url(#inside)"/>
+        </g>
+    </defs>
+
+    <!-- Orthographic projection. Each millimetre spans 2.2 units across, 1.3 in depth and 1.775 vertically. -->
+    <g fill="none">
+        <g transform="translate(275 174) scale(2.2 1.3)">
+            <path class="part" d="M-84 0a84 84 0 0 0 168 0v42.05a84 84 0 0 1-168 0Z" fill="url(#side)"/>
+            <path class="edge" d="M-84 36.59a84 84 0 0 0 168 0"/>
+            <g clip-path="url(#opening)">
+                <circle r="74.25" fill="url(#inside)" opacity=".55"/>
+                <path d="M-74.25 0a74.25 74.25 0 0 1 148.5 0v27a74.25 74.25 0 0 0-148.5 0Z" fill="url(#side)"/>
+                <path class="detail" d="M-69.38 -10.68v25 M-68.19 -16.69v25 M-66.47 -22.57v25 M-64.25 -28.27v25 M-61.55 -33.77v25 M-58.37 -39v25
+                    M-54.75 -43.94v25 M-50.71 -48.54v25 M-46.29 -52.78v25 M-41.51 -56.61v25 M-36.42 -60.01v25 M-31.05 -62.96v25
+                    M-25.44 -65.43v25 M-19.64 -67.4v25 M-13.7 -68.85v25 M-7.64 -69.78v25 M-1.53 -70.18v25 M4.59 -70.05v25
+                    M10.68 -69.38v25 M16.69 -68.19v25 M22.57 -66.47v25 M28.27 -64.25v25 M33.77 -61.55v25 M39 -58.37v25
+                    M43.94 -54.75v25 M48.54 -50.71v25 M52.78 -46.29v25 M56.61 -41.51v25 M60.01 -36.42v25 M62.96 -31.05v25
+                    M65.43 -25.44v25 M67.4 -19.64v25 M68.85 -13.7v25 M69.78 -7.64v25"/>
+                <path class="edge" d="M-70.2 25a70.2 70.2 0 0 1 140.4 0"/>
+                <circle class="edge" r="67" cy="35.2"/>
+                <circle class="edge" r="54" cy="35.2"/>
+                <circle class="detail" r="60" cy="35.2" stroke-dasharray="3 2"/>
+                <use href="#carrier" stroke="var(--ink)" stroke-width="26.7"/>
+                <use href="#carrier" stroke="var(--hub)" stroke-width="25.3" class="hub"/>
+                <g transform="translate(20.77 47.71)">
+                    <circle class="edge surface" r="3.5"/>
+                    <path class="detail" d="M1.7 0 .85 1.47H-.85L-1.7 0-.85-1.47H.85Z" fill="url(#inside)"/>
+                </g>
+                <use href="#planet" transform="translate(-31.65 -37.73) scale(-1 1)"/>
+                <use href="#planet" transform="translate(47.08 -11) scale(-1 1)"/>
+                <g transform="translate(0 -5.73)">
+                    <use href="#flanks" transform="scale(1 1.15)"/>
+                    <use href="#spur" class="hub part"/>
+                    <circle class="edge" r="18.5"/>
+                    <circle class="surface edge" r="18.5" cy="-1.91"/>
+                    <circle class="part" r="13.5" cy="-1.91" fill="url(#inside)"/>
+                </g>
+                <use href="#planet" transform="translate(-15.43 43.81) scale(-1 1)"/>
+            </g>
+            <path class="surface" fill-rule="evenodd" d="M-84 0a84 84 0 1 0 168 0a84 84 0 1 0-168 0Z
+                M-74.25 0a74.25 74.25 0 1 0 148.5 0a74.25 74.25 0 1 0-148.5 0Z"/>
+            <circle class="part" r="84"/>
+            <circle class="detail" r="83"/>
+            <circle class="detail" r="79" stroke-dasharray="3 1.5"/>
+            <g transform="rotate(-11.25)">
+                <use href="#quarter"/>
+                <use href="#quarter" transform="rotate(90)"/>
+                <use href="#quarter" transform="rotate(180)"/>
+                <use href="#quarter" transform="rotate(270)"/>
+            </g>
+        </g>
+        <path class="fine center" d="M76 174H474 M275 61V348" opacity=".8"/>
+        <path class="fine" d="M90.2 168V16 M459.8 168V16 M120.56 170V43 M429.44 170V43 M466 174H509 M466 228.67H509"/>
+        <g class="dimension">
+            <path d="M90.2 27H459.8"/>
+            <path d="M120.56 54H429.44"/>
+            <path d="M501 174V228.67"/>
+        </g>
+        <path stroke="currentColor" stroke-width="1.15" marker-end="url(#arrow)" d="M8 336H108L142 246"/>
+        <text x="275" y="20">Ø168</text>
+        <text x="275" y="48">Ø140.4</text>
+        <text x="528" y="207">30.8</text>
+        <text x="58" y="307" style="font-size:16px">12 × Ø5.4</text>
+        <text x="58" y="328" style="font-size:16px">(Ø158 PCD)</text>
+    </g>
+</svg>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Examples · Trislate</title>
+        <meta name="description" content="Inspect a CAD file in Node.js or explore an assembly in your browser with Three.js." />
+        <link rel="icon" href="../docs/brand/trislate-mark.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="../docs/hub.css" />
+        <script type="module" src="../docs/theme.mjs"></script>
+    </head>
+    <body>
+        <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+            <defs>
+                <path id="forward" d="M4 12h16m-7-7 7 7-7 7" />
+                <path id="external" d="M5 19 19 5M7 5h12v12" />
+            </defs>
+        </svg>
+        <a class="skip" href="#main">Skip to content</a>
+        <header>
+            <div class="bar">
+                <a class="brand" href="../"><img src="../docs/brand/trislate.svg" width="148" height="37" alt="Trislate" /></a>
+                <nav aria-label="Main">
+                    <a href="../docs/">Documentation</a>
+                    <a href="../examples/" aria-current="page">Examples</a>
+                    <a href="../">Live demo</a>
+                </nav>
+                <div class="tools">
+                    <a href="https://github.com/SunboX/Trislate">GitHub <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg></a>
+                    <button id="theme" type="button" aria-label="Switch to dark mode" hidden>
+                        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M21.5 15A10 10 0 0 1 9 2.5 10 10 0 1 0 21.5 15Z" />
+                        </svg>
+                        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4.3" />
+                            <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+        <main id="main">
+            <div class="hero">
+                <div class="intro">
+                    <div class="copy">
+                        <h1>Examples</h1>
+                        <p>Inspect a CAD file in Node.js or explore an assembly in your browser with Three.js.</p>
+                        <div class="actions">
+                            <a class="primary" href="./three/picking.html">Select a face <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg></a>
+                            <a class="secondary" href="https://github.com/SunboX/Trislate/tree/main/examples">View source <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg></a>
+                        </div>
+                    </div>
+                    <img class="drawing" src="../docs/artwork/drive.svg" width="560" height="360" alt="" />
+                </div>
+            </div>
+            <div class="topics">
+                <section>
+                    <h2>Browser &amp; Node.js</h2>
+                    <a class="topic" href="./browser/">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M5 16V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v10M2 16h20l-1 1.5a2 2 0 0 1-1.7.9H4.7a2 2 0 0 1-1.7-.9Z" />
+                        </svg>
+                        <span><strong>Inspect a local file</strong>Open a model in your browser and explore its parts.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/examples/node/inspect.mjs">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <rect x="2" y="4" width="20" height="16" rx="2" />
+                            <path d="m6 9 3 3-3 3m6 0h5" />
+                        </svg>
+                        <span><strong>Inspect in Node.js</strong>Print mesh counts and the assembly tree in a terminal.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                    <a class="topic" href="https://github.com/SunboX/Trislate/blob/main/examples/node/to-obj.mjs">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h12m-5-5 5 5-5 5" />
+                        </svg>
+                        <span><strong>Export to OBJ</strong>Write vertices and triangles to a file with Node.js.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#external" /></svg>
+                    </a>
+                </section>
+                <section>
+                    <h2>Three.js viewers</h2>
+                    <a class="topic" href="./three/colors.html">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10" />
+                        </svg>
+                        <span><strong>CAD colors</strong>See how individual faces override the color of a part.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg>
+                    </a>
+                    <a class="topic" href="./three/picking.html">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="m4 3 5.5 16 3-6.5 6.5-3ZM12.5 12.5 20 20" />
+                        </svg>
+                        <span><strong>Face picking</strong>Click a triangle to highlight the entire CAD face.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg>
+                    </a>
+                    <a class="topic" href="./three/assembly.html">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="m2 8 10-5 10 5-10 5ZM3.5 11.25 2 12l10 5 10-5-1.5-.75m-17 4L2 16l10 5 10-5-1.5-.75" />
+                        </svg>
+                        <span><strong>Assembly parts</strong>Isolate a part or show the full assembly.</span>
+                        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#forward" /></svg>
+                    </a>
+                </section>
+            </div>
+            <aside aria-labelledby="more">
+                <h2 id="more">Explore further</h2>
+                <a href="https://github.com/SunboX/Trislate/blob/main/examples/README.md">Run locally</a>
+                <a href="https://github.com/SunboX/Trislate/tree/main/test/testfiles">Sample models</a>
+                <a href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#readers">Reader options</a>
+                <a href="https://github.com/SunboX/Trislate/blob/main/docs/importing.md#rendering-with-threejs">Three.js guide</a>
+            </aside>
+        </main>
+        <footer>
+            <a href="../"><img src="../docs/brand/trislate-mark.svg" alt="" width="24" height="24" /> Trislate</a>
+            <span>Code examples</span>
+            <small>© Trislate</small>
+        </footer>
+    </body>
+</html>
