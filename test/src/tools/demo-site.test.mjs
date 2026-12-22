@@ -29,7 +29,7 @@ function attribute(tag, name) {
 
 /**
  * Checks the gallery from the URL of a directory page, where an absolute link would lose the project prefix.
- * @param {string} html Rendered page, including its initial model choices.
+ * @param {string} html Rendered page, including its model catalog.
  * @param {URL} page Browser location of the page.
  * @param {URL} base Project URL shared by the root and all format pages.
  * @param {string[]} extensions Accepted suffixes for this format, including the leading dot.
@@ -65,13 +65,12 @@ function checkPage(html, page, base, extensions) {
     for (const ext of [...formats.values()].flat()) {
         assert.ok(accept?.includes(ext), `${page.pathname} should accept ${ext}`)
     }
-    const options = Array.from(html.matchAll(/<option\s[^>]*>/gi), ([tag]) => attribute(tag, 'value'))
-    assert.ok(options.includes(''), page.pathname + ' needs an empty choice')
+    assert.doesNotMatch(html, /<select\b|Jump to example/i)
+    const catalog = html.match(/<script type="application\/json" id="catalog">([^<]+)<\/script>/)
+    assert.ok(catalog, page.pathname)
     const files = new Set()
-    for (const file of options) {
-        if (file === '') {
-            continue
-        }
+    for (const { file, name } of JSON.parse(catalog[1])) {
+        assert.ok(name.trim(), file)
         assert.ok(file && path.basename(file) === file && extensions.includes(path.extname(file).toLowerCase()), `${page.pathname} ${file}`)
         assert.ok(!files.has(file), 'Duplicate model ' + file)
         files.add(file)

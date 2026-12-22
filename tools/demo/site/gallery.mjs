@@ -1,7 +1,7 @@
 const models = document.querySelector('#models')
 const template = document.querySelector('#model')
 const dialog = document.querySelector('dialog')
-const picker = document.querySelector('select')
+const catalog = JSON.parse(document.querySelector('#catalog').textContent)
 const status = document.querySelector('#status')
 const input = document.querySelector('#file')
 const open = document.querySelector('#open')
@@ -136,9 +136,10 @@ async function display(article, file, eye) {
 /**
  * Fetch a public example from the build-time catalog and report failures in its own viewport.
  * @param {HTMLElement} article Section with a preconfigured download link.
+ * @param {number[]|undefined} eye Optional camera direction from the catalog.
  * @returns {Promise<void>} Settles when the viewer or its error message is ready.
  */
-async function loadExample(article) {
+async function loadExample(article, eye) {
     try {
         const link = article.querySelector('[download]')
         const response = await fetch(link.href)
@@ -146,57 +147,44 @@ async function loadExample(article) {
             throw new Error('Could not download the example. Reload to try again.')
         }
         const file = new File([await response.blob()], link.download)
-        const eye = article.dataset.eye?.split(',').map(Number)
         await display(article, file, eye)
         article.dataset.state = 'ready'
     } catch (error) {
         article.querySelector('.loading').textContent = error.message
         article.dataset.state = 'error'
     }
-    if (article === examples[0] || !status.dataset.state) {
+    if (article === models.querySelector('article[id]') || !status.dataset.state) {
         status.dataset.state = article.dataset.state
         status.textContent = article.dataset.state === 'ready' ? 'Ready' : 'Error'
     }
 }
 
-const examples = []
+const viewpoints = new WeakMap()
 const observer = new IntersectionObserver(
     (entries) => {
         for (const { target, isIntersecting } of entries) {
             if (isIntersecting) {
                 observer.unobserve(target)
-                void loadExample(target)
+                void loadExample(target, viewpoints.get(target))
             }
         }
     },
     { rootMargin: '220px' }
 )
 
-for (const option of picker.options) {
-    if (!option.value) {
-        continue
-    }
-    const article = section(option.textContent, option.value)
-    article.id = option.value.split('.')[0]
-    if (option.dataset.eye) {
-        article.dataset.eye = option.dataset.eye
-    }
+for (const { name, file, eye } of catalog) {
+    const article = section(name, file)
+    article.id = file.split('.')[0]
     const link = article.querySelector('[download]')
-    link.href = new URL('./models/' + option.value, import.meta.url).href
-    link.download = option.value
-    examples.push(article)
+    link.href = new URL('./models/' + file, import.meta.url).href
+    link.download = file
+    viewpoints.set(article, eye)
     models.append(article)
     observer.observe(article)
-}
-picker.onchange = () => {
-    const target = examples[picker.selectedIndex - 1]
-    if (target) {
-        location.hash = target.id
-        target.scrollIntoView()
+    if ('#' + article.id === location.hash) {
+        article.scrollIntoView()
     }
-    picker.selectedIndex = 0
 }
-examples.find((item) => '#' + item.id === location.hash)?.scrollIntoView()
 
 let local
 notice.querySelector('button').onclick = () => {

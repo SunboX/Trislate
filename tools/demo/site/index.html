@@ -60,13 +60,7 @@
         </aside>
         <main>
             <div class="collection">
-                <label>
-                    <svg aria-hidden="true"><use href="#folder"/></svg>{{format}} examples<svg aria-hidden="true"><use href="#down"/></svg>
-                    <select aria-label="Jump to example">
-                        <option value="">Jump to example</option>
-                        {{examples}}
-                    </select>
-                </label>
+                <strong><svg aria-hidden="true"><use href="#folder"/></svg>{{format}} examples</strong>
                 <span>{{count}} models</span>
                 <span id="status" role="status">Loading…</span>
             </div>
@@ -74,6 +68,7 @@
                 <span></span><button class="icon" aria-label="Dismiss"><svg aria-hidden="true"><use href="#close"/></svg></button>
             </div>
             <noscript>Enable JavaScript to view and open models.</noscript>
+            <script type="application/json" id="catalog">{{examples}}</script>
             <div id="models"></div>
             <footer>
                 <a href="{{root}}docs/">Documentation</a>

@@ -84,15 +84,13 @@ for (const path of pages) {
 
 const template = await readFile(new URL('index.html', source), 'utf8')
 for (const [format, entries] of galleries) {
-    const options = []
+    const catalog = []
     for (const { name, file, data } of entries) {
         if (!/^[a-z0-9-]+\.(step|wrl|brep|igs|iges)$/.test(file) || !/^[a-z0-9 -]+$/i.test(name)) {
             throw new Error(`Invalid gallery entry: ${file}`)
         }
         await writeFile(join(output, 'models', file), data, { flag: 'wx' })
-        const eye = viewpoints.get(file)
-        const view = eye ? ` data-eye="${eye.join(',')}"` : ''
-        options.push(`<option value="${file}"${view}>${name}</option>`)
+        catalog.push({ file, name, eye: viewpoints.get(file) })
     }
     const links = Array.from(galleries.keys(), (key) => {
         const current = key === format ? ' aria-current="page"' : ''
@@ -100,7 +98,7 @@ for (const [format, entries] of galleries) {
     })
     const html = template
         .replace('{{navigation}}', links.join('\n'))
-        .replace('{{examples}}', options.join('\n'))
+        .replace('{{examples}}', JSON.stringify(catalog))
         .replaceAll('{{format}}', format.toUpperCase())
         .replace('{{count}}', String(entries.length))
     await mkdir(join(output, format))

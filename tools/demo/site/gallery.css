@@ -49,13 +49,10 @@ dd {
 [hidden] {
     display: none !important;
 }
-button,
-select {
+button {
     font: inherit;
     color: inherit;
     cursor: pointer;
-}
-button {
     padding: 0;
     border: 0;
     background: none;
@@ -71,8 +68,7 @@ a {
 a:hover {
     text-decoration: underline;
 }
-:focus-visible,
-.collection label:focus-within {
+:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
 }
@@ -112,7 +108,7 @@ nav a,
 .action,
 .icon,
 .collection,
-.collection label,
+.collection strong,
 #status,
 #notice,
 .heading,
@@ -238,29 +234,15 @@ main {
     font-size: clamp(15px, 1.16vw, 18px);
     color: var(--muted);
 }
-.collection label {
+.collection strong {
     gap: 0.65em;
     color: var(--ink);
     font-weight: 670;
-    position: relative;
-    min-height: 44px;
 }
-.collection label:hover,
-.collection svg:first-child {
+.collection svg {
     color: var(--accent);
-}
-.collection svg:first-child {
     width: 1.5em;
     height: 1.5em;
-}
-.collection svg + svg {
-    width: 1.1em;
-}
-.collection select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
 }
 .collection > span:first-of-type {
     padding-left: 18px;
@@ -632,7 +614,7 @@ dialog details {
     .bar {
         column-gap: 3px;
     }
-    .collection label {
+    .collection strong {
         gap: 6px;
     }
     .facts span,
@@ -648,7 +630,6 @@ dialog details {
 }
 @media (max-width: 375px) {
     #open svg,
-    .collection > span:first-of-type,
     .facts svg {
         display: none;
     }
