@@ -8,6 +8,7 @@ const showAll = document.querySelector('#show-all')
 const detail = document.querySelector('#detail')
 
 new Viewer((viewer, model) => {
+    // Each menu option has a matching set of mesh indices at the same position in groups.
     const groups = []
     part.replaceChildren()
 
@@ -28,6 +29,7 @@ new Viewer((viewer, model) => {
      * @returns {Set<number>} Unique indices into both model.meshes and viewer.parts.
      */
     function collect(node) {
+        // A node refers to meshes by number. Its children can point to more meshes in the same list.
         const indices = new Set(node.meshes)
         // Flat files can attach several meshes to one node without naming any children.
         if (node.meshes.length > 1 || node.children.length) {
@@ -35,6 +37,7 @@ new Viewer((viewer, model) => {
                 addPart(model.meshes[index].name, new Set([index]))
             }
         }
+        // Visit each child first so selecting its parent later reveals the entire subassembly.
         for (const child of node.children) {
             for (const index of collect(child)) {
                 indices.add(index)
@@ -54,6 +57,7 @@ new Viewer((viewer, model) => {
      */
     function display(alone) {
         const selected = groups[part.selectedIndex]
+        // The viewer preserves Trislate's mesh order, so the same index identifies the object to show.
         for (const [index, mesh] of viewer.parts.entries()) {
             mesh.visible = !alone || selected.has(index)
         }
@@ -66,6 +70,7 @@ new Viewer((viewer, model) => {
 
     collect(model.root)
     if (!groups.length) {
+        // A single mesh still gets a label, but there is nothing else to hide.
         part.add(new Option(model.meshes[0].name || 'Single part'))
     }
     part.disabled = !groups.length

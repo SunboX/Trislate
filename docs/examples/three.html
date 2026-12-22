@@ -48,6 +48,7 @@
             button { padding: 8px 12px; }
         }
     </style>
+    <!-- The import map tells the browser where to find Three.js and keeps its controls on the same version. -->
     <script type="importmap">
         {
             "imports": {
@@ -85,11 +86,13 @@
             throw new Error(output.textContent)
         }
 
+        // The scene holds the objects and lights. The camera picks the view and the renderer draws it on the canvas.
         const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
         const scene = new THREE.Scene()
         const camera = new THREE.PerspectiveCamera(40)
         const controls = new OrbitControls(camera, canvas)
+        // Keep the model in its own group so opening another file leaves the lights in place.
         const group = new THREE.Group()
         const key = new THREE.DirectionalLight(0xe4f6ff, 2.4)
         key.position.set(-2, 4, 3)
@@ -111,8 +114,11 @@
         function createMesh(mesh) {
             const geometry = new THREE.BufferGeometry()
             const { position, normal } = mesh.attributes
+            // Each vertex has three coordinates (x, y, z). Each triangle refers to three vertices by index,
+            // so adjoining triangles can share a vertex without copying its coordinates.
             geometry.setAttribute('position', new THREE.Float32BufferAttribute(position.array, 3))
             geometry.setIndex(mesh.index.array)
+            // A normal tells Three.js which way the surface faces for lighting. Use flat shading if normals are missing.
             if (normal) {
                 geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal.array, 3))
             }
@@ -138,7 +144,9 @@
                 return colors.get(id)
             }
 
-            // Only split the default draw range where a face overrides the mesh color.
+            // A CAD face can span many triangles. Give its range a separate material only when it overrides the mesh color.
+            // Trislate counts triangles, including both endpoints. Three.js counts index entries, three per triangle.
+            // For example, triangles 2 through 4 start at entry 6 and end just before entry 15.
             const base = materialIndex(mesh.color)
             let next = 0
             for (const face of mesh.brep_faces) {
@@ -169,11 +177,13 @@
             }
             renderer.setSize(width, height, false)
             camera.aspect = width / height
+            // Enclose the assembly in a sphere so it still fits when the user rotates it.
             const bounds = new THREE.Box3().setFromObject(group)
             const sphere = bounds.getBoundingSphere(new THREE.Sphere())
             const radius = sphere.radius || 1
             const vertical = THREE.MathUtils.degToRad(camera.fov / 2)
             const horizontal = Math.atan(Math.tan(vertical) * camera.aspect)
+            // Fit the narrower field of view, then move 10% farther back to leave room around the model.
             const distance = 1.1 * radius / Math.sin(Math.min(vertical, horizontal))
             const direction = camera.position.clone().sub(controls.target).normalize()
             controls.target.copy(sphere.center)
@@ -195,13 +205,16 @@
             open.disabled = true
             output.textContent = `Opening ${file.name}…`
             try {
+                // ReadFile needs the extension without the dot and the file's bytes. Both come from the local File object.
                 const format = file.name.split('.').pop()
                 const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
                 if (!model.success || !model.meshes.some(mesh => mesh.index.array.length)) {
                     output.textContent = model.error ?? 'No triangles found. Try a STEP, IGES, BREP or VRML file.'
                     return
                 }
+                // Trislate has already positioned each part in the assembly, so draw each mesh once at its given coordinates.
                 const meshes = model.meshes.map(createMesh)
+                // Removing objects from the scene leaves their GPU resources allocated. Release those before clearing the group.
                 for (const part of group.children) {
                     part.geometry.dispose()
                     for (const material of part.material) {
@@ -225,6 +238,7 @@
             }
         }
 
+        // The model stays still between interactions. Redraw only when the view, size or content changes.
         controls.addEventListener('change', render)
         new ResizeObserver(fit).observe(canvas)
         open.addEventListener('click', () => input.click())
@@ -245,6 +259,8 @@
         })
 
         // A small VRML model of the Trislate mark makes the page usable on its own.
+        // DEF names the vertex list so the other shapes can reuse it with USE.
+        // Each run of vertex indices ending in -1 outlines one polygon.
         const sample = `#VRML V2.0 utf8
 Shape {
     appearance Appearance { material Material { diffuseColor 0.18 0.43 1 } }
@@ -271,6 +287,7 @@ Shape {
     appearance Appearance { material Material { diffuseColor 0.1 0.69 1 } }
     geometry IndexedFaceSet { coord USE Points coordIndex [1 2 3 -1] }
 }`
+        // Wrapping the sample in a File lets us use exactly the same import steps as the file picker.
         await show(new File([sample], 'Trislate.wrl'))
     </script>
 </body>

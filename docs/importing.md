@@ -55,6 +55,7 @@ do not change the example. The selected file stays on your device.
         input.disabled = true
         output.textContent = 'Reading model…'
         try {
+            // For part.step, the extension selects the STEP reader. arrayBuffer() reads the file locally.
             const format = file.name.split('.').pop()
             const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
             if (!model.success) {
@@ -63,6 +64,7 @@ do not change the example. The selected file stays on your device.
             }
 
             const count = model.meshes.length
+            // Add up the triangle counts across all meshes. Each triangle uses three indices.
             const triangles = model.meshes.reduce((sum, mesh) => sum + mesh.index.array.length / 3, 0)
             output.textContent = `${count} ${count === 1 ? 'mesh' : 'meshes'}, ${triangles} ${triangles === 1 ? 'triangle' : 'triangles'}`
         } catch (error) {
@@ -177,6 +179,7 @@ find the range containing that zero-based triangle index in the picked mesh.
 const face = mesh.brep_faces.find(({ first, last }) => first <= triangleIndex && triangleIndex <= last)
 
 if (face) {
+    // slice() stops just before the end position. Include the last triangle by going one past it.
     const indices = mesh.index.array.slice(3 * face.first, 3 * (face.last + 1))
     const color = face.color ?? mesh.color
     console.log(indices, color)
@@ -221,6 +224,7 @@ color override and a material array whose second entry uses that color, the grou
 ```js
 const start = 3 * face.first
 const count = 3 * (face.last - face.first + 1)
+// Material slots start at zero, so 1 selects the second material.
 geometry.addGroup(start, count, 1)
 ```
 
@@ -240,7 +244,9 @@ const bounds = new THREE.Box3().setFromObject(group)
 const sphere = bounds.getBoundingSphere(new THREE.Sphere())
 const vertical = THREE.MathUtils.degToRad(camera.fov / 2)
 const horizontal = Math.atan(Math.tan(vertical) * camera.aspect)
+// Fit the tighter angle, then move the camera 10% farther away to leave a margin.
 const distance = 1.1 * sphere.radius / Math.sin(Math.min(vertical, horizontal))
+// Orbit around the assembly even if its center is far from the origin.
 controls.target.copy(sphere.center)
 camera.position.set(1, 0.95, 1).setLength(distance).add(sphere.center)
 camera.near = sphere.radius / 1000

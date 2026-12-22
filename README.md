@@ -24,6 +24,7 @@ Save this Node.js example as `inspect.mjs`. It counts CAD faces and triangles in
 import { readFile } from 'node:fs/promises'
 import { ReadFile } from 'trislate'
 
+// process.argv[2] is the path after the script name. Node reads the bytes and Trislate turns them into meshes.
 const bytes = await readFile(process.argv[2])
 const model = await ReadFile('step', bytes)
 
@@ -32,6 +33,7 @@ if (!model.success) {
 }
 
 for (const mesh of model.meshes) {
+    // One CAD face can span many triangles. Each triangle uses three vertex indices.
     const faces = mesh.brep_faces.length
     const triangles = mesh.index.array.length / 3
     console.log(`${faces} faces, ${triangles} triangles`)
@@ -60,6 +62,8 @@ turns a VRML square into two triangles. You can try it without npm, a bundler or
 <script type="module">
     import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs'
 
+    // Each group of three numbers is a corner (x, y, z).
+    // coordIndex connects corners 0 through 3 in order. The -1 ends the polygon.
     const square = `#VRML V2.0 utf8
 Shape {
     geometry IndexedFaceSet {
@@ -101,8 +105,10 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.m
 const material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })
 for (const mesh of model.meshes) {
     const geometry = new THREE.BufferGeometry()
+    // Read three coordinates per vertex. The index tells Three.js which vertices form each triangle.
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.attributes.position.array, 3))
     geometry.setIndex(mesh.index.array)
+    // Normals describe which way the surface faces. Three.js can calculate missing ones from the triangles.
     if (mesh.attributes.normal) {
         geometry.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.attributes.normal.array, 3))
     } else {

@@ -115,20 +115,24 @@
             const results = document.querySelector('#results')
             const tree = document.querySelector('#tree')
 
+            // The file picker gives us a File object. Read it only after the user has made a selection.
             input.addEventListener('change', async () => {
                 const [file] = input.files
                 if (!file) {
                     return
                 }
+                // Finish one import before accepting another so the results always match the selected file.
                 input.disabled = true
                 results.hidden = true
                 tree.replaceChildren()
                 status.textContent = `Opening ${file.name}…`
                 try {
-                    // Only the importer is fetched. The selected file is read directly from the browser's File API.
+                    // Load the library from jsDelivr on first use. The browser keeps the selected file local.
                     const { ReadFile } = await import('https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs')
+                    // For a file named part.step, pass "step" to select the reader and arrayBuffer() to get the bytes.
                     const format = file.name.split('.').pop()
                     const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })
+                    // A failed import can return an error message instead of meshes and an assembly tree.
                     if (!model.success) {
                         throw new Error(model.error ?? 'Unsupported format or invalid model')
                     }
@@ -136,6 +140,8 @@
                     let vertices = 0
                     let triangles = 0
                     let faces = 0
+                    // A vertex uses three coordinates (x, y, z). A triangle uses three vertex indices.
+                    // Count CAD faces separately because a single curved face can contain many triangles.
                     for (const mesh of model.meshes) {
                         vertices += mesh.attributes.position.array.length / 3
                         triangles += mesh.index.array.length / 3
@@ -146,16 +152,18 @@
                     document.querySelector('#triangles').textContent = triangles.toLocaleString()
                     document.querySelector('#faces').textContent = faces.toLocaleString()
 
-                    // Assembly nodes point into the shared mesh list. Use textContent for all labels from the file.
+                    // Each assembly node becomes a collapsible <details> element. Remember where to attach its children.
                     const pending = [{ node: model.root, parent: tree }]
                     while (pending.length) {
                         const { node, parent } = pending.pop()
                         const branch = document.createElement('details')
                         branch.open = node === model.root || parent.parentElement === tree
                         const label = document.createElement('summary')
+                        // textContent displays names literally, even if a name contains HTML tags.
                         label.textContent = node.name || (node === model.root ? file.name : 'Unnamed part')
                         branch.append(label)
                         parent.append(branch)
+                        // The node stores mesh numbers starting at zero. Look up the geometry in the model's shared list.
                         for (const index of node.meshes) {
                             const mesh = model.meshes[index]
                             const line = document.createElement('div')
@@ -163,6 +171,7 @@
                             line.textContent = `Mesh ${index + 1} · ${count.toLocaleString()} triangles`
                             branch.append(line)
                         }
+                        // pop() takes the last item, so add children in reverse to display them in file order.
                         for (let i = node.children.length - 1; i >= 0; i--) {
                             pending.push({ node: node.children[i], parent: branch })
                         }

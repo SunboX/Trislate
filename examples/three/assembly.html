@@ -8,6 +8,7 @@
         <title>Assembly · Three.js · Trislate</title>
         <link rel="icon" type="image/svg+xml" href="../../docs/brand/trislate-mark.svg" />
         <link rel="stylesheet" href="./viewer.css" />
+        <!-- The browser reads this map before loading the viewer so Three.js and OrbitControls use the same release. -->
         <script type="importmap">
             {
                 "imports": {
@@ -17,6 +18,7 @@
             }
         </script>
         <script type="module">
+            // A dynamic import lets us show a startup error in the footer if a module fails to load.
             import('./assembly.mjs').catch(() => {
                 document.querySelector('#status').textContent = 'Could not start the viewer. Check WebGL 2 and access to jsDelivr.'
             })
@@ -40,6 +42,7 @@
         </header>
         <main>
             <section aria-label="Assembly">
+                <!-- assembly.mjs fills the menu from each new model's assembly tree. -->
                 <select id="part" aria-label="Assembly part" disabled></select>
                 <button id="isolate" disabled>Isolate</button>
                 <button id="show-all" disabled>Show all</button>

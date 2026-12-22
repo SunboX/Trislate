@@ -8,6 +8,7 @@
         <title>CAD colors · Three.js · Trislate</title>
         <link rel="icon" type="image/svg+xml" href="../../docs/brand/trislate-mark.svg" />
         <link rel="stylesheet" href="./viewer.css" />
+        <!-- The browser reads this map before loading the viewer so Three.js and OrbitControls use the same release. -->
         <script type="importmap">
             {
                 "imports": {
@@ -17,6 +18,7 @@
             }
         </script>
         <script type="module">
+            // A dynamic import lets us show a startup error in the footer if a module fails to load.
             import('./colors.mjs').catch(() => {
                 document.querySelector('#status').textContent = 'Could not start the viewer. Check WebGL 2 and access to jsDelivr.'
             })
@@ -40,6 +42,7 @@
         </header>
         <main>
             <section aria-label="CAD colors">
+                <!-- colors.mjs enables these controls once it has saved the model's original material colors. -->
                 <label><input id="colors" type="checkbox" checked disabled /> CAD colors</label>
                 <label><input id="wire" type="checkbox" disabled /> Wireframe</label>
                 <output id="detail"></output>
