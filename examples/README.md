@@ -44,7 +44,7 @@ The gallery and Three.js pages fetch their sample files from the site serving th
 ## Example application
 
 [ECAD Forge](https://ecadforge.app/) opens Altium, KiCad, Gerber and CircuitJSON designs in the browser.
-Its 3D view reads the STEP models of the components with Trislate and places them on the board.
+Its 3D view places STEP and WRL models of the components on the board and reads the STEP files with Trislate.
 The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
 
 ## Run the site locally

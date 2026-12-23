@@ -10,8 +10,8 @@
 - **Inspection tools.** Map a clicked triangle back to its CAD face to highlight the whole surface or inspect its color.
 - **Preview generators.** Choose coarser meshes for thumbnails and finer ones for close-ups.
 
-For an example application, open [ECAD Forge](https://ecadforge.app/). It shows Altium, KiCad, Gerber and CircuitJSON designs in the browser
-and uses Trislate to read the STEP models of the components for its 3D view. The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
+For an example application, open [ECAD Forge](https://ecadforge.app/). It shows Altium, KiCad, Gerber and CircuitJSON designs in the browser.
+Its 3D view displays STEP and WRL models of the components and reads the STEP files with Trislate. The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
 
 ## Quick start
 
@@ -145,5 +145,5 @@ Copyright (C) 2026 André Fiedler / SunboX. Preserve the [required notice](NOTIC
 
 ## Example application
 
-[ECAD Forge](https://ecadforge.app/) shows circuit boards in 3D. It reads the STEP models of their components with Trislate, right in the browser.
+[ECAD Forge](https://ecadforge.app/) shows circuit boards in 3D with STEP and WRL models of their components. It reads the STEP files with Trislate, right in the browser.
 The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.

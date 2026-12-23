@@ -18,7 +18,7 @@ You should see five gears. The browser processes your file locally.
 | [Three.js viewer](examples/three.html) | Turn meshes into a scene with orbit controls, face colors and a camera that fits the assembly. |
 
 For an example application, open [ECAD Forge](https://ecadforge.app/).
-Its 3D view reads the STEP models of the components on a circuit board with Trislate. The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
+Its 3D view shows circuit boards with STEP and WRL models of the components and reads the STEP files with Trislate. The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
 
 ## Import and display CAD files
 
