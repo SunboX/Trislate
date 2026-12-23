@@ -6,7 +6,7 @@ import {
     resolvePeriodicMissingSeamEllipseCuts
 } from '../periodic/seam-edge-sampling.mjs'
 import { BsplineSeamComposition } from '../bspline/missing-seam.mjs'
-import { MeshFaceChecker } from '../triangulation/mesh-face-checker.mjs'
+import { MeshFaceChecker, UncrossedPlanarFace } from '../triangulation/mesh-face-checker.mjs'
 import { MeshShapeTolerances } from '../wires/shape-tolerances.mjs'
 import { PlanarAnalyticPcurve } from '../../../brep/planar/geometry/pcurves.mjs'
 import { SphericalEdgeAmplification } from '../sphere/edge-amplification.mjs'
@@ -92,28 +92,21 @@ export class PlanarEdgeAmplification {
                 JSON.stringify({ edgeId: edge.id, faces: [...component.values()].map((f) => [f.faceId, f.surface.type]) })
             )
         }
-        let retained
-        PlanarEdgeAmplification.#preparingResults.add(result)
-        try {
-            const privateInput = StepMeshingScope.capturePrivateStepGeometryInput(initialOwners[0].surface)
-            const incidences =
-                privateInput && PlanarEdgeAmplification.#readOnlyPlanarIncidences(component, owners, privateInput, resolvedSamplingSettings)
-            retained = incidences
-                ? PlanarEdgeAmplification.#amplifyOrderedComponent(component, incidences, {
-                      ...resolvedSamplingSettings,
-                      edgeOwnerSamplingInputs: incidences,
-                      skipEdgeAmplification: true
-                  })
-                : inspectMeshRepairComponent(
-                      component,
-                      owners,
-                      resolvedSamplingSettings,
-                      privateInput,
-                      PlanarEdgeAmplification.#amplifyOrderedComponent,
-                      true
-                  )
-        } finally {
-            PlanarEdgeAmplification.#preparingResults.delete(result)
+        const open = PlanarEdgeAmplification.#collectOpenFaces(component, owners, resolvedSamplingSettings)
+        let retained = new Map()
+        if (open.size > 0) {
+            PlanarEdgeAmplification.#preparingResults.add(result)
+            try {
+                // The faces without a proof show whether any edge needs an amplification. Its rounds can then reach all faces.
+                if (open.size < component.size) {
+                    retained = PlanarEdgeAmplification.#inspectComponent(open, owners, resolvedSamplingSettings, true)
+                }
+                if (open.size === component.size || [...retained.values()].some(Boolean)) {
+                    retained = PlanarEdgeAmplification.#inspectComponent(component, owners, resolvedSamplingSettings, false)
+                }
+            } finally {
+                PlanarEdgeAmplification.#preparingResults.delete(result)
+            }
         }
         for (const owner of component.values()) {
             const originalBounds = owner.originalBoundEdges ?? owner.faceBoundEdges
@@ -245,6 +238,53 @@ export class PlanarEdgeAmplification {
     }
 
     /**
+     * Selects the faces of a component whose curves do not already exclude every crossing.
+     * @param {Map<object[], object>} component Connected face records by first wire.
+     * @param {Map<number, object[]>} owners Face incidences by edge identity.
+     * @param {object} settings Edge budget and working scale.
+     * @returns {Map<object[], object>} Faces that need a check of their edge polygons, in component order.
+     */
+    static #collectOpenFaces(component, owners, settings) {
+        const open = new Map()
+        for (const [identity, face] of component) {
+            if (!UncrossedPlanarFace.isProven(face, owners, settings)) {
+                open.set(identity, face)
+            }
+        }
+        return open
+    }
+
+    /**
+     * Checks and amplifies the edge polygons of connected faces.
+     * @param {Map<object[], object>} faces Face records by first wire, which stay unchanged.
+     * @param {Map<number, object[]>} owners Face incidences by edge identity.
+     * @param {object} settings Edge budget, working scale and tolerance maps.
+     * @param {boolean} partial Whether other faces of the component are left out. The check then ends at the first crossings.
+     * @returns {Map<number|object[], object|boolean|undefined>} Amplified edges by identity and failure status by first wire.
+     */
+    static #inspectComponent(faces, owners, settings, partial) {
+        const privateInput = StepMeshingScope.capturePrivateStepGeometryInput(faces.values().next().value.surface)
+        const readOnly = privateInput && PlanarEdgeAmplification.#readOnlyPlanarIncidences(faces, owners, privateInput, settings)
+        if (readOnly) {
+            return PlanarEdgeAmplification.#amplifyOrderedComponent(
+                faces,
+                readOnly,
+                { ...settings, edgeOwnerSamplingInputs: readOnly, skipEdgeAmplification: true },
+                partial
+            )
+        }
+        return inspectMeshRepairComponent(
+            faces,
+            owners,
+            settings,
+            privateInput,
+            (copies, incidences, checkerSettings) =>
+                PlanarEdgeAmplification.#amplifyOrderedComponent(copies, incidences, checkerSettings, partial),
+            true
+        )
+    }
+
+    /**
      * Mesh repair reads topological shape endpoint identity, wire occurrence orientation and transferred
      * 3D curves. Its planar line and circle polygons have independent point chains. A cylindrical
      * or conical co-owner with a single wire supplies only the edge refinement outer-wire count.
@@ -316,13 +356,15 @@ export class PlanarEdgeAmplification {
      * @param {Map<unknown, unknown>} faces Input faces supplying `delete`.
      * @param {Map<unknown, unknown>} owners Owners used by the operation.
      * @param {object} settings Meshing settings for the current face or occurrence with `lengthUnitScale`, `linearDeflection`, `workingLinearDeflection`.
+     * @param {boolean} [partial=false] Whether faces of the component are missing. The first round then only marks the edges with a crossing.
      * @returns {Map<unknown, unknown>} Value.
      */
-    static #amplifyOrderedComponent(faces, owners, settings) {
+    static #amplifyOrderedComponent(faces, owners, settings, partial = false) {
         // The independent checker retains this original incidence table in settings.
         // Its mutable generated seam/fragment records belong to the local Map below.
         WireHealingTolerances.recognizePrivateCheckerToleranceOwners(owners, settings)
-        const splineWires = MeshSplineOccurrences.prepare(faces, owners, settings)
+        // A missing face is a plane, and such a component has no independently stored spline wires.
+        const splineWires = partial ? null : MeshSplineOccurrences.prepare(faces, owners, settings)
         owners = new Map(owners)
         const curves = new Map()
         const fragments = new Map()
@@ -712,6 +754,12 @@ export class PlanarEdgeAmplification {
             }
             if (intersecting.size === 0 || iteration === 5) {
                 break
+            }
+            if (partial) {
+                for (const id of intersecting) {
+                    retained.set(id, true)
+                }
+                return retained
             }
             // Edge refinement rechecks only faces owning a pcurve
             // of a changed physical edge. Identify the occurrences in the current
