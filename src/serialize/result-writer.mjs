@@ -311,8 +311,14 @@ export class ImportResultWriter {
         for (const mesh of meshes) {
             meshIndices.push(state.meshes.length)
             // Transfer ownership is internal bookkeeping, not part of the public mesh contract.
-            const { sourceRepresentationId, sourceHasFreeBoundary, sourceHasMeshRootLabel, sourceShapeId, sourceShapeKind, sourceTriangulation, ...serializedMesh } =
-                mesh
+            const {
+                sourceRepresentationId,
+                sourceHasFreeBoundary,
+                sourceShapeId,
+                sourceShapeKind,
+                sourceTriangulation,
+                ...serializedMesh
+            } = mesh
             if (state.openShellEntities?.get(sourceShapeId)?.name === 'OPEN_SHELL') {
                 serializedMesh.openShell = true
             }
@@ -743,11 +749,7 @@ export class ImportResultWriter {
      * @returns {object[]} Mesh payloads for this serialized node.
      */
     static #resolveMeshesForNode(node, meshLookup, parentMatrix, occurrenceMatrix, options, parentTransform, occurrenceTransform) {
-        const directMeshes = ImportResultWriter.#normalizeLocatedMeshColors(
-            node,
-            cloneMeshesWithTransform(meshLookup.get(node.id) ?? [], parentMatrix, options, parentTransform),
-            occurrenceMatrix
-        )
+        const directMeshes = cloneMeshesWithTransform(meshLookup.get(node.id) ?? [], parentMatrix, options, parentTransform)
         if (directMeshes.length > 0) {
             return node.reference
                 ? ImportResultWriter.#normalizeReferencedMeshNames(node.reference, directMeshes, ImportResultWriter.#shouldUseUnlabeledReferenceAutoNames(node))
@@ -764,45 +766,11 @@ export class ImportResultWriter {
                 occurrenceTransform
             )
             if (flattenedMeshes.length > 0) {
-                return ImportResultWriter.#normalizeLocatedMeshColors(node, flattenedMeshes, occurrenceMatrix)
+                return flattenedMeshes
             }
         }
 
         return []
-    }
-
-    /**
-     * Applies the default mesh color for a placed compound. An internal solid with no root label
-     * has no occurrence label from which to inherit a default. Explicit face styles remain attached
-     * to their STEP face IDs through placement.
-     * @param {object} node Serialized occurrence.
-     * @param {object[]} meshes Transformed meshes before public serialization.
-     * @param {number[][]} occurrenceMatrix Accumulated occurrence placement.
-     * @returns {object[]} Meshes with their face overrides and label-scoped default colors.
-     * @private
-     */
-    static #normalizeLocatedMeshColors(node, meshes, occurrenceMatrix) {
-        const geometryNode = node.reference ?? node
-        const matrix = AffineTransform.multiplyMatrix4(occurrenceMatrix, MeshPlacement.resolveRepresentationMatrix(geometryNode.representation))
-        // A transform between identical frames still creates an occurrence. Its matrix can equal
-        // the identity even though the occurrence and the unplaced part have distinct shape keys.
-        const hasOccurrenceDatum = Boolean(node.placement?.transform)
-        if (!hasOccurrenceDatum && MeshPlacement.isIdentity(matrix)) {
-            return meshes
-        }
-        // Several mesh owners inside one located part are internal subshapes of
-        // its compound reference, including owners reached through related reps.
-        const compound = meshes.length > 1 || ImportResultWriter.#resolveRepresentationAutoName(geometryNode.representation, meshes) === 'COMPOUND'
-        if (!compound) {
-            return meshes
-        }
-        return meshes.map((mesh) => {
-            if (mesh.sourceHasMeshRootLabel === true) {
-                return mesh
-            }
-            const { color, ...result } = mesh
-            return result
-        })
     }
 
     /**

@@ -12,9 +12,11 @@ let importer
  * @param {Uint8Array} bytes Generated ISO 10303-21 product or assembly.
  * @param {{linearUnit?:string,linearDeflection?:number,linearDeflectionType?:string,angularDeflection?:number}|null} [parameters=null] Import settings shared by both readers.
  * @param {import('../../../src/api/types.mjs').StepReadOptions} [execution={}] Optional local mesh scheduling hooks.
+ * @param {{referenceLosesColors?: boolean}} [differences={}] Known defects of the reference. It drops the color of a solid inside a
+ *     placed compound. The caller then compares these mesh colors with the source file.
  * @returns {Promise<{actual:object,expected:object}>} Both nonempty, fully compared public results.
  */
-export async function compareGeneratedSurface(bytes, parameters = null, execution = {}) {
+export async function compareGeneratedSurface(bytes, parameters = null, execution = {}, differences = {}) {
     importer ??= createRequire(import.meta.url)(REFERENCE_MODULE)()
     const expected = (await importer).ReadStepFile(bytes, parameters)
     const actual = await ReadStepFile(bytes, parameters, execution)
@@ -29,8 +31,11 @@ export async function compareGeneratedSurface(bytes, parameters = null, executio
     if (diagnostics) {
         assert.ok(diagnostics.every((item) => item.stage === 'semantic' && /without a resolvable product owner/.test(item.message)))
     }
+    if (differences.referenceLosesColors) {
+        rendered.meshes = rendered.meshes.map(({ color, ...mesh }, index) => (expected.meshes[index]?.color ? { ...mesh, color } : mesh))
+    }
     if (!isDeepStrictEqual(rendered, expected)) {
-        const results = compareReferenceResults(actual, expected, { strictRender: true, exactAttributes: true })
+        const results = compareReferenceResults(rendered, expected, { strictRender: true, exactAttributes: true })
         assert.fail(JSON.stringify(results).slice(0, 1200))
     }
     return { actual, expected }

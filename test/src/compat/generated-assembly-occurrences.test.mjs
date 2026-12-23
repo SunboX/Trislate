@@ -105,17 +105,16 @@ for (const [mode, nested, related] of [
             ]
             const separate = mode === 'occurrence'
             const bytes = buildBoxAssembly({ mode, groups, related, nested, unit, separate })
-            const { actual } = await compareGeneratedSurface(bytes)
+            const { actual } = await compareGeneratedSurface(bytes, null, {}, { referenceLosesColors: !separate })
             assert.equal(actual.meshes.length, 10)
             assert.ok(actual.meshes.every((mesh) => mesh.brep_faces.length === 6))
-            if (!separate) {
-                // In a mapped compound the child solids have no independent occurrence label.
-                assert.ok(actual.meshes.slice(0, 9).every((mesh) => mesh.color === undefined && mesh.name === ''))
-                assert.deepEqual(actual.meshes[9].color, [0, 0, 1])
-                return
-            }
             assert.ok(actual.meshes.every((mesh) => mesh.color.length === 3))
             const colors = actual.meshes.map((mesh) => mesh.color.join(','))
+            assert.deepEqual(colors.slice(0, 3).concat(colors[9]), ['0,1,1', '0,0,1', '1,0,0', '0,0,1'])
+            if (!separate) {
+                // In a mapped compound the child solids have no independent occurrence label, but each keeps its stated color.
+                assert.ok(actual.meshes.slice(0, 9).every((mesh) => mesh.name === ''))
+            }
             assert.equal(new Set(colors).size, 3)
             assert.deepEqual(colors.slice(0, 3), colors.slice(3, 6))
             assert.deepEqual(colors.slice(0, 3), colors.slice(6, 9))

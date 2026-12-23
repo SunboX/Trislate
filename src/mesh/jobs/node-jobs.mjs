@@ -86,10 +86,6 @@ export class OccurrenceMeshJobs {
                 mesh.sourceHasFreeBoundary = hasFreeBoundary
                 mesh.sourceShapeId = group.item?.id
                 mesh.sourceShapeKind = group.kind
-                mesh.sourceHasMeshRootLabel =
-                    group.representationAssembly ||
-                    (group.representationShapeType !== 'COMPOUND' &&
-                        topology.groups.filter((owner) => owner.representationId === group.representationId).length === 1)
                 meshes.push(mesh)
             }
         }
@@ -262,10 +258,6 @@ export class OccurrenceMeshJobs {
             sourceShapeId: group.item?.id,
             sourceShapeKind: group.kind,
             sourceMeshNameFromShapeKind: group.representationAssembly === true,
-            sourceHasMeshRootLabel:
-                group.representationAssembly ||
-                (group.representationShapeType !== 'COMPOUND' &&
-                    topology.groups.filter((owner) => owner.representationId === group.representationId).length === 1),
             faces: group.faces,
             options: {
                 name: OccurrenceMeshJobs.#resolveMeshName(node, geometryNode, group, topology.groups),
@@ -325,7 +317,6 @@ export class OccurrenceMeshJobs {
             }
             mesh.sourceShapeId = job.sourceShapeId
             mesh.sourceShapeKind = job.sourceShapeKind
-            mesh.sourceHasMeshRootLabel = job.sourceHasMeshRootLabel
         }
         return {
             nodeId: job.nodeId,
