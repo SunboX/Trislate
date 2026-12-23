@@ -4,6 +4,7 @@ import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { hasCallbackSetting } from '../sampling/edge-settings.mjs'
 import { StoredPcurveOwner } from '../bspline/rails/rail-pcurves.mjs'
 import { PcurveApproximation } from '../bspline/projected-pcurves/approximation.mjs'
+import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
 import { resolveTrimmedCurveParameterRange } from '../geometry/bounds/meshing-geometry-bounding-gap.mjs'
 import { measureSharedParameterPcurveTolerance } from '../pcurves/shared-parameters.mjs'
 import { InverseTrigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
@@ -35,7 +36,7 @@ export class ValidatedCylinderFace {
             context.entries.length !== face.bounds[0].edges.length ||
             settings.stepEdgeParameterCache ||
             settings.storedPcurveProjectionCache ||
-            CylinderWirePcurveContext.isWireProjectionTracing() ||
+            PcurveCache.isProjectionTracing() ||
             ValidatedCylinderFace.hasIndependentProjection(settings) ||
             hasCallbackSetting(settings)
         ) {
@@ -93,7 +94,7 @@ export class ValidatedCylinderFace {
             !Object.is(record.workingPrecision, settings.workingRepairPrecision) ||
             settings.stepEdgeParameterCache ||
             settings.storedPcurveProjectionCache ||
-            CylinderWirePcurveContext.isWireProjectionTracing() ||
+            PcurveCache.isProjectionTracing() ||
             ValidatedCylinderFace.hasIndependentProjection(settings) ||
             hasCallbackSetting(settings)
         ) {
@@ -169,7 +170,7 @@ export class ValidatedCylinderFace {
      */
     static retainFace(face, surface, settings, context, workingTolerances = null) {
         const state = StepMeshingScope.getUnobservedGeometryState(surface)
-        if (!state || surface.type !== 'cylinder' || CylinderWirePcurveContext.isWireProjectionTracing()) {
+        if (!state || surface.type !== 'cylinder' || PcurveCache.isProjectionTracing()) {
             return
         }
         const byOccurrence = new Map()
@@ -320,7 +321,7 @@ export class ValidatedCylinderFace {
      */
     static #readMatchingCylinderFace(face, surface, settings) {
         const record = ValidatedCylinderFace.readFace(face, surface)
-        if (!record || CylinderWirePcurveContext.isWireProjectionTracing() || hasCallbackSetting(settings)) {
+        if (!record || PcurveCache.isProjectionTracing() || hasCallbackSetting(settings)) {
             return null
         }
         const bounds = face.bounds.map((wire) => wire.edges)

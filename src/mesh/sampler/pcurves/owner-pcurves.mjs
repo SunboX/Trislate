@@ -3,6 +3,7 @@ import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary
 import { resolveSavedRepairPrecision, resolveFaceRepairSettings, orderMeshingPcurveOwners } from '../wires/shape-tolerances.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
+import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
 import { CylinderWirePcurveContext } from '../cylinder/wire-pcurve-context.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
@@ -168,6 +169,7 @@ export function buildRetainedPcurveEvaluation(pcurve) {
 
 /** Records owner pcurves and resolves their split parameters. */
 export class MeshingPcurveOwner {
+    /** @type {WeakMap<object[][], import('./types.mjs').MeshingPcurveFace>} */
     static #privateFaces = new WeakMap()
 
     /**
@@ -185,7 +187,8 @@ export class MeshingPcurveOwner {
         }
         const lifetime = StepMeshingScope.capturePrivateStepGeometryInput(surface)
         if (lifetime) {
-            MeshingPcurveOwner.#privateFaces.set(bounds, { lifetime, surface, validated: ValidatedCylinderFace.readFace(face, surface) })
+            const validated = ValidatedCylinderFace.readFace(face, surface) ?? null
+            MeshingPcurveOwner.#privateFaces.set(bounds, { lifetime, surface, validated, inputs: null, splitters: null })
         }
     }
 
@@ -206,7 +209,7 @@ export class MeshingPcurveOwner {
             record.surface === owner.surface &&
             StepMeshingScope.hasUnobservedMeshingInput() &&
             record.lifetime === StepMeshingScope.capturePrivateStepGeometryInput(owner.surface) &&
-            !CylinderWirePcurveContext.isWireProjectionTracing() &&
+            !PcurveCache.isProjectionTracing() &&
             !hasCallbackSetting(settings)
                 ? record.lifetime
                 : null
@@ -229,73 +232,72 @@ export class MeshingPcurveOwner {
             return (entry.splitter ??= MeshingPcurveOwner.#createSplitter(entry.pcurve, record.validated.workingSurface, lifetime))
         }
         const generatedCone = owner.surface?.type === 'cone'
-        const reusableProjection = generatedCone
-            ? !ValidatedCylinderFace.hasIndependentProjection(settings) && !settings.debugNewton && !settings.coneSlantV
-            : settings.workingCurveDomain == null
+        const ordinaryProjection =
+            !ValidatedCylinderFace.hasIndependentProjection(settings) && !settings.debugNewton && !settings.coneSlantV
+        const reusableProjection = generatedCone ? ordinaryProjection : settings.workingCurveDomain == null
         const inputs =
-            lifetime && reusableProjection ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, lifetime, generatedCone) : null
+            lifetime && reusableProjection
+                ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, lifetime, ordinaryProjection)
+                : null
         if (
             inputs &&
-            record.splitters?.has(edgeId) &&
-            inputs.length === record.inputs.length &&
-            inputs.every((value, index) => Object.is(value, record.inputs[index]))
+            inputs.values.length === record.inputs?.length &&
+            inputs.values.every((value, index) => Object.is(value, record.inputs[index])) &&
+            // A wire with an unsupported curve has no pcurve for any of its edges.
+            (!record.splitters || record.splitters.has(edgeId))
         ) {
-            return record.splitters.get(edgeId)
+            return record.splitters?.get(edgeId) ?? null
         }
         const face = {
             id: owner.faceId,
             sameSense: owner.faceSameSense,
             bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses[index] }))
         }
-        // Mixed conical wires use the complete periodic wire shift correction traversal, including interpolated midpoints.
-        const meshingRead = inputs && !generatedCone ? { allGeneratedChords: true } : null
+        // Conical wires and wires with a spline edge or a supplied pcurve use the complete
+        // periodic wire shift correction traversal, including interpolated midpoints.
+        const meshingRead = inputs?.generatedChords && !generatedCone ? { allGeneratedChords: true } : null
         const context = CylinderWirePcurveContext.buildContext(face, owner.surface, settings, meshingRead)
+        if (inputs) {
+            record.inputs = inputs.values
+            const allGeneratedChords = meshingRead?.allGeneratedChords === true
+            record.splitters = context && MeshingPcurveOwner.#createSplitters(context, edgeId, lifetime, allGeneratedChords)
+            return record.splitters?.get(edgeId) ?? null
+        }
         if (!context) {
             return null
         }
-        if (inputs && (generatedCone || meshingRead?.allGeneratedChords)) {
-            const splitters = new Map()
-            // The incidence map carries the first occurrence for each face and edge.
-            // A later occurrence of a seam has a separate translated representation.
-            for (const { edge, pcurve } of context.entries) {
-                // Edge discretization asks for the line and circle splitters. Release other edges' fitted
-                // control polygons after periodic wire shift correction unless the caller explicitly requested that edge.
-                if (generatedCone && edge.id !== edgeId && edge.curveType !== 'CIRCLE' && edge.curveType !== 'LINE') {
-                    continue
-                }
-                if (!splitters.has(edge.id)) {
-                    const rawLifetime = meshingRead?.allGeneratedChords || pcurve.type === 'line' ? lifetime : null
-                    splitters.set(edge.id, MeshingPcurveOwner.#createSplitter(pcurve, context.workingSurface, rawLifetime))
-                }
-            }
-            record.splitters = splitters
-            record.inputs = inputs
-            return splitters.get(edgeId) ?? null
-        }
         const entry = context.entries.find((candidate) => candidate.edge.id === edgeId)
-        // A supplied or mixed wire still yields a stateless 2D line for this
+        // A replaced or unsupported wire still yields a stateless 2D line for this
         // particular call. Its coefficient reads do not retain the entire wire.
         return MeshingPcurveOwner.#createSplitter(entry?.pcurve, context.workingSurface, entry?.pcurve?.type === 'line' ? lifetime : null)
     }
 
     /**
-     * Collects the transfer inputs used by generated cone pcurves, analytic endpoint chords and
+     * Collects the transfer inputs used by generated pcurves, supplied pcurves, analytic endpoint chords and
      * Periodic wire shift correction. Surface and curve coefficients belong to immutable
      * STEP descriptors. Occurrence order, vertices, senses and ranges can change
      * during topology repair, including changes to individual array entries.
+     *
+     * A supplied pcurve is an entity of the file, and a composed pcurve is a finished record of the patch that owns the edge.
+     * Topology repair replaces both but never edits them, so their identity, the angle unit and the inputs of the 3D curve
+     * describe the retained representation.
      * @param {object} owner Face-local incidence.
      * @param {object} settings Face projection settings.
      * @param {object} lifetime Current private import.
-     * @param {boolean} generatedCone Whether an unmodified cone projector owns the full endpoint continuation.
-     * @returns {unknown[]|null} Ordered inputs, or null when a separate projection must run.
+     * @param {boolean} ordinaryProjection Whether an unmodified projector owns the full endpoint continuation. Every curve
+     *     except a line or circle needs that, because its projection reads the endpoints of the preceding curve.
+     * @returns {{values: unknown[], generatedChords: boolean}|null} Ordered inputs and whether every edge is a line or circle
+     *     that receives its pcurve from the projector, or null when a separate projection must run.
      */
-    static #captureProjectionInputs(owner, settings, lifetime, generatedCone) {
-        const inputs = [
+    static #captureProjectionInputs(owner, settings, lifetime, ordinaryProjection) {
+        let generatedChords = true
+        const values = [
             owner.faceId,
             owner.faceSameSense,
             settings.workingLengthScale ?? settings.lengthUnitScale,
             settings.modelPrecision,
-            settings.repairPrecision
+            settings.repairPrecision,
+            settings.computedPlaneAngleUnitScale
         ]
         // This projector starts with its own empty UV continuation. An explicit STEP vertex
         // parameter map, however, can override an untrimmed spline's 3D limits at any time.
@@ -305,12 +307,10 @@ export class MeshingPcurveOwner {
         }
         let transferSettings
         for (const [index, edges] of owner.faceBoundEdges.entries()) {
-            inputs.push(edges.length, owner.faceBoundSameSenses[index])
+            values.push(edges.length, owner.faceBoundSameSenses[index])
             for (const edge of edges) {
-                // Supplied and replaced pcurves have separate coefficients and transfer history.
+                // A pcurve transferred from another owner has separate coefficients and transfer history.
                 if (
-                    edge.pcurve ||
-                    edge.composedCylinderPcurve ||
                     edge.transferredOwnerPcurve ||
                     !Number.isFinite(edge.id) ||
                     !Array.isArray(edge.start) ||
@@ -321,14 +321,23 @@ export class MeshingPcurveOwner {
                     return null
                 }
                 const curve = AnalyticGeometry.describeCurve(edge.curve)
-                const supported = curve?.type === 'line' || curve?.type === 'circle' || (generatedCone && curve?.type === 'bspline_curve')
-                if (!supported || StepMeshingScope.capturePrivateStepGeometryInput(curve) !== lifetime) {
+                const analytic = curve?.type === 'line' || curve?.type === 'circle'
+                // The seam between two patches of a cylinder has a generated curve without a STEP descriptor. The patch
+                // publishes it together with its pcurve.
+                const owned =
+                    StepMeshingScope.capturePrivateStepGeometryInput(curve) === lifetime ||
+                    (curve && edge.composedCylinderPcurve?.sourceCurve === edge.curve)
+                if (!owned || (!analytic && !ordinaryProjection)) {
                     return null
                 }
-                inputs.push(
+                generatedChords &&= analytic && !edge.pcurve && !edge.composedCylinderPcurve
+                values.push(
                     edge,
                     edge.id,
                     curve,
+                    edge.pcurve,
+                    edge.pcurve?.curve,
+                    edge.composedCylinderPcurve,
                     edge.curveMatchesEdgeOrientation,
                     ...edge.start,
                     ...edge.end,
@@ -344,7 +353,7 @@ export class MeshingPcurveOwner {
                 ) {
                     return null
                 }
-                inputs.push(edge.curveType, edge.pcurveProjectionScale)
+                values.push(edge.curveType, edge.pcurveProjectionScale)
                 for (const range of [edge.workingParameterRange, edge.transferredParameterRange, projectionRange]) {
                     if (
                         range != null &&
@@ -352,18 +361,43 @@ export class MeshingPcurveOwner {
                     ) {
                         return null
                     }
-                    inputs.push(range?.[0], range?.[1])
+                    values.push(range?.[0], range?.[1])
                 }
                 if (curve.type === 'bspline_curve' && !edge.transferredParameterRange) {
                     transferSettings ??= {
                         ...settings,
                         lengthUnitScale: Number(settings.workingLengthScale ?? settings.lengthUnitScale) || 1
                     }
-                    inputs.push(...CylinderWirePcurveContext.resolveCylinderOwnerDomain(edge, curve, transferSettings))
+                    values.push(...CylinderWirePcurveContext.resolveCylinderOwnerDomain(edge, curve, transferSettings))
                 }
             }
         }
-        return inputs
+        return { values, generatedChords }
+    }
+
+    /**
+     * Creates the splitters of an unchanged wire for all edges that the mesher can request.
+     * @param {{entries: {edge: object, pcurve: object, workingCurve: object}[], workingSurface: object}} context Shifted pcurves of the complete face.
+     * @param {number} edgeId Requested edge, which is included for every curve type.
+     * @param {object} lifetime Current private import.
+     * @param {boolean} allGeneratedChords Whether every pcurve is an endpoint chord whose UV can be read without provenance.
+     * @returns {Map<number, ((parameters: number[], curve: object, settings: object, initialNodeCount: number) => number[])|null>}
+     *     Splitter by edge id, or null for an edge whose pcurve cannot be evaluated.
+     */
+    static #createSplitters(context, edgeId, lifetime, allGeneratedChords) {
+        const splitters = new Map()
+        // The incidence map carries the first occurrence for each face and edge.
+        // A later occurrence of a seam has a separate translated representation.
+        for (const { edge, pcurve, workingCurve } of context.entries) {
+            // Edge discretization asks for the line and circle splitters. Release other edges' fitted
+            // control polygons after periodic wire shift correction unless the caller explicitly requested that edge.
+            if (splitters.has(edge.id) || (edge.id !== edgeId && workingCurve.type !== 'line' && workingCurve.type !== 'circle')) {
+                continue
+            }
+            const rawLifetime = allGeneratedChords || pcurve.type === 'line' ? lifetime : null
+            splitters.set(edge.id, MeshingPcurveOwner.#createSplitter(pcurve, context.workingSurface, rawLifetime))
+        }
+        return splitters
     }
 
     /**

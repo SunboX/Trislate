@@ -34,6 +34,17 @@
  */
 
 /**
+ * Cylindrical or conical face whose outline the mesher reads once for all its edges.
+ * @typedef {object} MeshingPcurveFace
+ * @property {object} lifetime Private import that owns the face.
+ * @property {object} surface Converted supporting surface.
+ * @property {object|null} validated Outline that wire repair completed and `ValidatedCylinderFace` kept for this face, if any.
+ * @property {unknown[]|null} inputs Every value that the outline depends on, or null before its first projection.
+ * @property {Map<number, ((parameters: number[], curve: object, settings: object, initialNodeCount: number) => number[])|null>|null} splitters
+ *     Splitter by edge id for these inputs, or null when a curve of the outline has no pcurve on the surface.
+ */
+
+/**
  * Values of one wire's stored pcurves, split into coordinates and the structure around them. Immutable after its creation.
  * @typedef {object} WirePcurveValues
  * @property {number[]} numbers Identities, coordinates, knots, weights and parameters in visiting order.
