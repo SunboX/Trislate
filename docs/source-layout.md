@@ -116,6 +116,9 @@ and `brep` to the [ASCII BREP reader](../src/brep/exchange/reader.mjs). Both rea
 directly in memory. The shared mesher and result writer handle deflection, face ranges, surface normals
 and placed vertex arrays.
 
+`ReadFile` comes with the readers of all formats. [`loadReader`](../src/api/load-reader.mjs) knows the same format names,
+but it requests the modules of a reader only when it is asked for that format. The [import worker](../src/browser/import-worker.mjs) uses it.
+
 The IGES reader pairs directory entries with their parameter records.
 Length-prefixed strings can span records and contain delimiters. Each manifold solid links
 shells, faces, loops, edge lists and vertex lists by directory pointers. The reader keeps

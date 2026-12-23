@@ -92,7 +92,7 @@ import { ReadFile } from './trislate/index.mjs'
 
 ### Load the modules quickly
 
-The importer consists of about 290 modules, so loading time depends on the number of requests.
+The importer for solids consists of about 290 modules, so loading time depends on the number of requests.
 
 - **Let the browser cache the modules.** It then also keeps their compiled code. In Chrome the first import of
   [box.step](../test/testfiles/step-scenes/box.step) in a new worker took 7 ms with cached modules and 27 ms without.
@@ -101,6 +101,18 @@ The importer consists of about 290 modules, so loading time depends on the numbe
 - **Serve them over HTTP/2 or HTTP/3.** Browsers limit HTTP/1.1 to six parallel requests per host.
 - **Keep one worker.** Each new worker loads the modules again. Start it when the page opens and send all files to it.
   The package contains a [worker for this](#read-files-in-a-worker).
+- **Load only the reader that you need.** `index.mjs` contains all formats. [`loadReader`](../src/api/load-reader.mjs)
+  provides the reader of a single one, so that a VRML file takes four modules instead of the whole importer.
+
+```js
+import { loadReader } from './trislate/api/load-reader.mjs'
+
+const read = await loadReader('wrl') // null for an unsupported format
+const model = await read(bytes, { fileName: 'part.wrl' })
+```
+
+- **Call `import()` once.** When you load the modules with a dynamic `import()`, keep the function that you get. Chrome follows
+  all imports of a module again on every call, which takes about 3 ms for the solid readers. `loadReader` keeps its readers.
 
 ### Read files in a worker
 
@@ -135,11 +147,15 @@ async function importFile(file) {
 | `options` | The fourth argument. Callbacks such as `onProgress` cannot be sent to a worker. |
 | `id` | Optional number or string that comes back with the answer. |
 
+The worker starts with a handful of modules. When it receives no file right away, it loads the STEP reader in advance,
+which also contains nearly everything for IGES and BREP. A VRML file that is sent first needs only its own small reader.
+
 The worker reads one file after the other and answers in the same order with `{ id, result }`. The result has the
 [usual fields](#use-the-result), but positions and normals are `Float64Array` and indices `Uint32Array`, which move to
 the page without a copy. Pass `new Float32Array(mesh.attributes.position.array)` to your renderer.
 A failed import returns `result.success === false`, with a message in `result.error` when there is one,
-and the worker continues with the next file. Listen for the `error` event of the worker as well: it fires when the browser cannot load the modules.
+and the worker continues with the next file. This includes a reader whose modules cannot be loaded.
+Listen for the `error` event of the worker as well: it fires when the browser cannot load the worker itself.
 
 ## Supported formats
 

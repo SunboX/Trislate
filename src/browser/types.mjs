@@ -20,7 +20,7 @@
  * Request for the import worker. Every field has to survive structured cloning, so `options` cannot contain callbacks.
  * @typedef {object} ImportWorkerRequest
  * @property {number|string} [id] Returned with the answer. It assigns the results when a page sends several files.
- * @property {string} format Format name for `ReadFile`.
+ * @property {string} format Format name for `ReadFile`. The worker loads the reader of this format when it is needed.
  * @property {string|ArrayBuffer|ArrayBufferView} buffer Source text or bytes.
  * @property {object|null} [params] Import parameters.
  * @property {import('../api/types.mjs').StepReadOptions|null} [options] Runtime options.

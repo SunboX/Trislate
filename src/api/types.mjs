@@ -21,6 +21,16 @@
  */
 
 /**
+ * Name of a supported file format, independent of its spelling in a file name.
+ * @typedef {'step'|'iges'|'brep'|'vrml'} ModelFormat
+ */
+
+/**
+ * Reader of one format. Its arguments are those of `ReadFile` after the format. The VRML reader ignores the options.
+ * @typedef {(buffer: string|ArrayBuffer|ArrayBufferView, params?: object|null, options?: StepReadOptions|null) => Promise<ImportResult>|ImportResult} FormatReader
+ */
+
+/**
  * Settings of the opt-in parallel mesh stage. Passing `true` instead selects the defaults of every field.
  * @typedef {object} ParallelMeshOptions
  * @property {number} [workerCount] Requested number of lanes. Defaults to `navigator.hardwareConcurrency`, or 2 where that is
