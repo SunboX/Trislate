@@ -28,6 +28,7 @@
 
 /**
  * Answer of the import worker. Positions and normals are Float64 arrays and indices are Uint32 arrays.
+ * When the modules of a reader cannot be loaded, the worker raises its `error` event instead and drops all waiting requests.
  * @typedef {object} ImportWorkerResponse
  * @property {number|string} [id] Identifier of the request.
  * @property {import('../api/types.mjs').ImportResult} result Import result, or `success: false` after an error.

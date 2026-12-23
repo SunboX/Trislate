@@ -121,23 +121,38 @@ An import blocks the thread it runs in, so a page should read larger models in a
 hosted as described above, start it once and send it every file.
 
 ```js
-const worker = new Worker('./trislate/browser/import-worker.mjs', { type: 'module' })
 const pending = new Map()
+let worker = startWorker()
 let lastId = 0
 
-worker.addEventListener('message', ({ data: { id, result } }) => {
-    pending.get(id)(result)
-    pending.delete(id)
-})
+function startWorker() {
+    const started = new Worker('./trislate/browser/import-worker.mjs', { type: 'module' })
+    started.addEventListener('message', ({ data: { id, result } }) => {
+        pending.get(id).resolve(result)
+        pending.delete(id)
+    })
+    // The browser could not load all modules, for example because the connection was lost.
+    started.addEventListener('error', ({ message }) => {
+        started.terminate()
+        worker = null
+        for (const { reject } of pending.values()) {
+            reject(new Error(message || 'The import worker could not be loaded.'))
+        }
+        pending.clear()
+    })
+    return started
+}
 
 async function importFile(file) {
     const format = file.name.split('.').pop()
     const buffer = await file.arrayBuffer()
     const id = ++lastId
-    const result = new Promise((resolve) => pending.set(id, resolve))
+    const answer = Promise.withResolvers()
+    pending.set(id, answer)
+    worker ??= startWorker()
     // The second argument moves the bytes to the worker instead of copying them.
     worker.postMessage({ id, format, buffer, params: { linearDeflection: 0.0015 } }, [buffer])
-    return result
+    return answer.promise
 }
 ```
 
@@ -154,8 +169,12 @@ The worker reads one file after the other and answers in the same order with `{ 
 [usual fields](#use-the-result), but positions and normals are `Float64Array` and indices `Uint32Array`, which move to
 the page without a copy. Pass `new Float32Array(mesh.attributes.position.array)` to your renderer.
 A failed import returns `result.success === false`, with a message in `result.error` when there is one,
-and the worker continues with the next file. This includes a reader whose modules cannot be loaded.
-Listen for the `error` event of the worker as well: it fires when the browser cannot load the worker itself.
+and the worker continues with the next file.
+
+When the browser cannot load the worker or the modules of a reader, the worker fires an `error` event, and the files that
+are still waiting get no answer. This can happen before the first file, because the worker loads the STEP reader in advance.
+Start a new worker then, as in the example. Some browsers, such as Chrome 153, never request a module again in the same
+worker after it could not be loaded.
 
 ## Supported formats
 

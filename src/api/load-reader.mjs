@@ -57,7 +57,8 @@ async function importReader(name) {
  * geometry kernel and the mesher with nearly 300 modules. Later calls return the same reader without another import.
  *
  * @param {string} format Case-insensitive `step`, `stp`, `iges`, `igs`, `brep`, `vrml` or `wrl`.
- * @returns {Promise<FormatReader|null>} Reader of the format, or null for an unsupported format. Rejects when a module cannot be loaded.
+ * @returns {Promise<FormatReader|null>} Reader of the format, or null for an unsupported format. Rejects when a module cannot be
+ * loaded. Some browsers, such as Chrome 153, then reject every later import of this module in the same page or worker.
  */
 export async function loadReader(format) {
     const name = resolveFormat(format)
@@ -66,7 +67,7 @@ export async function loadReader(format) {
     }
     let read = loadedReaders.get(name)
     if (read === undefined) {
-        // A failed import is not kept, so that the next call can try again.
+        // A failed import is not kept. Current browsers request the module again on the next call.
         read = await importReader(name)
         loadedReaders.set(name, read)
     }

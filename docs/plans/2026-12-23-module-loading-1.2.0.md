@@ -51,6 +51,11 @@ The [import worker](../../src/browser/import-worker.mjs) used to load all reader
 instead of 791 with 8.4 MB. A worker without a request loads the STEP reader in advance, so an application that starts
 its worker early finds everything ready.
 
+A lost connection can therefore hit a worker that is already running. Since 1.2.1 the worker raises its `error` event when it cannot
+load a reader, as 1.1.1 did when it started. Chrome 136 and 153 never request the failed module again in the same worker, so with
+1.2.0 an outage of 400 ms could make all later STEP files of this worker fail. [Read files in a worker](../importing.md#read-files-in-a-worker)
+shows how an application starts a new worker.
+
 Two properties of Chrome matter here:
 
 - It stores the compiled functions of a module shortly after the module has loaded. A waiting file is now imported in the same step,
