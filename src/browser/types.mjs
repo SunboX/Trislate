@@ -16,4 +16,21 @@
  * @property {{totalMs: number, importMs: number}} timings Elapsed time on this call and time spent in the reader. Cache hits have zero import time.
  */
 
+/**
+ * Request for the import worker. Every field has to survive structured cloning, so `options` cannot contain callbacks.
+ * @typedef {object} ImportWorkerRequest
+ * @property {number|string} [id] Returned with the answer. It assigns the results when a page sends several files.
+ * @property {string} format Format name for `ReadFile`.
+ * @property {string|ArrayBuffer|ArrayBufferView} buffer Source text or bytes.
+ * @property {object|null} [params] Import parameters.
+ * @property {import('../api/types.mjs').StepReadOptions|null} [options] Runtime options.
+ */
+
+/**
+ * Answer of the import worker. Positions and normals are Float64 arrays and indices are Uint32 arrays.
+ * @typedef {object} ImportWorkerResponse
+ * @property {number|string} [id] Identifier of the request.
+ * @property {import('../api/types.mjs').ImportResult} result Import result, or `success: false` after an error.
+ */
+
 export {}
