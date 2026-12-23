@@ -1,14 +1,21 @@
-import { ReadFile, prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.1.1/src/index.mjs'
+import { loadReader } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.0/src/api/load-reader.mjs'
+import { prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.0/src/browser/import-result-transfer.mjs'
 
 // A dedicated worker keeps a large file from blocking camera interaction with other models.
 // Only the local File crosses the worker boundary. Its name is never resolved as a URL.
 self.onmessage = async ({ data: file }) => {
+    let read
     try {
-        const format = file.name.split('.').pop().toLowerCase()
+        // The page starts this worker together with its file, so only the modules for that format are loaded.
+        read = await loadReader(file.name.split('.').pop())
+    } catch {
+        self.postMessage({ error: 'Could not start Trislate. Check your connection and reload.' })
+        return
+    }
+    try {
         const bytes = await file.arrayBuffer()
         const start = performance.now()
-        const result = await ReadFile(
-            format,
+        const result = await read(
             bytes,
             { fileName: file.name },
             {
