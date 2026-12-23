@@ -4,6 +4,7 @@ import { StepMeshingScope } from '../transfer/step-meshing-scope.mjs'
 import { Vector3 } from '../placement/vector3-utils.mjs'
 import { AffineTransform } from '../placement/transforms.mjs'
 import { readStepMeshingParameters, StepMeshingParameterError } from '../../mesh/settings/length-unit-utils.mjs'
+import { retainLinkedStepArguments } from '../../step/linker.mjs'
 import { parseBrep, multiplyLocations, validateLocation } from './parser.mjs'
 
 /** @import { StepEntity } from '../../step/types.mjs' */
@@ -20,13 +21,14 @@ export class SolidModel {
 
     /**
      * Adds one resolved geometry or topology record. References are objects from this model.
+     * Records never change after their creation, so the topology builder may convert each geometry once and share it.
      * @param {string} name EXPRESS entity name used by the shared topology builder.
      * @param {...unknown} args Already resolved record arguments.
      * @returns {StepEntity} The new entity, owned by this model.
      */
     entity(name, ...args) {
         const id = this.#entities.size + 1
-        const entity = { type: 'entity', id, name, args, rawArgs: args, linkedArgs: args, parts: [] }
+        const entity = { type: 'entity', id, name, args, rawArgs: args, linkedArgs: retainLinkedStepArguments(args), parts: [] }
         this.#entities.set(id, entity)
         return entity
     }
@@ -38,7 +40,8 @@ export class SolidModel {
      */
     complex(parts) {
         const id = this.#entities.size + 1
-        const entity = { type: 'complex_entity', id, name: null, args: parts, rawArgs: parts, linkedArgs: parts, parts }
+        const linkedArgs = retainLinkedStepArguments(parts)
+        const entity = { type: 'complex_entity', id, name: null, args: parts, rawArgs: parts, linkedArgs, parts }
         this.#entities.set(id, entity)
         return entity
     }
