@@ -1,22 +1,17 @@
 # Source layout
 
-When you import from `'trislate'`, Node.js and bundlers load [`dist/src/index.mjs`](../dist/src/index.mjs).
-The build takes its public exports from [`src/index.mjs`](../src/index.mjs).
-Both expose the STEP, VRML, IGES and BREP readers, the browser cache and the geometry transfer helpers.
+Trislate is written in plain JavaScript modules and never compiled or bundled. When you import from `'trislate'`,
+you load [`src/index.mjs`](../src/index.mjs) and the modules it refers to, in Node.js and in the browser alike.
+The entry module exposes the STEP, VRML, IGES and BREP readers, the browser cache and the geometry transfer helpers.
 
 For examples and the public API, see [Importing CAD files](importing.md).
 
 ## Development
 
 Use a checkout of [SunboX/Trislate](https://github.com/SunboX/Trislate) for development.
-The npm package omits the test corpus, test runner and benchmark tools. Run these commands
-from the repository root to install the development dependencies and build the
-[JavaScript bundle](#bundle). Rebuild after changing `src/`.
-
-```sh
-npm ci
-npm run build:src
-```
+The npm package omits the test corpus, test runner and benchmark tools. There is nothing to install or
+build. A change in `src/` takes effect on the next import. The [module test](../test/src/repo/plain-modules.test.mjs)
+checks that browsers can resolve every import and that no compiler enters the package.
 
 For a quick check in a fresh clone, run the packaging, STEP recovery and VRML scene tests.
 These checks use only the files in the repository.
@@ -35,7 +30,6 @@ node --test test/src/api/vrml-importer.test.mjs test/src/api/vrml-tokens.test.mj
 
 After changing the [curve-fitting formulas](#fitting-and-linear-algebra), run `npm run generate:fitting-tables`.
 For [elementary function approximations](numerical-compatibility.md), run `npm run generate:elementary`.
-Rebuild the bundle after either change.
 
 Regenerate the galleries with `npm run generate:step-scenes` and `npm run generate:vrml-scenes`, then
 run `npm run generate:model-manifest` to refresh file names and sizes.
@@ -73,8 +67,8 @@ the public hierarchy and indexed geometry.
 Within the sampler, `bspline/`, `cone/`, `cylinder/`, `extrusion/`, `planar/`, `sphere/`,
 and `torus/` hold support-specific algorithms. Shared edge sampling, pcurves, periodic
 domains, wires, and triangulation live in sibling directories. Parallel dispatch and its
-worker are in [`mesh/jobs/`](../src/mesh/jobs/). The bundle keeps its worker alongside
-the public bundle so the browser can resolve the worker URL relative to the entry.
+worker are in [`mesh/jobs/`](../src/mesh/jobs/). The browser resolves the worker URL relative to
+the module that starts it.
 
 The [VRML tokenizer](../src/vrml/tokens.mjs) reads the bytes of a file once and stores its tokens in typed
 arrays. The [parser](../src/vrml/parser.mjs) refers to node bodies and number lists by token indices, so a
@@ -147,7 +141,7 @@ records the retained Arm and Sun coefficients, generated tables and accuracy che
   Arccosine shares the arcsine approximation. Alternative fits changed some projected angles
   by one representable step and produced different mesh coordinates and triangle indices.
 
-Run `npm run generate:elementary` to regenerate the range reduction, scaling and rotation tables, then `npm run build:src`. The [accuracy checks](../test/src/mesh/elementary-accuracy.test.mjs)
+Run `npm run generate:elementary` to regenerate the range reduction, scaling and rotation tables. The [accuracy checks](../test/src/mesh/elementary-accuracy.test.mjs)
 use high-precision values and independent series. The [geometry digests](performance-tooling.md)
 check complete STEP imports under three parameter sets. Matching the tested cases does not establish
 bitwise identity for all binary64 inputs.
@@ -199,35 +193,11 @@ For diagnostics, `CAD_REFERENCE_DIAGNOSTICS_DIR` overrides the instrumented buil
 `CAD_REFERENCE_MODULE` selects its loader directly and takes precedence over directory discovery.
 Neither diagnostic setting changes the released reader.
 
-## Bundle
-
-[`tools/build-src.mjs`](../tools/build-src.mjs) writes `dist/src/` with esbuild. `chunk.mjs` holds the importer,
-`index.mjs` the public exports and `mesh-worker.mjs` the message handler of the mesh worker. All three files
-belong together.
-
-Every page and worker compiles the importer again, and most models are finished before the JavaScript engine has
-optimized the functions they need. The [cold-start plugin](../tools/bundle/cold-start-plugin.mjs) therefore rewrites the
-modules on their way into the bundle. The files in `src/` keep their classes and loops, and running them directly gives
-the same results.
-
-| Module in `tools/bundle/` | Transformation |
-| --- | --- |
-| [`static-method-hoisting.mjs`](../tools/bundle/static-method-hoisting.mjs) | Turns static class methods into module functions, so a call no longer looks up the class and the method. A class keeps its methods when the module text cannot rule out a visible difference. |
-| [`indexed-iteration.mjs`](../tools/bundle/indexed-iteration.mjs) | Reads arrays by index in `for…of` loops and array patterns. [`iteration-runtime.mjs`](../tools/bundle/iteration-runtime.mjs) covers all other iterables. |
-| [`eager-arrow-functions.mjs`](../tools/bundle/eager-arrow-functions.mjs) | Puts callbacks in parentheses, so that the engine compiles them together with the surrounding function. |
-| [`builtin-bindings.mjs`](../tools/bundle/builtin-bindings.mjs) | Binds functions such as `Math.abs` to module variables. |
-| [`module-tokens.mjs`](../tools/bundle/module-tokens.mjs) | Splits the module text that esbuild prints into tokens for the transformations above. |
-
-The transformations rely on a few properties of `src/`, which the [bundle tests](../test/src/tools/bundle-cold-start.test.mjs)
-check. Class names are unique across all modules and no name contains a dollar sign, which marks generated names.
-Generators have no `finally` block and iterators have no `return` method, because an indexed loop that ends early
-does not close its iterator.
-
 ## Measurement tools
 
 | Responsibility | Directory |
 | --- | --- |
 | Exact-output digests, Node allocation and timing, CPU profile analysis, work copies | [`tools/perf/`](../tools/perf/) |
-| Chrome bench, profile and cold-start pages, bench bundles, headless runner | [`tools/browser-bench/`](../tools/browser-bench/) |
+| Chrome bench, profile and cold-start pages, source copies, headless runner | [`tools/browser-bench/`](../tools/browser-bench/) |
 
 [Performance tooling](performance-tooling.md) explains how to use them without changing importer output.

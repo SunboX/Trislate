@@ -15,7 +15,7 @@ on:
       - test/testfiles/step-scenes/**
       - test/testfiles/vrml-scenes/**
       - test/src/tools/demo-site.test.mjs
-      - dist/src/**
+      - src/**
       - LICENSES/**
       - .github/workflows/pages.yml
   workflow_dispatch:

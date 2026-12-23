@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { benchResponseHeaders, resolveRequestPath, resolveServedPath, startBenchServer } from '../../../tools/browser-bench/server.mjs'
-import { isBenchBundleName } from '../../../tools/browser-bench/build-bundle.mjs'
+import { copyBenchSource, isSourceCopyName } from '../../../tools/browser-bench/copy-source.mjs'
 import { parseEngine, requireImportedModel, VisibilityLog, WorkerLaneWatch } from '../../../tools/browser-bench/models.mjs'
 import { resolveReferenceModule } from '../../../tools/lib/reference-build.mjs'
 
@@ -20,13 +20,16 @@ test('browser bench server resolves repository paths and rejects escapes', () =>
     assert.equal(resolveRequestPath(repoRoot, '/tools/%2e%2e/%2e%2e/%2e%2e/etc/passwd'), null)
     assert.equal(resolveRequestPath(repoRoot, '/bad%zzescape'), null)
     assert.equal(resolveRequestPath(repoRoot, '/nul%00byte'), null)
-    assert.equal(resolveServedPath(repoRoot, '/reference-builds/dist', '/reference/importer.wasm'), path.join('/reference-builds/dist', 'importer.wasm'))
+    assert.equal(
+        resolveServedPath(repoRoot, '/reference-builds/dist', '/reference/importer.wasm'),
+        path.join('/reference-builds/dist', 'importer.wasm')
+    )
     assert.equal(resolveServedPath(repoRoot, '/reference-builds/dist', '/reference/%2e%2e/secret'), null)
-    assert.equal(resolveServedPath(repoRoot, '/reference-builds/dist', '/dist/src/index.mjs'), path.join(repoRoot, 'dist/src/index.mjs'))
+    assert.equal(resolveServedPath(repoRoot, '/reference-builds/dist', '/src/index.mjs'), path.join(repoRoot, 'src/index.mjs'))
 })
 
 test('browser bench responses enable JS self-profiling and disable caching', () => {
-    const headers = benchResponseHeaders('/repo/dist/src/index.mjs')
+    const headers = benchResponseHeaders('/repo/src/index.mjs')
     assert.equal(headers['Document-Policy'], 'js-profiling')
     assert.equal(headers['Cache-Control'], 'no-store')
     assert.match(headers['Content-Type'], /^text\/javascript/)
@@ -53,33 +56,67 @@ test('benchmark workers can load a uniquely paired build independently of its ta
     assert.throws(() => resolveReferenceModule(directory), /found 2/)
 })
 
-test('browser bench bundle names stay below build/browser-bench', () => {
-    assert.equal(isBenchBundleName('prof'), true)
-    assert.equal(isBenchBundleName('base-0.0.71'), true)
-    assert.equal(isBenchBundleName('dist'), false)
-    assert.equal(isBenchBundleName('wasm'), false)
-    assert.equal(isBenchBundleName('../dist'), false)
-    assert.equal(isBenchBundleName('a/b'), false)
-    assert.equal(isBenchBundleName(''), false)
+test('browser bench copies keep the modules unchanged below their own name', async (context) => {
+    assert.equal(isSourceCopyName('base'), true)
+    assert.equal(isSourceCopyName('base-0.0.71'), true)
+    for (const name of ['src', 'wasm', '../src', 'a/b', '.hidden', '', undefined]) {
+        assert.equal(isSourceCopyName(name), false, String(name))
+        await assert.rejects(copyBenchSource({ name }), /Invalid name/)
+    }
+    const directory = await mkdtemp(path.join(tmpdir(), 'bench-copy-'))
+    context.after(() => rm(directory, { recursive: true, force: true }))
+    const tree = path.join(directory, 'tree')
+    const buildRoot = path.join(directory, 'copies')
+    await mkdir(path.join(tree, 'src/mesh'), { recursive: true })
+    const text = "// kept\nexport { value } from './mesh/value.mjs'\n"
+    await writeFile(path.join(tree, 'src/index.mjs'), text)
+    await writeFile(path.join(tree, 'src/mesh/value.mjs'), 'export const value = 1\n')
+    await writeFile(path.join(tree, 'src/mesh/old.mjs'), 'export const old = 1\n')
+    const target = await copyBenchSource({ name: 'base', sourceRoot: tree, buildRoot })
+    assert.equal(target, path.join(buildRoot, 'base/src'))
+    assert.equal(await readFile(path.join(target, 'index.mjs'), 'utf8'), text)
+    // A second copy replaces the first one completely.
+    await rm(path.join(tree, 'src/mesh/old.mjs'))
+    await copyBenchSource({ name: 'base', sourceRoot: tree, buildRoot })
+    await assert.rejects(readFile(path.join(target, 'mesh/old.mjs')), { code: 'ENOENT' })
+    assert.equal(await readFile(path.join(target, 'mesh/value.mjs'), 'utf8'), 'export const value = 1\n')
+})
+
+test('browser bench server can let the browser keep unchanged modules between workers', async (context) => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'bench-cache-'))
+    context.after(() => rm(directory, { recursive: true, force: true }))
+    await writeFile(path.join(directory, 'importer.js'), 'factory')
+    await writeFile(path.join(directory, 'importer.wasm'), 'binary')
+    const module = path.join(directory, 'index.mjs')
+    await writeFile(module, 'export const value = 1')
+    const server = await startBenchServer({ port: 0, root: directory, referenceRoot: directory, cache: true })
+    context.after(() => new Promise((resolve) => server.close(resolve)))
+    const url = `http://127.0.0.1:${server.address().port}/index.mjs`
+    const first = await fetch(url)
+    assert.equal(first.status, 200)
+    assert.equal(first.headers.get('cache-control'), 'no-cache')
+    const tag = first.headers.get('etag')
+    assert.ok(tag)
+    assert.equal(await first.text(), 'export const value = 1')
+    const unchanged = await fetch(url, { headers: { 'If-None-Match': tag } })
+    assert.equal(unchanged.status, 304)
+    assert.equal(await unchanged.text(), '')
+    await writeFile(module, 'export const value = 22')
+    const changed = await fetch(url, { headers: { 'If-None-Match': tag } })
+    assert.equal(changed.status, 200)
+    assert.equal(await changed.text(), 'export const value = 22')
 })
 
 test('browser bench engine items select serial or parallel mesh imports', () => {
     assert.deepEqual(parseEngine('wasm'), { engine: 'wasm', options: null })
-    assert.deepEqual(parseEngine('dist'), { engine: 'dist', options: null })
+    assert.deepEqual(parseEngine('src'), { engine: 'src', options: null })
     // The importer caps its pool at four workers unless maxWorkerCount is passed, so N must travel as both.
-    assert.deepEqual(parseEngine('current:parallel4'), {
-        engine: 'current',
+    assert.deepEqual(parseEngine('base:parallel4'), {
+        engine: 'base',
         options: { parallelMesh: { workerCount: 4, maxWorkerCount: 4 } }
     })
-    assert.deepEqual(parseEngine('dist:parallel64'), { engine: 'dist', options: { parallelMesh: { workerCount: 64, maxWorkerCount: 64 } } })
-    for (const invalid of [
-        'wasm:parallel2',
-        'current:parallel0',
-        'current:parallel65',
-        'current:parallel',
-        'current:fast',
-        'current:parallel4:parallel2'
-    ]) {
+    assert.deepEqual(parseEngine('src:parallel64'), { engine: 'src', options: { parallelMesh: { workerCount: 64, maxWorkerCount: 64 } } })
+    for (const invalid of ['wasm:parallel2', 'src:parallel0', 'src:parallel65', 'src:parallel', 'src:fast', 'src:parallel4:parallel2']) {
         assert.throws(() => parseEngine(invalid), /Invalid engine/)
     }
 })

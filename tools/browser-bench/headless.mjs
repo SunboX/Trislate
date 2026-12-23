@@ -8,9 +8,9 @@
 //   node tools/browser-bench/headless.mjs cold '<cold.html query>'
 //
 // Examples:
-//   bench   'engines=base,current,wasm&models=step-scenes/gear-array.step&rounds=5&warm=1&runs=2'
-//   profile 'engine=current&models=step-scenes/gear-array.step&warm=2&runs=3' gear-array.cpuprofile
-//   cold    'engines=current,wasm&models=step-scenes/box.step&rounds=5'
+//   bench   'engines=base,src,wasm&models=step-scenes/gear-array.step&rounds=5&warm=1&runs=2'
+//   profile 'engine=src&models=step-scenes/gear-array.step&warm=2&runs=3' gear-array.cpuprofile
+//   cold    'engines=src,wasm&models=step-scenes/box.step&rounds=5'
 //
 // `profile` records the whole page with the precise CDP sampler (200 us), unlike the biased JS
 // Self-Profiling summary the page prints; analyze it with tools/perf/cpuprofile.mjs. Environment:

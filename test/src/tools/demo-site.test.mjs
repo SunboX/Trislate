@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { ReadFile } from '../../../dist/src/index.mjs'
+import { ReadFile } from '../../../src/index.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const artwork = ['trislate.svg', 'trislate-mark.svg']

@@ -9,8 +9,8 @@ The result contains plain JavaScript arrays that you can pass to your renderer o
 
 Run `npm install trislate` to install the [npm package](https://www.npmjs.com/package/trislate).
 To pin [release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0), run
-`npm install --save-exact trislate@1.0.0`. Node.js and bundlers resolve the package name to the
-prebuilt ES module. Import the named readers directly.
+`npm install --save-exact trislate@1.0.0`. The package name resolves to the source modules.
+Trislate has no build step. Import the named readers directly.
 
 ```js
 import { ReadFile } from 'trislate'
@@ -28,7 +28,7 @@ The [generated scenes](../test/testfiles/README.md) are separate from the npm pa
 ### Import directly from jsDelivr
 
 Save the following page as `index.html`, open it in your browser and choose a STEP, IGES, BREP or VRML file.
-The browser loads the prebuilt ES modules from jsDelivr. The URL pins version `1.0.0` so new releases
+The browser loads the ES modules from jsDelivr. The URL pins version `1.0.0` so new releases
 do not change the example. The selected file stays on your device.
 
 ```html
@@ -39,7 +39,7 @@ do not change the example. The selected file stays on your device.
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/src/index.mjs'
 
     const input = document.querySelector('input')
     const output = document.querySelector('output')
@@ -82,16 +82,24 @@ For repeated visits, you can [cache the result in IndexedDB](browser-import-cach
 ### Host the modules yourself
 
 To run without a CDN or use the default [STEP workers](#progress-and-workers), serve the modules
-from the same origin as the page. Copy `index.mjs`, `chunk.mjs` and `mesh-worker.mjs` from
-`node_modules/trislate/dist/src/` (or [`dist/src/`](../dist/src/) in a checkout) into a `trislate/`
-directory next to `index.html`. Serve the directory containing the page over HTTP or HTTPS.
+from the same origin as the page. Copy the directory `node_modules/trislate/src/` (or [`src/`](../src/)
+in a checkout) to `trislate/` next to `index.html`. Serve the directory containing the page over HTTP or HTTPS.
 Replace the jsDelivr import with this line.
 
 ```js
 import { ReadFile } from './trislate/index.mjs'
 ```
 
-With a bundler, use `import { ReadFile } from 'trislate'` and pass the same file bytes and options.
+### Load the modules quickly
+
+The importer consists of several hundred small modules, so loading time depends on the number of requests.
+
+- **Let the browser cache the modules.** It then also keeps their compiled code. In Chrome the first import of
+  [box.step](../test/testfiles/step-scenes/box.step) in a new worker took 7 ms with cached modules and 27 ms without.
+  Send `Cache-Control: no-cache` with an `ETag` when files can change under the same URL. Use
+  `Cache-Control: max-age=31536000, immutable` when the URL contains the version, as jsDelivr does. Avoid `no-store`.
+- **Serve them over HTTP/2 or HTTP/3.** Browsers limit HTTP/1.1 to six parallel requests per host.
+- **Keep one worker.** Each new worker loads the modules again. Start it when the page opens and send all files to it.
 
 ## Supported formats
 

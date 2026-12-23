@@ -1,14 +1,14 @@
-import { bundleModuleUrl, median, parseEngine, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
+import { engineModuleUrl, median, parseEngine, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
 
 // Paired browser benchmark of STEP import engines.
-// Query: ?engines=dist,wasm,<bundle>,<bundle>:parallelN&folders=a,b&models=folder/file&rounds=3&warm=2&runs=3&params=<json>
+// Query: ?engines=src,wasm,<copy>,<copy>:parallelN&folders=a,b&models=folder/file&rounds=3&warm=2&runs=3&params=<json>
 // Every round starts one fresh worker per engine; engine order alternates between rounds so
 // thermal drift and background load hit all engines alike. The table shows medians over rounds.
 // A hidden page is throttled by the browser, so the output and window.benchResult flag a run during
 // which the page was hidden at any time.
 
 const query = new URLSearchParams(location.search)
-const engines = splitList(query.get('engines') ?? 'dist,wasm')
+const engines = splitList(query.get('engines') ?? 'src,wasm')
 const rounds = positiveInteger(query.get('rounds'), 3)
 const warm = positiveInteger(query.get('warm'), 2, 0)
 const runs = positiveInteger(query.get('runs'), 3)
@@ -71,7 +71,7 @@ function runEngine(engine, models, params) {
             reject(new Error(`Engine ${engine}: ${event.message}`))
         }
         const spec = parseEngine(engine)
-        const moduleUrl = spec.engine === 'wasm' ? undefined : bundleModuleUrl(spec.engine)
+        const moduleUrl = spec.engine === 'wasm' ? undefined : engineModuleUrl(spec.engine)
         worker.postMessage({ engine: spec.engine, moduleUrl, params, options: spec.options, models, warm, runs })
     })
 }
@@ -110,7 +110,7 @@ try {
     const params = parseImportParams(query.get('params'))
     const models = await resolveRequestedModels(query)
     if (models.length === 0 || engines.length === 0) {
-        throw new Error('Pass at least one engine and one folder or model, e.g. ?engines=dist,wasm&models=step-scenes/gear-array.step')
+        throw new Error('Pass at least one engine and one folder or model, e.g. ?engines=src,wasm&models=step-scenes/gear-array.step')
     }
     const samples = new Map(engines.map((engine) => [engine, new Map()]))
     for (let round = 0; round < rounds; round += 1) {

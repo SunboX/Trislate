@@ -1,14 +1,14 @@
 // Cold-start worker for cold.html. Every measurement uses a fresh worker, so the engine is loaded,
 // compiled and imported for the first time. It stays a classic worker because the Emscripten WASM
-// build is loaded from the bench server's /reference/ prefix with importScripts(); JavaScript bundles are loaded with dynamic import().
+// build is loaded from the bench server's /reference/ prefix with importScripts(); JavaScript modules are loaded with dynamic import().
 // The model bytes are fetched before the clock starts. `load` covers module or WASM loading and
 // instantiation, `first` the first import, `second` an immediate second import in the same worker.
 
 /**
  * Loads one engine and returns its import function.
  *
- * @param {string} engine `wasm` or a bundle name.
- * @param {string|null} moduleUrl Bundle entry URL for JavaScript engines.
+ * @param {string} engine `wasm`, `src` or the name of a source copy.
+ * @param {string|null} moduleUrl Entry module URL for JavaScript engines.
  * @returns {Promise<(bytes: Uint8Array) => unknown>} Import function returning the public result or a promise of it.
  */
 async function loadColdEngine(engine, moduleUrl) {
@@ -24,8 +24,8 @@ async function loadColdEngine(engine, moduleUrl) {
     if (url.origin !== self.location.origin) {
         throw new Error(`Refusing to load engine from ${url.origin}.`)
     }
-    const bundle = await import(url.href)
-    return (bytes) => bundle.ReadStepFile(bytes, null)
+    const importer = await import(url.href)
+    return (bytes) => importer.ReadStepFile(bytes, null)
 }
 
 /**

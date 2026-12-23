@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates an isolated work copy of the importer sources for experiments and parallel optimization
 # rounds, without branches or worktrees: src/, test/ and tools/ are copied, everything else
-# (node_modules, dist, build, docs) is symlinked to the repository. The copy shares any installed
+# (node_modules, build, docs) is symlinked to the repository. The copy shares any installed
 # reference builds with the original checkout.
 #
 #   sh tools/perf/work-copy.sh <source-root> <destination>            writable copy
@@ -24,7 +24,7 @@ for directory in src test tools; do
     chmod -R u+w "$destination/$directory"
 done
 cp "$repo/package.json" "$destination/"
-for link in .prettierrc.json build dist node_modules docs; do
+for link in .prettierrc.json build node_modules docs; do
     [ -e "$destination/$link" ] || ln -s "$repo/$link" "$destination/$link"
 done
 reference=$(cd "$repo" && node --input-type=module -e 'import { REFERENCE_ROOT } from "./tools/lib/reference-build.mjs"; console.log(REFERENCE_ROOT)')

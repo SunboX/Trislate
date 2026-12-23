@@ -1,10 +1,9 @@
-import { bundleModuleUrl, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
+import { engineModuleUrl, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
 
 // Chrome JS Self-Profiling of src imports on the main thread.
-// Query: ?engine=prof&folders=a,b&models=folder/file&warm=1&runs=3&interval=1&params=<json>
+// Query: ?engine=src&folders=a,b&models=folder/file&warm=1&runs=3&interval=1&params=<json>
 // Needs the `Document-Policy: js-profiling` header that tools/browser-bench/server.mjs sends.
-// Build the profiled bundle with `npm run bench:bundle -- prof --plain` so the `// src/...`
-// module markers survive and samples can be attributed to source files.
+// The page loads the plain modules, so every sample belongs to a source file and line.
 
 const query = new URLSearchParams(location.search)
 const out = document.getElementById('out')
@@ -24,36 +23,13 @@ function integerParam(value, fallback, minimum) {
 }
 
 /**
- * Builds a lookup from bundle line numbers to the `src/...` module that esbuild emitted there.
+ * Names the module of a profiled frame.
  *
- * @param {string} chunkText Text of the bundle's shared `chunk.mjs`.
- * @returns {(line: number) => string|null} Module path for a 1-based line, or `null` without markers.
+ * @param {string} url Script URL, or an empty string for runtime frames.
+ * @returns {string} Path below `src/` for modules of the importer, otherwise the file name or `(runtime)`.
  */
-function moduleLineIndex(chunkText) {
-    const starts = []
-    const names = []
-    chunkText.split('\n').forEach((line, index) => {
-        if (line.startsWith('// src/')) {
-            starts.push(index + 1)
-            names.push(line.slice('// '.length))
-        }
-    })
-    return (line) => {
-        let low = 0
-        let high = starts.length - 1
-        let found = null
-        // Binary search for the last marker at or before line.
-        while (low <= high) {
-            const middle = (low + high) >> 1
-            if (starts[middle] <= line) {
-                found = names[middle]
-                low = middle + 1
-            } else {
-                high = middle - 1
-            }
-        }
-        return found
-    }
+function moduleName(url) {
+    return url ? (url.split('/src/')[1] ?? url.split('/').pop()) : '(runtime)'
 }
 
 /**
@@ -65,21 +41,17 @@ function moduleLineIndex(chunkText) {
  *
  * @param {{resources: string[], frames: {name?: string, resourceId?: number, line?: number}[], stacks: {frameId: number, parentId?: number}[], samples: {timestamp: number, stackId?: number}[]}} trace
  * Trace returned by `Profiler.stop()`.
- * @param {string} chunkUrl Absolute URL of the profiled bundle's `chunk.mjs`.
- * @param {(line: number) => string|null} moduleAt Line-to-module lookup for `chunkUrl`.
  * @returns {{total: number, self: Map<string, number>, selfByFile: Map<string, number>, inclusive: Map<string, number>}}
  * Sampled milliseconds overall and per bucket.
  */
-function aggregateTrace(trace, chunkUrl, moduleAt) {
+function aggregateTrace(trace) {
     const labels = new Map()
     const label = (frameId) => {
         let text = labels.get(frameId)
         if (text === undefined) {
             const frame = trace.frames[frameId]
             const url = frame.resourceId === undefined ? '' : trace.resources[frame.resourceId]
-            const line = frame.line ?? 0
-            const file = url === chunkUrl ? (moduleAt(line) ?? `chunk.mjs:${line}`) : url.split('/').pop() || '(runtime)'
-            text = `${frame.name || '(anonymous)'}\t${file}`
+            text = `${frame.name || '(anonymous)'}\t${moduleName(url)}`
             labels.set(frameId, text)
         }
         return text
@@ -134,20 +106,17 @@ try {
     if (typeof Profiler !== 'function') {
         throw new Error('JS Self-Profiling API unavailable. Use Chrome and open this page through tools/browser-bench/server.mjs.')
     }
-    const engine = query.get('engine') ?? 'dist'
+    const engine = query.get('engine') ?? 'src'
     const warm = integerParam(query.get('warm'), 1, 0)
     const runs = integerParam(query.get('runs'), 3, 1)
     const interval = integerParam(query.get('interval'), 1, 1)
     const params = query.get('params') ? JSON.parse(query.get('params')) : null
     const models = await resolveRequestedModels(query)
     if (models.length === 0) {
-        throw new Error('Pass at least one folder or model, e.g. ?engine=prof&models=step-scenes/gear-array.step')
+        throw new Error('Pass at least one folder or model, e.g. ?engine=src&models=step-scenes/gear-array.step')
     }
     out.textContent = 'loading'
-    const moduleUrl = bundleModuleUrl(engine)
-    const module = await import(moduleUrl)
-    const chunkUrl = new URL('./chunk.mjs', moduleUrl).href
-    const moduleAt = moduleLineIndex(await (await fetch(chunkUrl)).text())
+    const module = await import(engineModuleUrl(engine))
     const buffers = []
     for (const model of models) {
         buffers.push({ name: model.name, buffer: await (await fetch(model.url)).arrayBuffer() })
@@ -175,7 +144,7 @@ try {
     }
     const elapsed = performance.now() - started
     const trace = await profiler.stop()
-    const { total, self, selfByFile, inclusive } = aggregateTrace(trace, chunkUrl, moduleAt)
+    const { total, self, selfByFile, inclusive } = aggregateTrace(trace)
     const sections = [
         `DONE elapsed=${elapsed.toFixed(0)}ms sampled=${total.toFixed(0)}ms engine=${engine} models=${splitList(query.get('models')).length || models.length}`,
         times.join('\n'),

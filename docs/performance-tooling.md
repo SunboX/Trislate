@@ -12,7 +12,7 @@ Earlier reports cover [0.0.84 wire intersections](plans/2026-12-19-step-import-0
 ## Ground rules
 
 1. **Keep the public result identical.** Run the full digest comparison before merging a performance change. Reuse a computed value only while every relevant input and dependency remains unchanged. Preserve binary64 operation order wherever a result feeds geometry.
-2. **Measure in Chrome.** In earlier tests a 13% improvement in Node gave a 3% improvement in Chrome. Another change to pcurve copying improved Node performance but slowed Chrome by 15% because V8 made different inlining decisions.
+2. **Measure the plain modules in Chrome.** The files in `src/` are what users run. Do not measure a bundled or minified copy. In earlier tests a 13% improvement in Node gave a 3% improvement in Chrome. Another change to pcurve copying improved Node performance but slowed Chrome by 15% because V8 made different inlining decisions.
 3. **Confirm hotspots.** The JS Self-Profiling API can overstate time in small functions. Check the [DevTools Protocol profile](browser-benchmarking.md#confirm-a-hotspot-before-optimizing-it) and run a paired timing measurement before accepting a change.
 4. **Use geometric criteria.** Derive each decision from topology, tolerances or the underlying numerical method. The [fix quality rules](../AGENTS.md#fix-quality-rules) apply even when the candidate passes every digest check.
 
@@ -138,9 +138,8 @@ npm run perf:cpuprofile -- under prof.cpuprofile parseStep 30
 | `under <profile> <function> [top] [excluded]`    | Inclusive time per function inside the named function's subtree, optionally without samples below `excluded`.              |
 | `callers <profile> <f1,f2,...> [top]`            | Time inside a set of functions, charged to the first script caller outside the set.                                        |
 | `diff <base> <candidate> [top]`                  | Self-time changes between two profiles.                                                                                    |
-| `locate <profile> <bundle-dir> [top] [function]` | For minified bench bundles where everything sits on line 1: self time per source column, with the surrounding source text. |
 
-Bench bundles built with `--plain` keep the `// src/...` markers and real line numbers, which makes `self` and `locate` much easier to read.
+Both environments run the plain modules, so every label names the source file and line.
 
 ## Profile the WebAssembly reader
 
@@ -160,8 +159,8 @@ repair or incremental triangulation. Compare the same stage in both readers.
 ## Measure in headless Chrome
 
 Start the bench server with `npm run bench:browser` on port 8091. In a second terminal,
-build each JavaScript bundle with `npm run bench:bundle -- <name> --source <root>`.
-The following examples use bundles named `base` and `cand`.
+copy the modules of each source tree with `npm run bench:copy -- <name> --source <root>`.
+The following examples use copies named `base` and `cand`.
 
 ```bash
 npm run bench:headless -- bench 'engines=base,cand,wasm&models=step-scenes/gear-array.step,step-scenes/flange.step&rounds=5&warm=1&runs=2'
@@ -176,7 +175,7 @@ npm run bench:headless -- cold 'engines=cand,wasm&models=step-scenes/box.step,st
 ```
 
 The [browser benchmark guide](browser-benchmarking.md) explains how to measure startup
-and [check results](browser-benchmarking.md#check-the-measured-build) for the same inputs.
+and [check results](browser-benchmarking.md#check-the-measured-modules) for the same inputs.
 
 ### How the runs work
 
@@ -199,7 +198,7 @@ and [check results](browser-benchmarking.md#check-the-measured-build) for the sa
 ## Work copies
 
 [`tools/perf/work-copy.sh`](../tools/perf/work-copy.sh) copies `src/`, `test/`, `tools/` and
-`package.json` into an experiment directory. It links the shared build, bundle, dependencies,
+`package.json` into an experiment directory. It links the shared build directory, dependencies,
 documentation and formatting settings to the checkout. If the [comparison builds](source-layout.md#comparison-builds)
 directory exists, the script links it as `reference-builds/` in a new copy. To select a different
 directory, set `CAD_REFERENCE_ROOT` to its absolute path.
@@ -232,4 +231,4 @@ The 0.0.73–0.0.76 rounds used the following process with one work copy and one
 1. **Profile the work.** Run `bench:headless profile` on the heavy models and inspect phase entry points with `under` and `callers`. Compare call counts and time in each stage with the WebAssembly profile to identify repeated operations.
 2. **Divide the work by module.** Review the [coding conventions](../AGENTS.md#coding-style-and-naming-conventions) and previous experiments in the plan documents. For each change, explain why the result remains identical and record the patch paths, allocation measurements before and after, paired Chrome medians, digest output and new tests. Name tests for the behavior they check.
 3. **Integrate one patch at a time.** Run each patch's tests in the integration copy, require `differing 0` across the full digest set and compare headless Chrome timings with the previous integration copy. If Chrome slows down despite a better CPU profile, split the patch and measure each group separately to identify which changes affect JIT compilation.
-4. **Verify the checkout.** Apply accepted changes, rebuild with `npm run build:src` and run the suite with `CAD_TEST_CONCURRENCY=4 npm test`. Record the results in the plan document, including measurements for any proposals that were rejected or could not be verified.
+4. **Verify the checkout.** Apply accepted changes and run the suite with `CAD_TEST_CONCURRENCY=4 npm test`. Record the results in the plan document, including measurements for any proposals that were rejected or could not be verified.

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { ReadFile } from '../../../dist/src/index.mjs'
+import { ReadFile } from '../../../src/index.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const examples = path.join(root, 'examples/node')
@@ -72,7 +72,7 @@ test('both scripts work when copied next to a local trislate package', async (co
     const installed = path.join(directory, 'node_modules/trislate')
     await mkdir(installed, { recursive: true })
     await copyFile(path.join(root, 'package.json'), path.join(installed, 'package.json'))
-    await cp(path.join(root, 'dist/src'), path.join(installed, 'dist/src'), { recursive: true })
+    await cp(path.join(root, 'src'), path.join(installed, 'src'), { recursive: true })
     for (const file of ['inspect.mjs', 'to-obj.mjs']) {
         const script = path.join(directory, file)
         await copyFile(path.join(examples, file), script)

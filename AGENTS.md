@@ -2,12 +2,22 @@
 
 ## Project Overview
 
-- The `trislate` package reads STEP, VRML, IGES solids and ASCII BREP assemblies in plain JavaScript and returns indexed geometry and a model hierarchy. Source modules live in `src/` and the generated bundle lives in `dist/src/`.
+- The `trislate` package reads STEP, VRML, IGES solids and ASCII BREP assemblies in plain JavaScript and returns indexed geometry and a model hierarchy. The modules in `src/` are the product. Browsers, workers and Node.js load exactly these files.
 - See the [source map](docs/source-layout.md) for the pipeline and feature directories.
 - Tests are in `test/src/`. The CAD model corpus is in `test/testfiles/`.
 - Detailed documentation and design notes are in `docs/`, primarily `docs/plans/`.
 - `tools/lib/reference-build.mjs` looks for WebAssembly test builds under `reference-builds/`. Set `CAD_REFERENCE_ROOT` to choose another root. Set `CAD_REFERENCE_MODULE` for a diagnostic loader or `CAD_REFERENCE_DIAGNOSTICS_DIR` for a diagnostic build directory.
 - There is no dedicated `spec/` directory today. Keep acceptance criteria and scoped implementation notes in `docs/plans/` until a dedicated `spec/` directory is introduced.
+
+## Never Pre-Compile
+
+- Trislate is plain, modern, module-based JavaScript. **We never pre-compile it.** The files in `src/` are the files that run, in the browser, in workers, in Node.js and in the published package.
+- Do not add or run a compiler, bundler, minifier or transpiler for the library, its workers, the examples, the demo pages or the benchmarks. This covers esbuild, Rollup, webpack, Vite, Babel, SWC, Terser, TypeScript and similar tools, as well as WebAssembly inside of the importer.
+- Do not create, commit or publish a combined script such as a `dist/` bundle or a shared chunk. Do not rewrite modules at build time, and do not add compile hints or code caches.
+- Use the newest JavaScript that current browsers and Node.js run natively, such as static and dynamic `import`, module workers, private fields and methods, `Object.groupBy()`, iterator helpers and transferable typed arrays. If a feature would need a compiler, do not use it.
+- Make imports faster in the source: better algorithms, no repeated work, compact data and a small module graph. Load a reader with `import()` when a file needs it.
+- Measure and profile the modules in `src/`. Results from a bundled or minified copy do not count.
+- The scripts that generate number tables, model scenes and manifests write data. They are not a compile step.
 
 ## Build, Run, Test
 
@@ -19,7 +29,7 @@
 - Regenerate the model corpus manifest after changes to generated files with `npm run generate:model-manifest`
 - Prefer repo scripts over ad hoc commands when an equivalent script already exists.
 - If you touch `src/`, run `npm run test:src`.
-- If you touch `dist/src`, the public API, or compatibility surfaces, run `npm test` and check the bundled importer in a browser.
+- If you touch the public API, a worker, the module graph or compatibility surfaces, run `npm test` and check the importer in a browser.
 
 ## Coding Style And Naming Conventions
 
@@ -31,7 +41,7 @@
 - Document returns with `@returns`, including promises, sentinel values, and failure results. Use `void` for procedures and `@yields` for generators. Constructors have no return tag. Document exceptions, input mutation, ownership, and callback behavior when they affect callers.
 - Add inline comments next to non-obvious decisions. Explain units, coordinate spaces, traversal order, tolerance derivation, and topology invariants where they govern the implementation. For behavior verified by comparison, identify the relevant STEP construct or describe the geometric algorithm and its preconditions. Keep comments aligned with the code and skip comments that merely repeat an operation.
 - Treat typed parameter and return documentation as required for existing code you edit as well as new code. Review every signature against its documentation, including local callbacks assigned to names, methods on returned objects, and defaults. Use the most specific type justified by the implementation and callers. Explain the role of each input and result in the algorithm.
-- Keep maintained importer code in plain ECMAScript modules (`.mjs`). Use modern JavaScript and typed JSDoc for APIs, data shapes, and generics. Do not add TypeScript, a transpilation requirement, or a TypeScript runtime.
+- Keep maintained importer code in plain ECMAScript modules (`.mjs`). Use modern JavaScript and typed JSDoc for APIs, data shapes, and generics. Do not add TypeScript, a compile step or a TypeScript runtime. See [Never Pre-Compile](#never-pre-compile).
 - Group cohesive operations behind a class API when a module has several related exports or a group of helpers that implement one operation. Use classes to own related state and lifecycle. Group stateless operations with static methods when the class expresses a clear responsibility. Keep standalone entry points where they provide a simpler API.
 - Use purpose-built data types with stable shapes. Prefer `Map` and `Set` for keyed collections and use typed arrays for numeric storage when the required precision, indexing, and compatibility support them. Keep public results and worker messages in their documented formats.
 - Use ECMAScript private fields and methods for encapsulated state. Use getters for meaningful read access and setters only when assignment enforces an invariant or performs a defined state transition.
@@ -41,7 +51,7 @@
 - Put standalone JSDoc type declarations in the owning feature's `types.mjs`. Reference those types from implementation files. Keep method contracts, generic type parameters, and algorithm notes next to the code they document.
 - Name methods in the context of their class. Drop repeated type, subsystem, and operation prefixes where the result remains unambiguous. For example, use `Vector3.dot()` and `MeshPlacement.isIdentity()`. Keep qualifiers that distinguish coordinate spaces, algorithms, or contracts.
 - Use `async`/`await` for naturally asynchronous flow and preserve error propagation, cleanup, and cancellation behavior. Keep numeric kernels synchronous and benchmark changes to hot paths before claiming a speedup.
-- Use `src/index.mjs` as the public ESM entry point and keep imports and the bundle in sync with it.
+- Use `src/index.mjs` as the public ESM entry point. The package, the workers, the examples and the documentation all import modules from `src/`.
 - Group related modules by responsibility or geometry family. Use short lowercase kebab-case file names in `src/` and omit prefixes already supplied by the containing directory. Preserve documented public entry points when moving internal modules.
 
 ## Testing Guidelines

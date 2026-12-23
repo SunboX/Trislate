@@ -24,7 +24,7 @@ node to-obj.mjs assembly.step > assembly.obj
 ```
 
 The OBJ example exports geometry only. It offsets each mesh's zero-based vertex indices to produce a single one-based OBJ index space.
-From a repository checkout the scripts can also use the bundled importer directly.
+From a repository checkout the scripts load the importer modules directly.
 
 ## Three.js
 

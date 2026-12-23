@@ -23,8 +23,8 @@ Arm Limited's polynomial coefficients and rounding conventions from musl under t
 [MIT license](LICENSES/MIT.txt). The project generates the range reduction tables locally.
 See [Numerical compatibility and notices](docs/numerical-compatibility.md) for the origin of each set.
 
-Preserve the applicable notices when distributing these components. Each JavaScript bundle
-includes the permission texts.
+Preserve the applicable notices when distributing these components. The modules carry the
+permission texts or name the license file that ships with the package.
 
 ## Test data
 

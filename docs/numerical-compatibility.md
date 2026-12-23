@@ -23,10 +23,9 @@ returned. The [project license](../LICENSE.md) remains GPL-3.0-or-later.
 | Sine, cosine, tangent and inverse angles | Sun's polynomial and rational coefficients, including the tangent reflection boundary | [Circular coefficients and notices](../src/brep/surfaces/analytic/numeric/circular-coefficients.mjs) |
 
 The [Arm MIT text](../LICENSES/MIT.txt) and Sun permission statements cover the retained material.
-The [bundle builder](../tools/build-src.mjs) puts the notices in the entry module, worker and
-shared chunk so each file carries them after minification. The [notice index](../NOTICE.md)
-and the applicable license files also ship in the npm archive. No external math library is
-loaded at runtime.
+Browsers and Node.js load the source modules unchanged, so the notices stay with the coefficients
+they cover. The [notice index](../NOTICE.md) and the applicable license files also ship in the
+npm archive. No external math library is loaded at runtime.
 
 ## What the project generates
 
@@ -74,7 +73,6 @@ available to regenerate the tables, run the tests and compare the geometry diges
 
 ```sh
 npm run generate:elementary
-npm run build:src
 npm test
 mkdir -p output
 npm run perf:digest -- compute --out output/digests.json

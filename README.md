@@ -51,7 +51,7 @@ Try the [gear from the banner](test/testfiles/step-scenes/gear.step). The script
 ## Browser via jsDelivr
 
 Save this as `index.html` and open it in a browser. The page loads Trislate 1.0.0 from jsDelivr and
-turns a VRML square into two triangles. You can try it without npm, a bundler or a CAD file.
+turns a VRML square into two triangles. You can try it without npm, a build step or a CAD file.
 
 ```html
 <!doctype html>
@@ -60,7 +60,7 @@ turns a VRML square into two triangles. You can try it without npm, a bundler or
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/dist/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/src/index.mjs'
 
     // Each group of three numbers is a corner (x, y, z).
     // coordIndex connects corners 0 through 3 in order. The -1 ends the polygon.

@@ -3,12 +3,9 @@
     "version": "1.0.0",
     "description": "Import STEP, VRML, IGES solids and ASCII BREP assemblies as indexed triangle meshes in Node.js and the browser. Pure JavaScript, zero runtime dependencies.",
     "license": "GPL-3.0-or-later",
-    "main": "./dist/src/index.mjs",
+    "main": "./src/index.mjs",
     "files": [
-        "dist/src/",
         "src/",
-        "tools/build-src.mjs",
-        "tools/bundle/",
         "tools/generate-fitting-tables.mjs",
         "tools/math/",
         "docs/brand/",
@@ -43,11 +40,7 @@
         "vrml",
         "wrl"
     ],
-    "devDependencies": {
-        "esbuild": "0.28.2"
-    },
     "scripts": {
-        "build:src": "node tools/build-src.mjs",
         "generate:elementary": "node tools/math/logarithm.mjs && node tools/math/power.mjs && node tools/math/exponential.mjs && node tools/math/arctangent.mjs && node tools/math/trigonometry.mjs",
         "generate:fitting-tables": "node tools/generate-fitting-tables.mjs",
         "generate:step-scenes": "node tools/generate-step-scenes.mjs",
@@ -56,7 +49,7 @@
         "test": "node test/run-tests.mjs all",
         "test:src": "node test/run-tests.mjs src",
         "bench:browser": "node tools/browser-bench/server.mjs",
-        "bench:bundle": "node tools/browser-bench/build-bundle.mjs",
+        "bench:copy": "node tools/browser-bench/copy-source.mjs",
         "bench:headless": "node tools/browser-bench/headless.mjs",
         "perf:digest": "node tools/perf/parity-digest.mjs",
         "perf:reference": "node tools/perf/reference-corpus.mjs",

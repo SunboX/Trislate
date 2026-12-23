@@ -1,5 +1,5 @@
 // Benchmark worker. It stays a classic worker because the Emscripten WASM build is loaded
-// from the bench server's /reference/ prefix with importScripts(); the JavaScript bundles are loaded with dynamic import().
+// from the bench server's /reference/ prefix with importScripts(); the JavaScript modules are loaded with dynamic import().
 
 /** @type {((bytes: Uint8Array) => Promise<unknown>)|null} */
 let readStep = null
@@ -14,8 +14,8 @@ let laneWatch = null
 /**
  * Loads the requested engine once per worker.
  *
- * @param {string} engine `wasm` or a JavaScript bundle name.
- * @param {string|undefined} moduleUrl Same-origin URL of the bundle's `index.mjs` for JavaScript engines.
+ * @param {string} engine `wasm`, `src` or the name of a source copy.
+ * @param {string|undefined} moduleUrl Same-origin URL of the entry module for JavaScript engines.
  * @param {object|null} params Import parameters passed to every `ReadStepFile()` call.
  * @param {object|null} options Runtime options (third `ReadStepFile()` argument) for JavaScript engines, or
  * `null` to keep the two-argument serial call.
@@ -36,7 +36,7 @@ async function loadEngine(engine, moduleUrl, params, options) {
         throw new Error(`Refusing to load engine from ${url.origin}.`)
     }
     if (options?.parallelMesh) {
-        // The bundle picks up the global Worker when it builds its pool, so the watch has to be in place
+        // The importer picks up the global Worker when it builds its pool, so the watch has to be in place
         // before the first import. Without a Worker constructor nothing is wrapped and the lane check
         // reports that no mesh worker was constructed.
         const { WorkerLaneWatch } = await import('/tools/browser-bench/models.mjs')
@@ -45,8 +45,8 @@ async function loadEngine(engine, moduleUrl, params, options) {
             self.Worker = laneWatch.wrap(self.Worker)
         }
     }
-    const bundle = await import(url.href)
-    return options ? async (bytes) => bundle.ReadStepFile(bytes, params, options) : async (bytes) => bundle.ReadStepFile(bytes, params)
+    const importer = await import(url.href)
+    return options ? async (bytes) => importer.ReadStepFile(bytes, params, options) : async (bytes) => importer.ReadStepFile(bytes, params)
 }
 
 /**

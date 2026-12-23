@@ -3,7 +3,6 @@ import { access, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildSrc } from '../../../tools/build-src.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -29,7 +28,7 @@ function collectCopyrights(text) {
 
 test('every license file and license reference named by the sources and notices exists', async () => {
     const texts = await readSourceModules()
-    for (const name of ['README.md', 'LICENSE.md', 'NOTICE.md', '.reuse/dep5', 'tools/build-src.mjs']) {
+    for (const name of ['README.md', 'LICENSE.md', 'NOTICE.md', '.reuse/dep5']) {
         texts.set(name, await readFile(path.join(root, name), 'utf8'))
     }
     let references = 0
@@ -44,35 +43,31 @@ test('every license file and license reference named by the sources and notices 
     assert.ok(references > 0)
 })
 
-test('every bundle file keeps the third-party copyright notices of the importer sources', async () => {
-    const expected = new Set([...(await readSourceModules()).values()].flatMap(collectCopyrights))
-    assert.ok(expected.size > 0)
-    const coefficients = await readFile(path.join(root, 'src/brep/surfaces/analytic/numeric/circular-coefficients.mjs'), 'utf8')
-    const permissions = coefficients
-        .replace(/\r\n/g, '\n')
-        .split('\n\n')
-        .filter((block) => block.includes('Permission to use'))
-        .map((block) => block.slice(block.indexOf('// Copyright')).replace(/^\/\/ /gm, ''))
-    assert.equal(permissions.length, 3)
-    const exponential = await readFile(path.join(root, 'src/brep/surfaces/analytic/numeric/exponential-data.mjs'), 'utf8')
-    const incrementNotice = exponential.replace(/\r\n/g, '\n').match(/^\/\/ Copyright .*Sun Microsystems.*(?:\n\/\/[^\n]*)+/m)
-    assert.ok(incrementNotice)
-    permissions.push(incrementNotice[0].replace(/^\/\/ /gm, ''))
-    permissions.push((await readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8')).replace(/\r\n/g, '\n').trim())
-    // A literal SPDX field and expression in this test would be read as a license declaration.
-    const licenseField = 'SPDX-License-Identifier'
-    for (const file of (await buildSrc({ write: false })).outputFiles) {
-        const name = path.basename(file.path)
-        const comment = file.text.match(/^\/\*!\n[\s\S]*?\*\//)?.[0]
-        assert.ok(comment, `${name} has no license comment`)
-        const copyrights = collectCopyrights(comment)
-        for (const statement of expected) {
-            assert.ok(copyrights.includes(statement), `${name} lacks the notice "${statement}"`)
+test('the numerical modules carry the complete third-party permission notices', async () => {
+    const numeric = path.join(root, 'src/brep/surfaces/analytic/numeric')
+    // Browsers load these modules directly, so the notices have to be in the files themselves.
+    for (const [name, count] of [
+        ['circular-coefficients.mjs', 3],
+        ['exponential-data.mjs', 1]
+    ]) {
+        const text = (await readFile(path.join(numeric, name), 'utf8')).replace(/\r\n/g, '\n')
+        const blocks = text.match(/^\/\/ Copyright [^\n]+(?:\n\/\/[^\n]*)+/gm) ?? []
+        const notices = blocks.filter((block) => block.includes('Permission to use, copy, modify'))
+        assert.equal(notices.length, count, name)
+        for (const notice of notices) {
+            assert.match(notice, /Sun Microsystems/, name)
+            assert.match(notice.replace(/\n\/\/ /g, ' '), /is preserved\./, name)
         }
-        const banner = comment.replace(/^ \* ?/gm, '')
-        for (const permission of permissions) {
-            assert.ok(banner.includes(permission), `${name} lacks the complete permission notice`)
-        }
-        assert.ok(banner.split('\n').includes(`${licenseField}: GPL-3.0-or-later AND MIT`), `${name} lacks the project license`)
     }
+    for (const name of ['exponential-data.mjs', 'logarithm.mjs', 'power.mjs']) {
+        const text = await readFile(path.join(numeric, name), 'utf8')
+        assert.deepEqual(
+            collectCopyrights(text).filter((statement) => /Arm Limited/.test(statement)),
+            ['2018 Arm Limited'],
+            name
+        )
+        // A module repeats the license or names the file that ships with the package.
+        assert.match(text, /LICENSES\/MIT\.txt|Permission is hereby granted, free of charge/, name)
+    }
+    assert.match(await readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'), /Arm Limited/)
 })

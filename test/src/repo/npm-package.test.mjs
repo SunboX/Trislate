@@ -21,23 +21,14 @@ function packedPaths() {
     return new Set(report.files.map(({ path }) => path))
 }
 
-test('npm includes the importer, build sources and notices without distributing the test corpus', () => {
+test('npm includes the importer modules and notices without distributing the test corpus', () => {
     const files = packedPaths()
     for (const required of [
-        'dist/src/index.mjs',
-        'dist/src/chunk.mjs',
-        'dist/src/mesh-worker.mjs',
         'src/index.mjs',
+        'src/browser/import-worker.mjs',
+        'src/mesh/jobs/mesh-worker.mjs',
         'src/brep/exchange/reader.mjs',
         'src/iges/reader.mjs',
-        'tools/build-src.mjs',
-        'tools/bundle/builtin-bindings.mjs',
-        'tools/bundle/cold-start-plugin.mjs',
-        'tools/bundle/eager-arrow-functions.mjs',
-        'tools/bundle/indexed-iteration.mjs',
-        'tools/bundle/iteration-runtime.mjs',
-        'tools/bundle/module-tokens.mjs',
-        'tools/bundle/static-method-hoisting.mjs',
         'LICENSE.md',
         'NOTICE',
         'NOTICE.md',
@@ -64,7 +55,7 @@ test('npm includes the importer, build sources and notices without distributing 
         assert.ok(files.has(required), `Missing ${required}`)
     }
     for (const path of files) {
-        assert.doesNotMatch(path, /^(?:test|build|output|reference-builds)\//)
+        assert.doesNotMatch(path, /^(?:test|build|dist|output|reference-builds)\//)
         assert.doesNotMatch(path, /\.(?:step|stp|stpz|iges|igs|brep|wrl|vrml|fcstd|ipt|stl)(?:\.gz)?$/i)
     }
 })

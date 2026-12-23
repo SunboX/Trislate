@@ -17,61 +17,62 @@ npm run bench:browser
 ```
 
 The default port is 8091. Choose another port with `npm run bench:browser -- 8095`. Every response
-carries `Document-Policy: js-profiling` (required by `new Profiler()`) and `Cache-Control: no-store`
-so a rebuilt bundle is measured immediately.
+carries `Document-Policy: js-profiling` (required by `new Profiler()`) and `Cache-Control: no-store`,
+so every worker loads and compiles all modules. This corresponds to the first visit of a page.
 
-## Engines and bundles
+```bash
+npm run bench:browser -- --cache
+```
+
+With `--cache` the browser keeps the modules together with their compiled code and asks the server whether they
+changed. This corresponds to every later visit. Edited modules are still measured immediately. Name the setting
+when you report times because it changes the first import by a factor of three to four.
+
+## Engines and source copies
+
+The benchmark loads the plain modules of a source tree. There is no build step.
 
 | Engine name | Code that runs                                                 |
 | ----------- | -------------------------------------------------------------- |
 | `wasm`      | released WebAssembly reader via `/reference/importer.js` |
-| `dist`      | the committed `dist/src` bundle                            |
-| any other   | `build/browser-bench/<name>/`, built by `npm run bench:bundle` |
+| `src`       | the modules in `src/` of this checkout                            |
+| any other   | `build/browser-bench/<name>/src/`, copied by `npm run bench:copy` |
 
-Append `:parallelN` to a JavaScript engine, for example `current:parallel4`, to import with
-`parallelMesh: { workerCount: N, maxWorkerCount: N }`. The bundle then meshes through its own
+Append `:parallelN` to a JavaScript engine, for example `src:parallel4`, to import with
+`parallelMesh: { workerCount: N, maxWorkerCount: N }`. The importer then meshes through its own
 `mesh-worker.mjs`, started from inside the benchmark worker, so the browser has to be able to start a
 worker from a worker. A plain engine name selects serial import.
 
 A parallel time is reported only when the mesh workers ran. The benchmark worker watches every
-worker the bundle constructs and stops with `ERROR` when none was constructed, a constructor threw
+worker the importer constructs and stops with `ERROR` when none was constructed, a constructor threw
 or a worker fired `error`. Chrome starts nested workers. The browser embedded in a
 desktop app tested with Chromium 156 reported `error` about a millisecond after starting each
 nested worker, even with an empty script. Through 0.0.73 the importer returned `success: false`
 in this case. Since 0.0.74 it finishes the import on the calling thread. The benchmark reports
 `ERROR` for this serial fallback to exclude it from parallel timings.
 
-Bundles use the production esbuild settings from `tools/build-src.mjs`, including the
-[cold-start transformations](source-layout.md#bundle), and land in the git-ignored `build/` directory.
-These examples create a current build, a baseline build and a profiling build.
+To compare the checkout with an older revision in the same browser session, export that revision and copy its
+modules into the git-ignored `build/` directory. The copy contains the unchanged files.
 
 ```bash
-npm run bench:bundle -- current
+mkdir -p /tmp/trislate-1.0.0 && git archive v1.0.0 src | tar -x -C /tmp/trislate-1.0.0
 ```
 
 ```bash
-npm run bench:bundle -- base --source /path/to/older/checkout
+npm run bench:copy -- base --source /tmp/trislate-1.0.0
 ```
 
-```bash
-npm run bench:bundle -- prof --plain
-```
-
-`--source` bundles the `src/` directory of another working tree, for example an older revision
-exported with `git archive`, so the current tree can be compared against it in the
-same browser session. Both bundles then use the build scripts of this checkout. To measure a change
-to the build itself, copy the older revision's own `dist/src/` files to `build/browser-bench/<name>/`. `--plain` keeps whitespace and the `// src/...` module markers that the
-profile page uses to attribute samples to source files.
+Then select `engines=base,src,wasm`.
 
 ## Paired import benchmark
 
 ```text
-http://127.0.0.1:8091/tools/browser-bench/bench.html?engines=base,current,wasm&folders=step-scenes&rounds=3&warm=2&runs=3
+http://127.0.0.1:8091/tools/browser-bench/bench.html?engines=base,src,wasm&folders=step-scenes&rounds=3&warm=2&runs=3
 ```
 
 | Parameter | Meaning                                                                   | Default     |
 | --------- | ------------------------------------------------------------------------- | ----------- |
-| `engines` | Comma-separated engine names                                              | `dist,wasm` |
+| `engines` | Comma-separated engine names                                              | `src,wasm`  |
 | `folders` | Gallery folders from `test/testfiles/models-manifest.json`                |             |
 | `models`  | Individual models as `folder/fileName`                                    |             |
 | `rounds`  | Fresh worker per engine each round, alternating engine order | 3           |
@@ -94,7 +95,7 @@ engines run much more slowly than usual, repeat the measurement with the window 
 ## Chrome profile
 
 ```text
-http://127.0.0.1:8091/tools/browser-bench/profile.html?engine=prof&folders=step-scenes&warm=1&runs=3
+http://127.0.0.1:8091/tools/browser-bench/profile.html?engine=src&folders=step-scenes&warm=1&runs=3
 ```
 
 The page imports on the main thread and starts a `Profiler` after the warm-up imports.
@@ -124,7 +125,7 @@ gave lower estimates.
 
 Samples can cluster at frequently called small functions and include time spent elsewhere. Confirm
 a candidate by repeating or removing the work in a paired benchmark. Another option is to add
-`performance.now()` timers to a `--source` bundle and read the `globalThis` counters on the main
+`performance.now()` timers to a source copy and read the `globalThis` counters on the main
 thread after profiling. A Node CPU profile with `--max-semi-space-size=1` provides a separate
 `(garbage collector)` category.
 
@@ -148,11 +149,11 @@ over the DevTools protocol. Headless pages count as visible, so the run is not t
 hidden tab is (6–15×). The script prints the final page text.
 
 ```bash
-npm run bench:headless -- bench 'engines=base,current,wasm&models=step-scenes/gear-array.step&rounds=5&warm=1&runs=2'
+npm run bench:headless -- bench 'engines=base,src,wasm&models=step-scenes/gear-array.step&rounds=5&warm=1&runs=2'
 ```
 
 ```bash
-npm run bench:headless -- profile 'engine=current&models=step-scenes/gear-array.step&warm=2&runs=3' /tmp/gear-array.cpuprofile
+npm run bench:headless -- profile 'engine=src&models=step-scenes/gear-array.step&warm=2&runs=3' /tmp/gear-array.cpuprofile
 ```
 
 `profile` records the precise CDP CPU profile (200 µs) for the whole page. Analyze it with
@@ -172,25 +173,26 @@ starting the clock and reports four times per engine and model.
 | `load+first` | The total time for loading and importing |
 | `second` | An immediate second import in the same worker |
 
-The server sends `Cache-Control: no-store`, so every worker compiles again.
+Without `--cache`, every worker loads and compiles again. With `--cache`, the first rounds fill the
+browser cache and the median shows later visits. Chrome stores compiled code after a module has been loaded
+twice, so use at least seven rounds.
 
 ```text
-http://127.0.0.1:8091/tools/browser-bench/cold.html?engines=dist,wasm&models=step-scenes/box.step&rounds=5
+http://127.0.0.1:8091/tools/browser-bench/cold.html?engines=src,wasm&models=step-scenes/box.step&rounds=5
 ```
 
 ```bash
-npm run bench:headless -- cold 'engines=dist,wasm&models=step-scenes/box.step,step-scenes/flange.step&rounds=5'
+npm run bench:headless -- cold 'engines=src,wasm&models=step-scenes/box.step,step-scenes/flange.step&rounds=5'
 ```
 
-V8 compile hints (`//# allFunctionsCalledOnLoad`) were measured in 0.0.76. They moved compile
-time from the first import into load, with no net change, so the bundles do not use them.
+Loading time follows the number of modules. In a test with 780 modules on a local server, empty files needed
+240 ms and the real modules 266 ms. Removing all comments did not change the time.
 
-## Check the measured build
+## Check the measured modules
 
 The timing pages check import success. To compare the actual results, run the
 [exact STEP audit](reference-parity-audit.md#strict-and-exact-comparisons) on the same models
-and parameters. The audit reads the JavaScript source in the checkout. When benchmarking
-`dist`, run `npm run build:src` before timing so the bundle matches that source.
+and parameters. The audit reads the JavaScript source in the checkout, which is what the engine `src` runs.
 
 ```bash
 node tools/audit-gallery-reference-parity.mjs --folder step-scenes --exact-result --output /tmp/step-audit.json

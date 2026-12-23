@@ -1,6 +1,6 @@
 // Shared browser-side helpers for the benchmark and profile pages.
 
-const BUNDLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const COPY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 /**
  * Resolves gallery models named by `folders=a,b` and `models=folder/file,...` query parameters.
@@ -37,34 +37,34 @@ export async function resolveRequestedModels(params) {
 }
 
 /**
- * Returns the module URL of a JavaScript engine bundle.
+ * Returns the URL of the public entry module of a JavaScript engine.
  *
- * `dist` is the committed `dist/src` bundle; any other valid name refers to a bundle built
- * with `npm run bench:bundle -- <name>` into `build/browser-bench/<name>/`.
+ * `src` is the importer of this checkout. Any other valid name refers to the modules that
+ * `npm run bench:copy -- <name> --source <dir>` copied to `build/browser-bench/<name>/src/`.
  *
- * @param {string} name Bundle name.
- * @returns {string} Absolute URL of the bundle's `index.mjs`.
- * @throws {Error} When the name is not a safe bundle name.
+ * @param {string} name `src` or the name of a source copy.
+ * @returns {string} Absolute URL of the engine's `index.mjs`.
+ * @throws {Error} When the name is not a safe directory name.
  */
-export function bundleModuleUrl(name) {
-    if (name === 'dist') {
-        return new URL('/dist/src/index.mjs', location.href).href
+export function engineModuleUrl(name) {
+    if (name === 'src') {
+        return new URL('/src/index.mjs', location.href).href
     }
-    if (!BUNDLE_NAME.test(name) || name === 'wasm') {
-        throw new Error(`Invalid bundle name "${name}".`)
+    if (!COPY_NAME.test(name) || name === 'wasm') {
+        throw new Error(`Invalid engine name "${name}".`)
     }
-    return new URL(`/build/browser-bench/${name}/index.mjs`, location.href).href
+    return new URL(`/build/browser-bench/${name}/src/index.mjs`, location.href).href
 }
 
 /**
  * Splits one `engines` item into the engine to load and the import options to use with it.
  *
- * `<bundle>:parallelN` imports through the bundle's own mesh workers with
+ * `<engine>:parallelN` imports through the mesh workers of that source tree with
  * `parallelMesh: { workerCount: N, maxWorkerCount: N }`; a plain name keeps the serial two-argument
  * call. The importer caps the pool at four workers unless `maxWorkerCount` says otherwise, so both
  * values are passed to make N the number of lanes requested. The WASM engine has no such option.
  *
- * @param {string} token Engine item, e.g. `wasm`, `dist` or `current:parallel4`.
+ * @param {string} token Engine item, e.g. `wasm`, `src` or `base:parallel4`.
  * @returns {{engine: string, options: {parallelMesh: {workerCount: number, maxWorkerCount: number}}|null}}
  * Engine name without the suffix, and the third `ReadStepFile()` argument or `null` for none.
  * @throws {Error} When the suffix is malformed, the worker count is outside 1-64, or the engine is `wasm`.
@@ -78,7 +78,7 @@ export function parseEngine(token) {
     const match = /^parallel([1-9][0-9]?)$/.exec(token.slice(separator + 1))
     const workerCount = match ? Number(match[1]) : 0
     if (engine === 'wasm' || workerCount < 1 || workerCount > 64) {
-        throw new Error(`Invalid engine "${token}". Use <bundle>:parallelN with N from 1 to 64.`)
+        throw new Error(`Invalid engine "${token}". Use <engine>:parallelN with N from 1 to 64.`)
     }
     return { engine, options: { parallelMesh: { workerCount, maxWorkerCount: workerCount } } }
 }
@@ -126,7 +126,7 @@ export function requireImportedModel(result, modelName) {
 /**
  * Records whether a page was hidden at any time while a measurement ran.
  *
- * A browser runs a hidden page as a background page. Imports of the same bundle then took 6 to 15 times
+ * A browser runs a hidden page as a background page. Imports with the same engine then took 6 to 15 times
  * longer in Chrome 156 and 158 (WASM included), so times measured while hidden are not comparable with
  * times measured while visible.
  */
@@ -175,7 +175,7 @@ export class VisibilityLog {
  *
  * An importer may finish an import on the calling thread when its workers cannot start. That import
  * succeeds, but its time is a serial time and must not be reported under a `:parallelN` label. The
- * watch needs no support from the bundle, so bundles built from older revisions are checked as well.
+ * watch needs no support from the importer, so copies of older revisions are checked as well.
  */
 export class WorkerLaneWatch {
     #attempted = 0

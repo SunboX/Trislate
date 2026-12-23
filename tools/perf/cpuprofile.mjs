@@ -8,7 +8,6 @@
 //   node tools/perf/cpuprofile.mjs under <profile> <ancestor> [top=40] [excluded]  inclusive share below one function
 //   node tools/perf/cpuprofile.mjs callers <profile> <name,name,...> [top=15]  time inside these functions by outside caller
 //   node tools/perf/cpuprofile.mjs diff <base> <candidate> [top=30]          self ms change per function
-//   node tools/perf/cpuprofile.mjs locate <profile> <bundle-dir> [top=20] [name]  self ms per bundle location with source text
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -68,10 +67,8 @@ export class CpuProfileView {
     }
 
     /**
-     * Formats a function label. Script functions show their source file below `src/` or the bundle
-     * directory; builtins, GC and VM states are bracketed because they have no script URL. Minified
-     * bench bundles put every function on line 1, so their labels add the column to keep same-named
-     * functions apart; `locate` maps a column back to source text.
+     * Formats a function label. Script functions show their source file below `src/` and the line.
+     * Builtins, GC and VM states are bracketed because they have no script URL.
      * @param {ProfileCallFrame} frame Call frame to label.
      * @param {boolean} [withLocation=true] Whether script functions include file and line.
      * @returns {string} Stable aggregation key.
@@ -84,9 +81,7 @@ export class CpuProfileView {
         if (!withLocation) {
             return name
         }
-        const bundle = /\/build\/browser-bench\//.test(frame.url)
-        const file = frame.url.replace(/.*\/src\//, '').replace(/.*\/build\/browser-bench\/[^/]+\//, '')
-        return `${name} ${file}:${frame.lineNumber + 1}${bundle ? `:${frame.columnNumber}` : ''}`
+        return `${name} ${frame.url.replace(/.*\/src\//, '')}:${frame.lineNumber + 1}`
     }
 
     /**
@@ -202,27 +197,6 @@ export class CpuProfileView {
         })
         return { busy, inside, rows }
     }
-
-    /**
-     * Sums self time per exact source location of script functions, for minified bundles whose
-     * functions all sit on line 1.
-     * @param {string} [name=''] Function name to restrict to, or empty for all.
-     * @returns {Map<string, {frame: ProfileCallFrame, milliseconds: number}>} Self milliseconds per location key.
-     */
-    locationTimes(name = '') {
-        const rows = new Map()
-        this.forEachBusySample((leaf, milliseconds) => {
-            const frame = this.node(leaf).callFrame
-            if (!frame.url || (name && (frame.functionName || '(anon)') !== name)) {
-                return
-            }
-            const key = `${frame.url}|${frame.lineNumber}|${frame.columnNumber}`
-            const row = rows.get(key) ?? { frame, milliseconds: 0 }
-            row.milliseconds += milliseconds
-            rows.set(key, row)
-        })
-        return rows
-    }
 }
 
 /**
@@ -302,32 +276,8 @@ export function runCpuProfileCommand(argv) {
                 `${(after - before).toFixed(1).padStart(8)} ${before.toFixed(1).padStart(9)} ${after.toFixed(1).padStart(9)}  ${key}`
             )
         }
-    } else if (command === 'locate') {
-        const [bundleDirectory, topText, name] = rest
-        const sources = new Map()
-        const rows = [
-            ...CpuProfileView.load(file)
-                .locationTimes(name ?? '')
-                .values()
-        ]
-        rows.sort((left, right) => right.milliseconds - left.milliseconds)
-        for (const { frame, milliseconds } of rows.slice(0, Number(topText ?? 20))) {
-            const relative = frame.url.replace(/.*\/build\/browser-bench\/[^/]+\//, '')
-            if (!sources.has(relative)) {
-                try {
-                    sources.set(relative, readFileSync(path.join(bundleDirectory, relative), 'utf8').split('\n'))
-                } catch {
-                    sources.set(relative, [])
-                }
-            }
-            const line = sources.get(relative)[frame.lineNumber] ?? ''
-            const snippet = line.slice(frame.columnNumber, frame.columnNumber + 90).replace(/\s+/g, ' ')
-            console.log(
-                `${milliseconds.toFixed(1).padStart(8)} ms ${frame.functionName || '(anon)'} ${relative}:${frame.lineNumber + 1}:${frame.columnNumber}  ${snippet}`
-            )
-        }
     } else {
-        throw new Error(`Unknown command "${command}". Use self, inclusive, under, callers, diff or locate.`)
+        throw new Error(`Unknown command "${command}". Use self, inclusive, under, callers or diff.`)
     }
 }
 

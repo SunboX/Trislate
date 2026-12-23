@@ -59,7 +59,7 @@ test('the stored reference digests cover every gallery STEP job', () => {
 })
 
 test('cpu profile views attribute self, inclusive and caller time without counting recursion twice', () => {
-    const script = 'http://127.0.0.1:8091/build/browser-bench/x/chunk.mjs'
+    const script = 'http://127.0.0.1:8091/build/browser-bench/x/src/mesh/b.mjs'
     const view = new CpuProfileView({
         nodes: [
             { id: 1, callFrame: frame('(root)'), children: [2, 6] },
@@ -79,11 +79,11 @@ test('cpu profile views attribute self, inclusive and caller time without counti
     assert.equal(self.total, 1 + 2 + 8)
     assert.deepEqual(Object.fromEntries(self.rows), { '[slice]': 1, inner: 2, outer: 8 })
     const inclusive = view.inclusiveTimes()
-    assert.equal(inclusive.rows.get('outer chunk.mjs:1:0'), 11)
-    assert.equal(inclusive.rows.get('inner chunk.mjs:1:0'), 3)
+    assert.equal(inclusive.rows.get('outer mesh/b.mjs:1'), 11)
+    assert.equal(inclusive.rows.get('inner mesh/b.mjs:1'), 3)
     const callers = view.callerTimes(new Set(['inner', 'slice']))
     assert.equal(callers.inside, 3)
-    assert.deepEqual(Object.fromEntries(callers.rows), { 'outer chunk.mjs:1:0': 3 })
+    assert.deepEqual(Object.fromEntries(callers.rows), { 'outer mesh/b.mjs:1': 3 })
     assert.equal(CpuProfileView.label(frame('f', 'file:///repo/src/mesh/a.mjs')), 'f mesh/a.mjs:1')
     assert.equal(CpuProfileView.label(frame('(garbage collector)')), '[(garbage collector)]')
 })

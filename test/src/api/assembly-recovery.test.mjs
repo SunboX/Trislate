@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReadStepFile } from '../../../src/index.mjs'
-import { ReadStepFile as readBundle } from '../../../dist/src/index.mjs'
 import { buildBoxAssembly } from '../../helpers/box-assembly.mjs'
 
 /**
@@ -54,7 +53,6 @@ for (const unit of ['millimeter', 'inch']) {
                 const input = damageMetadata(omitFace ? source.replace(face[0], '') : source)
                 const result = await ReadStepFile(input)
                 assert.equal(result.success, true)
-                assert.deepEqual(await readBundle(input), result)
                 assert.deepEqual(result.root, control.root)
                 assert.ok(result.diagnostics.some((entry) => entry.stage === 'parse' && Number.isInteger(entry.offset)))
                 const missing = result.diagnostics.filter((entry) => entry.stage === 'link').map((entry) => entry.entityId)

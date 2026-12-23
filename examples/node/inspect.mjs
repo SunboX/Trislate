@@ -12,7 +12,7 @@ try {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') {
         throw error
     }
-    entry = new URL('../../dist/src/index.mjs', import.meta.url)
+    entry = new URL('../../src/index.mjs', import.meta.url)
 }
 const { ReadFile } = await import(entry)
 

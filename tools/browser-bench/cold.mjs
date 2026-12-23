@@ -1,11 +1,12 @@
-import { bundleModuleUrl, median, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
+import { engineModuleUrl, median, resolveRequestedModels, splitList, VisibilityLog } from './models.mjs'
 
 // Cold-start benchmark: engine load plus the first import in a fresh worker, per engine and model.
-// Query: ?engines=dist,wasm,<bundle>&folders=a,b&models=folder/file&rounds=5
+// Query: ?engines=src,wasm,<copy>&folders=a,b&models=folder/file&rounds=5
 // bench.html excludes engine loading from its timings; this page reports `load`, `first`,
 // `load+first` (what a page pays for its first model) and `second` (same worker, now warm).
-// Engine order alternates between rounds. The server sends `Cache-Control: no-store`, so every
-// worker compiles the engine again, as a gallery without a warm code cache does.
+// Engine order alternates between rounds. The server sends `Cache-Control: no-store` by default, so every
+// worker downloads and compiles the engine like the first visit of a page. Start it with `--cache` to let the
+// browser keep the files and their compiled code, as on every later visit.
 
 const query = new URLSearchParams(location.search)
 const out = document.getElementById('out')
@@ -26,7 +27,7 @@ function rounds(value, fallback) {
 /**
  * Runs one cold measurement in a new worker.
  *
- * @param {string} engine `wasm` or a bundle name.
+ * @param {string} engine `wasm`, `src` or the name of a source copy.
  * @param {{name: string, url: string}} model Model to import.
  * @returns {Promise<{load: number, first: number, second: number}>} Times in milliseconds.
  */
@@ -45,7 +46,7 @@ function measure(engine, model) {
             worker.terminate()
             reject(new Error(`Engine ${engine}: ${event.message}`))
         }
-        worker.postMessage({ engine, moduleUrl: engine === 'wasm' ? null : bundleModuleUrl(engine), modelUrl: model.url })
+        worker.postMessage({ engine, moduleUrl: engine === 'wasm' ? null : engineModuleUrl(engine), modelUrl: model.url })
     })
 }
 
@@ -56,7 +57,7 @@ function measure(engine, model) {
  */
 async function main() {
     try {
-        const engines = splitList(query.get('engines') ?? 'dist,wasm')
+        const engines = splitList(query.get('engines') ?? 'src,wasm')
         const roundCount = rounds(query.get('rounds'), 5)
         const models = await resolveRequestedModels(query)
         /** @type {Map<string, {load: number[], first: number[], second: number[]}>} */
