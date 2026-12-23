@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
-import { ReadVrmlFile } from '../../../src/index.mjs'
+import { ReadVrmlFile } from '../../../src/api/vrml-importer.mjs'
 import { buildVrmlScenes } from '../../helpers/vrml-scenes.mjs'
 
 const directory = new URL('../../testfiles/vrml-scenes/', import.meta.url)

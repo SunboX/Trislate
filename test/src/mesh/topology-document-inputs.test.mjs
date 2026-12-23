@@ -4,7 +4,7 @@ import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { createStyledFace } from '../helpers/styled-face-fixture.mjs'
 
 /** Creates independently linked, deliberately generic colored planar topology. */

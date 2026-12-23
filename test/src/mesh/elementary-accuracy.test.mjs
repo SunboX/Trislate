@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Exponential } from '../../../src/brep/surfaces/analytic/numeric/exponential.mjs'
-import { InverseTrigonometry } from '../../../src/brep/surfaces/analytic/numeric/inverse-trigonometry.mjs'
-import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Exponential, InverseTrigonometry, Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 
 // Independent values generated with Python Decimal.from_float at 420 and 610 digits.
 // Use pi = 4 * (atan(1/2) + atan(1/3)). Sum Taylor series until the sum stops changing,

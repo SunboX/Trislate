@@ -1,7 +1,5 @@
-import { LiftedBsplinePcurve } from '../../../src/brep/pcurves/lifted-bspline-pcurve.mjs'
-import { LiftedRuledPcurve } from '../../../src/brep/pcurves/lifted-ruled-pcurve-projection.mjs'
-import { RuledPcurveAdaptor } from '../../../src/brep/pcurves/ruled-pcurve-adaptor.mjs'
-import { CurveExtremaRoots } from '../../../src/brep/curves/curve-extrema-roots.mjs'
+import { LiftedBsplinePcurve, LiftedRuledPcurve, RuledPcurveAdaptor } from '../../../src/brep/pcurves/lifted-pcurves.mjs'
+import { CurveExtremaRoots } from '../../../src/brep/curves/curve-projection.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

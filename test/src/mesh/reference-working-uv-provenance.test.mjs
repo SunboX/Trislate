@@ -1,11 +1,11 @@
-import { CylinderClassifierFace } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/constrained-cylinder-classifier-face.mjs'
+import { CylinderClassifierFace } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/bspline-surface-wire.mjs'
 import { StraightPcurve } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-chain-utils.mjs'
+import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 
 const scale = 1 / 304.8
 

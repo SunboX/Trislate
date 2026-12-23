@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { BsplineCurveSpanEntries } from '../../../src/brep/surfaces/bspline/curves/curve-span-entries.mjs'
-import { writeCartesianCubic } from '../../../src/brep/surfaces/bspline/curves/cartesian-cubic.mjs'
+import { BsplineCurveSpanEntries } from '../../../src/brep/surfaces/bspline/curves/curve-spans.mjs'
+import { writeCartesianCubic } from '../../../src/brep/surfaces/bspline/curves/curve-cache-evaluation.mjs'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
-import { evaluateBsplineExtrusionAdaptorPoint } from '../../../src/brep/surfaces/bspline/adaptors/extrusion-adaptor.mjs'
-import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameter-validation.mjs'
+import { evaluateBsplineExtrusionAdaptorPoint } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameters.mjs'
 
 const UNCLAMPED = Object.freeze({ clampUv: false })
 

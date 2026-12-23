@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameter-validation.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameters.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 

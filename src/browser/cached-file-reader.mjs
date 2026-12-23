@@ -1,4 +1,4 @@
-import { createExactDataKey } from '../runtime/exact-data-key.mjs'
+import { createExactDataKey } from '../runtime/data-utils.mjs'
 import { IndexedDbImportCache } from './indexed-db-import-cache.mjs'
 import { prepareImportResultTransfer, restoreImportResultArrays } from './import-result-transfer.mjs'
 

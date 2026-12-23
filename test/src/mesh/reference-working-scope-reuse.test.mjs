@@ -3,7 +3,7 @@ import { OccurrenceMeshingSettings } from '../../../src/mesh/settings/occurrence
 import { MeshingBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildSplitPeriodicBsplineBandFixture } from '../helpers/split-periodic-bspline-band-fixture.mjs'
 
 test('unplaced bounds and copied scoped results retain the complete reference support box', async () => {

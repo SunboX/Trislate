@@ -2,9 +2,8 @@ import { MeshGroupWriter } from '../../../src/mesh/serialization/group.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import { enumerateUnlabelledCompoundMeshes } from '../../../src/serialize/unlabelled-compound-meshes.mjs'
-import { cloneStoredTriangulation } from '../../../src/serialize/triangulation-export.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { enumerateUnlabelledCompoundMeshes, cloneStoredTriangulation } from '../../../src/serialize/triangulation-export.mjs'
 import { buildNaturalBsplineSurfaceFixture } from '../helpers/natural-bspline-surface-fixture.mjs'
 
 /** The fixture is a bicubic Bézier patch with X=6u and Y=4.5v. Differentiate its control net directly. */

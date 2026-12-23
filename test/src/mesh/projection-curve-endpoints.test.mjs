@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/projection-curve-endpoints.mjs'
+import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 

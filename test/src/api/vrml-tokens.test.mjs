@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadVrmlFile } from '../../../src/index.mjs'
+import { ReadVrmlFile } from '../../../src/api/vrml-importer.mjs'
 import { VrmlTokens } from '../../../src/vrml/tokens.mjs'
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/

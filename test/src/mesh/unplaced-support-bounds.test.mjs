@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { WorkingSurfaceBounds } from '../../../src/mesh/bounds/working.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildSplitPeriodicBsplineBandFixture } from '../helpers/split-periodic-bspline-band-fixture.mjs'
 import { buildCircularRevolutionTrimFixture } from '../helpers/circular-revolution-trim-fixture.mjs'
 

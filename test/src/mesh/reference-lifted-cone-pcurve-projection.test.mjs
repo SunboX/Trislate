@@ -1,10 +1,10 @@
-import { LiftedRuledPcurve } from '../../../src/brep/pcurves/lifted-ruled-pcurve-projection.mjs'
+import { LiftedRuledPcurve } from '../../../src/brep/pcurves/lifted-pcurves.mjs'
 import { ConeRange } from '../../../src/mesh/sampler/bands/conical/cone-range.mjs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { buildStoredConePcurve } from '../../../src/mesh/sampler/cone/stored-pcurve.mjs'
+import { buildStoredConePcurve } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(REFERENCE_DIAGNOSTIC_MODULE)({ print: () => {}, printErr: () => {} })

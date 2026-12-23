@@ -1,5 +1,5 @@
-import { BsplineRevolutionParameters } from '../../../src/brep/surfaces/analytic/adaptors/bspline-revolution-parameters.mjs'
-import { BsplineRevolution } from '../../../src/brep/surfaces/bspline/adaptors/revolution-evaluation.mjs'
+import { BsplineRevolutionParameters } from '../../../src/brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
+import { BsplineRevolution } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

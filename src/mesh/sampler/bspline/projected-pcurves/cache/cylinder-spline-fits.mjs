@@ -1,8 +1,8 @@
-import { StepMeshingScope } from '../../../../../brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../../../brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { CylinderProjectionRecords } from '../../../cylinder/projection-records.mjs'
-import { WorkingUv } from '../../../geometry/working-uv.mjs'
-import { hasCallbackSetting } from '../../../sampling/callback-settings.mjs'
+import { CylinderProjectionRecords } from '../../../cylinder/edge-pcurves.mjs'
+import { WorkingUv } from '../../../geometry/working-point.mjs'
+import { hasCallbackSetting } from '../../../sampling/edge-settings.mjs'
 import { PcurveCache } from './pcurve.mjs'
 
 /** Retains completed pcurve approximation fits for repeated private mesh-owner projections. */

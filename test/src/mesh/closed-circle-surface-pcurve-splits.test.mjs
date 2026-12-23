@@ -1,4 +1,4 @@
-import { ClosedCircleSurfaceSegments } from '../../../src/mesh/sampler/geometry/closed-circle-surface-segments.mjs'
+import { ClosedCircleSurfaceSegments } from '../../../src/mesh/sampler/geometry/closed-circles.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 

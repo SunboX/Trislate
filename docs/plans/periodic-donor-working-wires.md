@@ -10,7 +10,7 @@ An incomplete wire, an unsupported curve, a supplied pcurve or an active project
 
 Before fitting a pcurve, the projector saves the two endpoint UVs with their 3D positions in working units. The next physical curve checks both entries at each of its four chord probes. Two pieces of a closed ellipse can share both positions even when their closing parameters differ by a full turn. The chosen period then affects every interpolated U coefficient.
 
-[The ellipse projector](../../src/mesh/sampler/cylinder/periodic-ellipse-chains.mjs) passes this ordered pair between successive pieces. The order changes only when the 3D distance falls strictly below the linear tolerance. Equality preserves the original order.
+[The ellipse projector](../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs) passes this ordered pair between successive pieces. The order changes only when the 3D distance falls strictly below the linear tolerance. Equality preserves the original order.
 
 ## Verification and measurements
 

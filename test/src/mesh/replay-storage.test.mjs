@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
-import { ElementDomain } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
-import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs'
+import { ElementDomain, LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
+import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'
-import { LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/live-replay-cleanup.mjs'
-import { NodeLinkIncidence } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
-import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/replay-state-export.mjs'
-import { ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/replay-state-link-index.mjs'
+import { NodeLinkIncidence, ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 
 /**
  * Deterministic 32-bit linear congruential generator.

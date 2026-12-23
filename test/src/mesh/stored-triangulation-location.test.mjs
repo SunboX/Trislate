@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
-import { MeshPlacement } from '../../../src/mesh/placement/placement-utils.mjs'
-import { StoredTriangulationLocation } from '../../../src/mesh/placement/triangulation-location.mjs'
+import { MeshPlacement, StoredTriangulationLocation } from '../../../src/mesh/placement/placement-utils.mjs'
 import { PlacementFrames } from '../../../src/assembly/semantic-builder/shared-utils.mjs'
 
 /**

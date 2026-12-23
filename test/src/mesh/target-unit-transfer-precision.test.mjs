@@ -75,7 +75,7 @@ test('a conversion factor adjacent to one still scales reference projected curve
 
 test('synthetic STEP import keeps missing and declared uncertainty distinct in every target unit', async () => {
     const { createPlanarWireFixture } = await import('../helpers/planar-wire-fixture.mjs')
-    const { ReadStepFile } = await import('../../../src/index.mjs')
+    const { ReadStepFile } = await import('../../../src/api/step-importer.mjs')
     const { bytes } = createPlanarWireFixture(
         [
             [0, 0, 0],
@@ -115,7 +115,7 @@ test('synthetic STEP import keeps missing and declared uncertainty distinct in e
 })
 
 test('face precision correction uses the edge midpoint box and does not leak between connected owners', async () => {
-    const { resolveFaceRepairSettings } = await import('../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs')
+    const { resolveFaceRepairSettings } = await import('../../../src/mesh/sampler/wires/shape-tolerances.mjs')
     /** Builds one generic retained quadratic edge on an otherwise unused support. */
     function faceWithCurve(poles) {
         return {
@@ -169,7 +169,7 @@ test('face precision correction uses the edge midpoint box and does not leak bet
 })
 
 test('face precision measures reference line distances independently of the STEP vector magnitude', async () => {
-    const { resolveFaceRepairSettings } = await import('../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs')
+    const { resolveFaceRepairSettings } = await import('../../../src/mesh/sampler/wires/shape-tolerances.mjs')
     const settings = { lengthUnitScale: 1, modelPrecision: 0.02, repairPrecision: 0.02, workingRepairPrecision: 0.02 }
     const face = {
         bounds: [

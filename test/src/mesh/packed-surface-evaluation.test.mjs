@@ -8,9 +8,8 @@ import {
     copyDerivativeState,
     evaluateBsplineSurfaceAdaptorDerivativeState,
     evaluateBsplineSurfaceAdaptorDerivativeStateInto
-} from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor-state.mjs'
-import { BsplineSurfaceExtrema } from '../../../src/brep/surfaces/bspline/extrema/surface-extrema.mjs'
-import { resolveExtremaIsoSampleCounts } from '../../../src/brep/surfaces/bspline/extrema/extrema-iso-degeneration.mjs'
+} from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { BsplineSurfaceExtrema, resolveExtremaIsoSampleCounts } from '../../../src/brep/surfaces/bspline/extrema/surface-extrema.mjs'
 import { BsplineSurfaceProjection } from '../../../src/brep/surfaces/bspline/projection/surface-projection.mjs'
 import { BsplineProjectionResolution } from '../../../src/brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
 import { BsplineIsoProjection } from '../../../src/brep/surfaces/bspline/projection/surface-iso-curve-projection.mjs'

@@ -1,8 +1,54 @@
-import { StepMeshingScope } from '../../../brep/transfer/private-step-meshing-scope.mjs'
-import { WirePcurveSupport } from '../pcurves/wire-support.mjs'
-import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
-import { resolveTransferredCurveVertexTolerance } from './transferred-vertex-tolerance.mjs'
-import { buildDegeneratedPcurveSamples } from '../pcurves/degenerated-pcurve.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
+import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
+import { StepEdgeParameters } from '../../../brep/transfer/edge-parameter.mjs'
+import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
+import { resolveTransferredLineDirection, StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { WirePcurveSupport, buildDegeneratedPcurveSamples } from '../pcurves/wire-pcurves.mjs'
+import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+
+/**
+ * Applies the STEP transfer projection tolerance for one shared topological vertex.
+ *
+ * @param {object} previousEdge Previous incident edge.
+ * @param {object} currentEdge Current incident edge.
+ * @param {number} sharedVertexId Shared STEP vertex id.
+ * @param {number} baseTolerance Base tolerance in document coordinates.
+ * @param {object} settings Transfer units and projection precision.
+ * @returns {number} Largest local vertex-to-curve projection tolerance.
+ * @private
+ */
+export function resolveTransferredCurveVertexTolerance(previousEdge, currentEdge, sharedVertexId, baseTolerance, settings) {
+    let tolerance = baseTolerance
+    for (const edge of [previousEdge, currentEdge]) {
+        const point = edge?.startVertexId === sharedVertexId ? edge?.start : edge?.endVertexId === sharedVertexId ? edge?.end : null
+        let curve = AnalyticGeometry.describeCurve(edge?.curve ?? null)
+        if (!Array.isArray(point) || !curve) {
+            continue
+        }
+
+        const range = TransferredEdgeRange.resolveEdgeParameterRange(edge)
+        if (curve.type === 'line' && range) {
+            curve = { ...curve, direction: resolveTransferredLineDirection(curve, settings?.lengthUnitScale ?? 1) }
+        }
+        const parameter = range?.[edge.startVertexId === sharedVertexId ? 0 : 1] ??
+            (curve.type === 'bspline_curve'
+                ? StepEdgeParameters.projectStepBsplineEdgeParameter(curve, point, settings)
+                : CurveGeometry.findClosestParameter(curve, point))
+        if (!Number.isFinite(parameter)) {
+            continue
+        }
+        const curvePoint = CurveGeometry.evaluatePoint(curve, parameter)
+        const distance = Math.hypot(
+            curvePoint[0] - point[0],
+            curvePoint[1] - point[1],
+            curvePoint[2] - point[2]
+        )
+        if (Number.isFinite(distance)) {
+            tolerance = Math.max(tolerance, distance * 1.000001)
+        }
+    }
+    return tolerance
+}
 
 /**
  * Inserts missing degenerate edges using wire degeneracy check.
@@ -234,4 +280,83 @@ function isDegeneratedParameterSegment(surface, firstUv, lastUv, tolerance, uRes
  */
 function distance(first, second) {
     return Math.sqrt(first.reduce((sum, value, axis) => sum + (value - second[axis]) ** 2, 0))
+}
+
+/**
+ * Retains each owning physical face once per edge or vertex identity, in traversal order.
+ * @param {Map<unknown, unknown>} adjacencies Adjacencies used by the operation.
+ * @param {unknown} id Identity used to look up or register this item.
+ * @param {number} face Transferred face or face occurrence being processed.
+ * @returns {void}
+ */
+function recordOwner(adjacencies, id, face) {
+    let faces = adjacencies.get(id)
+    if (!faces) {
+        adjacencies.set(id, (faces = []))
+    }
+    if (faces.at(-1) !== face) {
+        faces.push(face)
+    }
+}
+
+/**
+ * Indexes the topology of the provenance-checked, shape-owned tolerance publication.
+ * @param {object} owners Owners used by the operation.
+ * @returns {{ edges: Map<unknown, unknown>, vertices: Map<unknown, unknown>, faces: unknown[] }} Face tolerances.
+ */
+function indexFaceTolerances(owners) {
+    const edges = new Map()
+    const vertices = new Map()
+    const faces = []
+    const encountered = new Set()
+    for (const adjacent of owners.values()) {
+        for (const owner of adjacent) {
+            if (encountered.has(owner.faceId)) {
+                continue
+            }
+            encountered.add(owner.faceId)
+            const face = faces.length
+            faces.push(owner)
+            for (const bound of owner.faceBoundEdges ?? [owner.boundEdges ?? []]) {
+                for (const edge of bound) {
+                    recordOwner(edges, edge.id, face)
+                    recordOwner(vertices, edge.startVertexId, face)
+                    recordOwner(vertices, edge.endVertexId, face)
+                }
+            }
+        }
+    }
+    return { edges, vertices, faces }
+}
+
+/**
+ * Recomputes face maxima whose edge or vertex input increased after the preceding full publication.
+ * @param {Map<number, unknown[]>} owners Owners used by the operation.
+ * @param {never[]|null} raisedEdges Raised edges used by the operation.
+ * @param {never[]|null} raisedVertices Raised vertices used by the operation.
+ * @param {(owner: unknown) => void} publishFace Publish face used by the operation.
+ * @param {null} [previousIndex=null] Index or identity for previous.
+ * @returns {{ edges: Map<unknown, unknown>, vertices: Map<unknown, unknown>, faces: unknown[] }|null} Value, or null when unavailable.
+ */
+export function publishRaisedIncidentTolerances(owners, raisedEdges, raisedVertices, publishFace, previousIndex = null) {
+    if (raisedEdges.length === 0 && raisedVertices.length === 0) {
+        return previousIndex
+    }
+    const index = previousIndex ?? indexFaceTolerances(owners)
+    const affected = new Set()
+    for (const edge of raisedEdges) {
+        for (const face of index.edges.get(edge) ?? []) {
+            affected.add(face)
+        }
+    }
+    for (const vertex of raisedVertices) {
+        for (const face of index.vertices.get(vertex) ?? []) {
+            affected.add(face)
+        }
+    }
+    // Preserve insertion order when a formerly invalid input becomes a finite face tolerance for the first time.
+    for (const face of [...affected].sort((first, second) => first - second)) {
+        publishFace(index.faces[face])
+    }
+    return index
 }

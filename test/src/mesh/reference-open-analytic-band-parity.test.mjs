@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 import { sampleConicalTrimFrontier } from '../../../src/mesh/sampler/bands/conical/trim-frontier.mjs'
-import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/face-frontier.mjs'
+import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/multiwire-frontier.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { buildLineRevolutionTrimFixture } from '../helpers/line-revolution-trim-fixture.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'

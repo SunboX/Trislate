@@ -23,7 +23,7 @@ The WASM importer samples edges in the same way. It did not finish these imports
 2. **Limit that cannot be measured.** When the ratio of a chord to its deflection or angle limit overflows, this limit counts as just met.
    The other limit still applies.
 3. **No progress.** The walk stops after more than 53 consecutive steps within one parameter tolerance.
-   [`WalkProgress`](../../src/mesh/sampler/bspline/rails/walk-progress.mjs) then drops the points placed since the last progress and keeps the ends of the remaining smooth parts of the curve.
+   [`WalkProgress`](../../src/mesh/sampler/bspline/rails/working-tangential-curve.mjs) then drops the points placed since the last progress and keeps the ends of the remaining smooth parts of the curve.
    The usual refinement divides the intervals between them.
 
 The number 53 comes from the number format. Short steps are normal in front of a kink, because every chord across the kink fails.

@@ -1,15 +1,14 @@
-import { evaluateLowDegreePoint } from './low-degree-points.mjs'
-import { createProjectedSegmentSampler } from './projected-segment-sampler.mjs'
-import { writeCartesianCubic } from './cartesian-cubic.mjs'
-import { BsplineAdaptorBoundary } from '../adaptors/adaptor-boundary-state.mjs'
-import { BsplineEvaluationTrace } from '../evaluation/evaluation-trace-context.mjs'
-import { BsplineSpanDerivatives } from './span-derivatives.mjs'
-import { BsplineSurfacePolynomial } from '../evaluation/surface-evaluation-polynomials.mjs'
+import {
+    evaluateLowDegreePoint,
+    createProjectedSegmentSampler,
+    writeCartesianCubic,
+    createPrivateCurveCacheEvaluator
+} from './curve-cache-evaluation.mjs'
+import { BsplineAdaptorBoundary, resolveAdaptorCacheSpan } from '../adaptors/adaptor-boundary-state.mjs'
+import { BsplineEvaluationTrace, BsplineSurfacePolynomial } from '../evaluation/surface-evaluation-polynomials.mjs'
+import { BsplineSpanDerivatives, BsplineCurveSpanEntries } from './curve-spans.mjs'
 import { BsplineBasis } from '../evaluation/basis-evaluation.mjs'
 import { GeometryMath } from '../../analytic/vector-utils.mjs'
-import { createPrivateCurveCacheEvaluator } from './private-curve-cache-evaluation.mjs'
-import { resolveAdaptorCacheSpan } from '../adaptors/adaptor-cache.mjs'
-import { BsplineCurveSpanEntries } from './curve-span-entries.mjs'
 
 /** Evaluates B-spline curves with the polynomial and rational representations. */
 export class BsplineCurve {
@@ -991,6 +990,3 @@ export class BsplineCurve {
         return BsplineCurveSpanEntries.evaluatePreparedDerivatives(spanEntry, evaluatedParameter, derivativeOrder, BsplineEvaluationTrace.resolveTraceFlags(), span)
     }
 }
-
-
-export { StepBsplineGeometry } from './step-bspline-descriptors.mjs'

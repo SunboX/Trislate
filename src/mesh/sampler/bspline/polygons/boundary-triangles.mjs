@@ -1,24 +1,68 @@
+import { ReplayLinks } from './link-replay.mjs'
 import { ElementDomain } from './element-domain.mjs'
-import { NodeLinkIncidence } from './node-incidence.mjs'
-import { DirectInsertion } from './direct-insertion.mjs'
-import { BoundaryConstraintEdges } from './boundary-constraint-edges.mjs'
+import { NodeLinkIncidence, ReplayStateExport } from './node-incidence.mjs'
+import { DirectInsertion, ReplayTriangles } from './cavity-state.mjs'
+import { BoundaryConstraintEdges, ReplayTriangleGeometry, ReplayLinkIndex } from './boundary-constraint-edges.mjs'
 import { ReplayCircumcircleSelection } from './replay-circle-selection.mjs'
-import { ReplayStateExport } from './replay-state-export.mjs'
 import { ReplayInteriorInsertion } from './interior-insertion.mjs'
 import { ReplayCavity } from './cavity-replay.mjs'
-import { ReplayTriangles } from './cavity-state.mjs'
-import { ReplayTriangleGeometry } from './replay-triangle-utils.mjs'
-import { ReplayLinkIndex } from './replay-state-link-index.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { StructuredBsplinePolygon } from './sample.mjs'
-import { ReplayLinks } from './link-replay.mjs'
-import { AuxiliarySuperElements } from './auxiliary-super-elements.mjs'
+import { StructuredBsplinePolygon, resolveDelaunayInsertionOrder } from './sample.mjs'
 import { DelaunayTriangles } from './triangle-cleanup.mjs'
-import { IntegerDataMap } from './integer-data-map.mjs'
+import { IntegerDataMap } from './cavity-edge-workspace.mjs'
 import { collectEarlierDuplicateUvIds } from '../../geometry/uv-point-lookup.mjs'
-import { IndexedLinkMap } from './indexed-link-map.mjs'
-import { PackedMap } from './packed-map.mjs'
-import { resolveDelaunayInsertionOrder } from './projection-insertion-order.mjs'
+import { IndexedLinkMap, PackedMap } from './packed-tables.mjs'
+
+/** Removes meshing's auxiliary super-triangle elements from a replay element domain. */
+class AuxiliarySuperElements {
+    /**
+     * Removes auxiliary elements from an element domain without publishing it as a packed map.
+     *
+     * The walk follows `forEachRebuiltId`, the order of a `PackedMap` freshly built from the
+     * domain's Map order, which is what `orderEntriesByPackedMap` applies for a domain.
+     * The ID and record snapshot is taken before any deletion, as `orderEntriesByPackedMap` does. Elements
+     * still stored as signed links recover the triangle nodes from their first and last link without
+     * materializing a mutable triangle record.
+     *
+     * @param {import('./types.mjs').ReplayMesh} replayState Current replay mesh state.
+     * @param {import('./element-domain.mjs').ElementDomain} domain The state's element domain, private or published.
+     * @param {number} firstSuperIndex First super-triangle node index.
+     * @param {import('./cavity-edge-workspace.mjs').IntegerDataMap} loopEdges Loop-edge toggle map passed to every deletion.
+     * @returns {void}
+     */
+    static removeFromPrivateDomain(replayState, domain, firstSuperIndex, loopEdges) {
+        const removedIds = []
+        domain.forEachRebuiltId((triangleId, page, offset) => {
+            const links = replayState.links
+            let firstInfo
+            let lastInfo
+            if (page) {
+                firstInfo = page[offset]
+                lastInfo = page[offset + 2]
+            } else {
+                const triangle = domain.get(triangleId)
+                firstInfo = triangle.edgeOrientations[0] ? triangle.edgeIds[0] : -triangle.edgeIds[0]
+                lastInfo = triangle.edgeOrientations[2] ? triangle.edgeIds[2] : -triangle.edgeIds[2]
+            }
+            const firstLink = links.get(Math.abs(firstInfo))
+            const lastLink = links.get(Math.abs(lastInfo))
+            if (!firstLink || !lastLink) {
+                return
+            }
+            // Triangle node lookup: both nodes of the first link, then the
+            // start node of the oriented last link.
+            const first = firstInfo > 0 ? firstLink.firstNode : firstLink.lastNode
+            const second = firstInfo > 0 ? firstLink.lastNode : firstLink.firstNode
+            const third = lastInfo > 0 ? lastLink.firstNode : lastLink.lastNode
+            if (first >= firstSuperIndex || second >= firstSuperIndex || third >= firstSuperIndex) {
+                removedIds.push(triangleId)
+            }
+        })
+        for (const triangleId of removedIds) {
+            ReplayLinks.deleteTriangle(replayState, triangleId, loopEdges)
+        }
+    }
+}
 
 /** Allocates and inserts the constraints of the polygon triangulation. */
 export class ReplayBoundaryTriangles {
@@ -58,7 +102,7 @@ export class ReplayBoundaryTriangles {
      *     boundaryReplay?: object[]|null, frontierAdjusted?: boolean, preAuxiliaryRemoval?: object|null}|
      *     {completedBoundary: {indices: number[], triangleOrders: number[]}}} Live graph with optional snapshot and diagnostics,
      *     or just the final element stream when the graph was discarded.
-     * @throws {import('../../triangulation/mesh-failure.mjs').MeshingFailure} When an edge would have three incident elements.
+     * @throws {import('../../triangulation/frontier.mjs').MeshingFailure} When an edge would have three incident elements.
      */
     static buildPrivateBaseTriangulation(
         boundaryUvs,
@@ -892,4 +936,3 @@ export class ReplayBoundaryTriangles {
         }
     }
 }
-export { resolveDelaunayInsertionOrder } from './projection-insertion-order.mjs'

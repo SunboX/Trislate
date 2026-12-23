@@ -1,5 +1,5 @@
 import { PlanarWireIntersectionCuts } from '../../../src/brep/planar/healing/wire-intersection-cuts.mjs'
-import { WireIntersectionBounds } from '../../../src/brep/planar/healing/intersection-bounds.mjs'
+import { WireIntersectionBounds } from '../../../src/brep/planar/healing/intersection-repair.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

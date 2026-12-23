@@ -1,23 +1,22 @@
-import { AnalyticSurfacePosition } from './position.mjs'
+import { AnalyticSurfacePosition, CurveGeometry, GeometryMath } from './vector-utils.mjs'
 import { AnalyticSurfaceSample } from './evaluation/surface-sample.mjs'
-import { ExtrusionParameterTransfer } from './adaptors/linear-extrusion-units.mjs'
-import { LineRevolutionGeometry } from './adaptors/line-revolution-parameters.mjs'
-import { StepBsplineGeometry } from '../bspline/curves/step-bspline-descriptors.mjs'
+import { ExtrusionParameterTransfer } from './adaptors/swept-surfaces.mjs'
+import { LineRevolutionGeometry, projectSphericalParameters, projectToroidalParameters } from './adaptors/revolution-parameters.mjs'
+import { StepBsplineGeometry } from '../bspline/curves/step-curves.mjs'
 import { BsplineSurface } from '../bspline/evaluation/surface-evaluation.mjs'
 import { BsplineSurfaceProjection } from '../bspline/projection/surface-projection.mjs'
-import { Trigonometry } from './numeric/trigonometry.mjs'
+import { Trigonometry } from './numeric/elementary-functions.mjs'
 import { StepGeometryScope } from './descriptors/step-geometry-descriptor-scope.mjs'
 import { Vector3 } from '../../placement/vector3-utils.mjs'
-import { CurveGeometry, GeometryMath } from './vector-utils.mjs'
-import { applyTrimmedCurveDomain } from './descriptors/trimmed-curve-domain.mjs'
-import { describeRectangularAnalyticTrim, exceedsSplineTrimBounds } from './descriptors/rectangular-analytic-trim.mjs'
 import {
-    directSurfaceValue
-} from '../bspline/primitives.mjs'
-import { describeConicCurve } from './conics/conic-descriptors.mjs'
-import { projectSphericalParameters } from './adaptors/spherical-parameters.mjs'
-import { projectToroidalParameters } from './adaptors/toroidal-parameters.mjs'
-import { describeOffsetSurface, describeOffsetCurve } from './descriptors/offset-descriptors.mjs'
+    applyTrimmedCurveDomain,
+    describeRectangularAnalyticTrim,
+    exceedsSplineTrimBounds,
+    describeOffsetSurface,
+    describeOffsetCurve
+} from './descriptors/trims-and-offsets.mjs'
+import { directSurfaceValue } from '../bspline/descriptors/direct-surface-value.mjs'
+import { describeConicCurve } from './conics.mjs'
 
 /** Describes STEP geometry and evaluates analytic curves and surfaces in their transferred frames. */
 export class AnalyticGeometry {

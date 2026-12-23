@@ -2,7 +2,7 @@ import { EdgePointAccess } from '../../../src/mesh/sampler/sampling/overrides/ed
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { orderMeshingPcurveOwners } from '../../../src/mesh/sampler/wires/meshing-owner-order.mjs'
+import { orderMeshingPcurveOwners } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 
 /** Builds a generic owner with one shared topological edge. */
 function owner(id, name) {

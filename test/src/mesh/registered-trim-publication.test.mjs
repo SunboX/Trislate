@@ -3,7 +3,7 @@ import { DelaunayTriangles } from '../../../src/mesh/sampler/bspline/polygons/tr
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
 import { buildNaturalBsplineSurfaceFixture } from '../helpers/natural-bspline-surface-fixture.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 

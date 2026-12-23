@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { resolveDelaunayInsertionOrder } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
+import { resolveDelaunayInsertionOrder } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 // The reference orders points by a strict X+Y comparison, builds a heap and then

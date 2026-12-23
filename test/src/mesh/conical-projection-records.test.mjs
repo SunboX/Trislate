@@ -3,8 +3,8 @@ import test from 'node:test'
 import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import { PcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-interpolation.mjs'
-import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/generated-endpoint-pcurve.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 
 const CONE = { type: 'cone', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 3.7, semiAngle: 0.37 }
 const SLOPE = Math.tan(CONE.semiAngle)

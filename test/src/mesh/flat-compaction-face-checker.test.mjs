@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DelaunayTriangles } from '../../../src/mesh/sampler/bspline/polygons/triangle-cleanup.mjs'
 import { MeshFaceChecker } from '../../../src/mesh/sampler/triangulation/mesh-face-checker.mjs'
-import { ReplayFrontierCuts } from '../../../src/mesh/sampler/bspline/polygons/replay-polygon-frontier-cuts.mjs'
-import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/simple-polygon-predicates.mjs'
+import { ReplayFrontierCuts } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
+import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
 
 /**
  * Deterministic 32-bit linear congruential generator.

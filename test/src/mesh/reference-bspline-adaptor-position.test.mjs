@@ -1,4 +1,4 @@
-import { WirePcurveSupport } from '../../../src/mesh/sampler/pcurves/wire-support.mjs'
+import { WirePcurveSupport } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

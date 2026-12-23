@@ -1,9 +1,13 @@
-import { DegeneratePcurveSamples } from './projected-degenerate-samples.mjs'
-import { EndpointCacheDependencies } from './endpoints/cache-dependencies.mjs'
+import { DegeneratePcurveSamples } from './revolution-interpolation.mjs'
+import {
+    EndpointCacheDependencies,
+    SQUARED_LINEAR_COINCIDENCE_TOLERANCE,
+    resolveBsplineSurfaceCornerProjection
+} from './endpoints/endpoint-cache.mjs'
 import { StraightPcurve } from './straight-pcurve.mjs'
-import { BsplineBoundaryIso } from './endpoints/boundary-iso.mjs'
-import { ProjectionCurveSamples } from './projection-curve-samples.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
+import { BsplineBoundaryIso, checkProjectedEndpointLine } from './endpoints/line-check.mjs'
+import { ProjectionCurveSamples, normalizeClosedProjectionWalk } from './extrusion-projection.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { ExactOperationGeometryKeys } from '../../../../brep/surfaces/analytic/exact-operation-geometry-keys.mjs'
 import { StepGeometryScope } from '../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
@@ -13,11 +17,8 @@ import { BsplineIsoProjection } from '../../../../brep/surfaces/bspline/projecti
 import { PcurveInterpolation } from './pcurve-interpolation.mjs'
 import { PcurveCache } from './cache/pcurve.mjs'
 import { PcurveProjectionWalk } from './interpolation-band-matrix.mjs'
-import { normalizeClosedProjectionWalk } from './closed-projection-walk.mjs'
-import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/domain/surface-closure.mjs'
-import { SQUARED_LINEAR_COINCIDENCE_TOLERANCE, resolveBsplineSurfaceCornerProjection } from './endpoints/corner-cache.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/surface-domain.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { checkProjectedEndpointLine } from './endpoints/line-check.mjs'
 import { registerDerivedProjectionSupport } from '../../../../brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
 
 /** Advances a projected B-spline pcurve with contiguous parameter steps. */

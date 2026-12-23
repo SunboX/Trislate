@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../src/index.mjs'
+import { ReadStepFile } from '../src/api/step-importer.mjs'
 import { compareFaceParity, summarizeFaceParityFace } from './lib/face-parity.mjs'
 import { REFERENCE_DIR, REFERENCE_MODULE } from './lib/reference-build.mjs'
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { RailCurveDerivatives } from '../../../src/mesh/sampler/bspline/rails/curve-derivative-state.mjs'
 import { TangentialDeflection } from '../../../src/mesh/sampler/bspline/rails/tangential-deflection.mjs'

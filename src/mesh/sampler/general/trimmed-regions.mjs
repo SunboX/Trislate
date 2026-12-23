@@ -1,6 +1,6 @@
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
-import { MultiwireFrontier } from '../triangulation/multiwire-frontier.mjs'
-import { ParameterLoops } from './parameter-loops.mjs'
+import { MultiwireFrontier } from '../triangulation/frontier.mjs'
+import { ParameterLoops } from './boundary-check.mjs'
 
 const MAX_LINE_LEVEL = 11
 const RELATIVE_AREA_TOLERANCE = 1e-9

@@ -1,12 +1,162 @@
+import { BsplineKnotInsertion } from '../../../curves/bspline-knots.mjs'
+import { BsplineSurfaceBasisCache } from './surface-evaluation-basis-cache.mjs'
+import { BsplineSurfacePolynomial, BsplineEvaluationTrace } from './surface-evaluation-polynomials.mjs'
 import { BsplineAdaptorBoundary } from '../adaptors/adaptor-boundary-state.mjs'
+import { LineRevolutionGeometry } from '../../analytic/adaptors/revolution-parameters.mjs'
+import { BsplineCurve } from '../curves/curve-and-descriptors.mjs'
 import { CachedSurfaceEvaluation } from './surface-evaluation-cache.mjs'
 import { BsplineProjectionResolution } from '../projection/surface-projection-resolution.mjs'
-import { BsplineSurfacePolynomial } from './surface-evaluation-polynomials.mjs'
-import { BsplineEvaluationTrace } from './evaluation-trace-context.mjs'
-import { evaluateBsplineSurfaceDirectPointAtSpans } from './surface-direct-evaluation.mjs'
-import { resolveBsplineSurfaceEvaluationContext } from './surface-evaluation-context.mjs'
-import { SurfacePointAdaptorContext } from '../adaptors/surface-point-adaptor-context.mjs'
-import { normalizeCacheAxisParameter } from './surface-cache-span-state.mjs'
+import { resolveBsplineSurfaceEvaluationContext, normalizeCacheAxisParameter } from './surface-evaluation-context.mjs'
+import { SurfacePointAdaptorContext, resolveOrderedWorkingBsplineSurface } from '../adaptors/surface-adaptor.mjs'
+import { regularNormalFromSurfaceTangents } from '../../analytic/evaluation/surface-sample.mjs'
+
+/**
+ * Evaluates a homogeneous surface point using scalar reductions.
+ * @param {object} surface Transferred B-spline support.
+ * @param {number[]} uv Surface parameters, including analytic continuation.
+ * @returns {number[]} Direct Cartesian point.
+ */
+export function evaluateBsplineSurfaceDirectPoint(surface, uv) {
+    const [u, v] = BsplineSurfaceBasisCache.resolveEvaluationUv(surface, uv, false)
+    const uSpan = BsplineSurfacePolynomial.locateCacheSpan(surface.uKnotVector, surface.uDegree, u)
+    const vSpan = BsplineSurfacePolynomial.locateCacheSpan(surface.vKnotVector, surface.vDegree, v)
+    return evaluateBsplineSurfaceDirectPointAtSpans(surface, u, v, uSpan, vSpan)
+}
+
+/**
+ * Uses the adjusted parameters and explicit flat-knot indices passed to B-spline surface point evaluation by surface grid evaluation.
+ * @param {object} surface Support surface descriptor for this operation with `uDegree`, `vDegree`, `controlPoints`.
+ * @param {number} u U coordinate in the surface parameter space.
+ * @param {number} v V coordinate in the surface parameter space.
+ * @param {number} uSpan U span used by the operation.
+ * @param {number} vSpan V span used by the operation.
+ * @returns {number[]} B-spline surface direct point at spans.
+ */
+function evaluateBsplineSurfaceDirectPointAtSpans(surface, u, v, uSpan, vSpan) {
+    const uFirst = surface.uDegree <= surface.vDegree
+    const firstDegree = uFirst ? surface.uDegree : surface.vDegree
+    const secondDegree = uFirst ? surface.vDegree : surface.uDegree
+    const firstKnots = BsplineSurfacePolynomial.buildCacheKnots(uFirst ? surface.uKnotVector : surface.vKnotVector, uFirst ? uSpan : vSpan, firstDegree)
+    const secondKnots = BsplineSurfacePolynomial.buildCacheKnots(uFirst ? surface.vKnotVector : surface.uKnotVector, uFirst ? vSpan : uSpan, secondDegree)
+    const points = []
+    const weights = []
+    for (let first = 0; first <= firstDegree; first += 1) {
+        for (let second = 0; second <= secondDegree; second += 1) {
+            const ui = BsplineSurfaceBasisCache.resolveControlIndex(
+                uSpan - surface.uDegree + (uFirst ? first : second),
+                surface.controlPoints.length,
+                surface.uPeriodic
+            )
+            const vi = BsplineSurfaceBasisCache.resolveControlIndex(
+                vSpan - surface.vDegree + (uFirst ? second : first),
+                surface.controlPoints[0].length,
+                surface.vPeriodic
+            )
+            points.push(surface.controlPoints[ui][vi])
+            weights.push(surface.weights?.[ui]?.[vi] ?? 1)
+        }
+    }
+    const rational = weights.some((value) => Math.abs(value - weights[0]) > BsplineKnotInsertion.knotComparisonEpsilon(weights[0]))
+    const dimension = rational ? 4 : 3
+    // Flatten the poles in the same order and with the same products as the former flatMap,
+    // without per-pole temporary arrays: homogeneous (x*w, y*w, z*w, w) when rational.
+    const poles = []
+    for (let index = 0; index < points.length; index += 1) {
+        const point = points[index]
+        if (rational) {
+            const poleWeight = weights[index]
+            for (let axis = 0; axis < point.length; axis += 1) {
+                poles.push(point[axis] * poleWeight)
+            }
+            poles.push(poleWeight)
+        } else {
+            for (let axis = 0; axis < point.length; axis += 1) {
+                poles.push(point[axis])
+            }
+        }
+    }
+    BsplineSurfacePolynomial.applyEvaluationAtOffset(uFirst ? u : v, firstDegree, firstKnots, dimension * (secondDegree + 1), poles, 0)
+    BsplineSurfacePolynomial.applyEvaluationAtOffset(uFirst ? v : u, secondDegree, secondKnots, dimension, poles, 0)
+    const weight = rational ? poles[3] : 1
+    // Fresh result array: callers may retain the returned point.
+    return [poles[0] / weight, poles[1] / weight, poles[2] / weight]
+}
+
+/** Evaluates parameter grids on curves, swept surfaces, and revolutions. */
+export class BsplineCurveGrid {
+    /**
+     * Groups consecutive curve parameters by the active knot span.
+     * Cache the local polynomial once the span has at least two samples.
+     * A singleton uses direct evaluation from the expanded knot sequence.
+     * Normalize periodic parameters before selecting either path.
+     * @param {object} curve Curve descriptor with the parameterization used by this operation with `knotVector`, `degree`.
+     * @param {number[]} parameters Parameters used by the operation.
+     * @returns {unknown} Value produced by the current B-spline curve grid points.
+     */
+    static evaluateBsplineCurveGridPoints(curve, parameters) {
+        if (curve?.type !== 'bspline_curve' || !Array.isArray(parameters) || !parameters.length) {
+            return []
+        }
+        const adjusted = parameters.map((parameter) => BsplineAdaptorBoundary.normalizeBsplineCurveLocalParameter(curve, parameter))
+        const spans = adjusted.map((parameter, index) => BsplineSurfacePolynomial.locateCacheSpan(curve.knotVector, curve.degree, parameter, parameters[index]))
+        if (spans.some((span) => span === null)) {
+            return []
+        }
+        const result = new Array(parameters.length)
+        let first = 0
+        while (first < parameters.length) {
+            let last = first + 1
+            while (last < parameters.length && spans[last] === spans[first]) {
+                last++
+            }
+            const useCache = last - first >= 2
+            const spanStart = curve.knotVector[spans[first]]
+            const spanLength = curve.knotVector[spans[first] + 1] - spanStart
+            // Grid span selection retains the original parameter for epsilon. Cache
+            // construction independently locates the first adjusted parameter. Keep
+            // the cache block and its separately computed local coordinates.
+            for (let i = first; i < last; i++) {
+                result[i] = useCache
+                    ? BsplineCurve.evaluateCachedGridPoint(
+                          curve,
+                          adjusted[first],
+                          spanLength > 0 ? (adjusted[i] - spanStart) / spanLength : 0,
+                          adjusted[i]
+                      )
+                    : BsplineCurve.evaluateParametricPosition(curve, adjusted[i], { clampParameter: false }, spans[i])
+            }
+            first = last
+        }
+        return result
+    }
+
+    /**
+     * Applies extrusion grid evaluator's one curve batch followed by V translations.
+     * @param {object} surface Support surface descriptor for this operation with `basisCurve`, `extrusionVector`.
+     * @param {number[]} uParameters U parameters used by the operation.
+     * @param {number[]} vParameters V parameters used by the operation.
+     * @returns {unknown} Value produced by the current B-spline extrusion grid.
+     */
+    static evaluateBsplineExtrusionGrid(surface, uParameters, vParameters) {
+        const basis = BsplineCurveGrid.evaluateBsplineCurveGridPoints(surface.basisCurve, uParameters)
+        const direction = surface.extrusionVector
+        return basis.map((point) =>
+            vParameters.map((v) => [point[0] + v * direction[0], point[1] + v * direction[1], point[2] + v * direction[2]])
+        )
+    }
+
+    /**
+     * Applies revolution grid evaluator's one meridian batch followed by rotations.
+     * @param {object} surface Revolution with a B-spline meridian.
+     * @param {number[]} uParameters Rotation angles.
+     * @param {number[]} vParameters Meridian grid parameters.
+     * @returns {number[][][]} Independent grid points.
+     */
+    static evaluateBsplineRevolutionGrid(surface, uParameters, vParameters) {
+        const meridian = BsplineCurveGrid.evaluateBsplineCurveGridPoints(surface.basisCurve, vParameters)
+        return uParameters.map((u) => LineRevolutionGeometry.rotateRevolutionMeridian(surface, meridian, u))
+    }
+}
 
 /**
  * Evaluates a surface grid in consecutive blocks sharing one pair of knot spans.
@@ -301,4 +451,28 @@ function buildGridAxisStates(surface, parameters, axis) {
         first = last
     }
     return states
+}
+
+/**
+ * Returns the regular normal accepted by surface normal estimation, or null for its nonzero statuses.
+ *
+ * Check angular deviation only where the normal is regular. Select the knot side for
+ * first-order surface evaluation using machine precision. A strict span search
+ * or a cached polynomial can change this result. Singular and quasi-singular
+ * second-order estimates cannot trigger an angular link split.
+ *
+ * @param {object} surface B-spline surface descriptor in source units.
+ * @param {number[]} uv Surface parameter pair.
+ * @param {number} [workingScale=1] Source-to-working-unit scale.
+ * @returns {number[]|null} Regular unit normal, or null when the solver skips the angular test.
+ */
+export function evaluateBsplineRegularNormal(surface, uv, workingScale = 1) {
+    const state = CachedSurfaceEvaluation.evaluateLocalDerivativeState(resolveOrderedWorkingBsplineSurface(surface, workingScale), uv, {
+        clampUv: false,
+        derivativeOrder: 1
+    })
+    if (!state) {
+        return null
+    }
+    return regularNormalFromSurfaceTangents(state.tangentU, state.tangentV)
 }

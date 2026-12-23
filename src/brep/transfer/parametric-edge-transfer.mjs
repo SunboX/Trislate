@@ -1,15 +1,13 @@
-import { StepMeshingScope } from './private-step-meshing-scope.mjs'
+import { StepMeshingScope, resolveTransferredLineDirection } from './step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { StepEdgeParameters } from './edge-parameter.mjs'
 import { CurveGeometry } from '../surfaces/analytic/vector-utils.mjs'
-import { resolveClosedBsplineSeam } from '../curves/closed-curve-transfer.mjs'
-import { adjustPeriodicParameterRange } from '../curves/periodic-parameter-range.mjs'
-import { createPrivateBsplineCurvePointEvaluator } from '../surfaces/bspline/curves/private-curve-point-evaluator.mjs'
-import { resolveTransferredLineDirection } from './line-direction.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../../mesh/sampler/periodic/analytic-edge-domain.mjs'
-import { resolveStepNonperiodicConicWorkingRange } from './nonperiodic-conic-range.mjs'
-import { PlainCoordinates } from '../placement/plain-coordinates.mjs'
+import { resolveClosedBsplineSeam, adjustPeriodicParameterRange } from '../curves/curve-transfer.mjs'
+import { createPrivateBsplineCurvePointEvaluator } from '../surfaces/bspline/curves/step-curves.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../mesh/sampler/periodic/wire-domain.mjs'
+import { resolveStepNonperiodicConicWorkingRange } from './edge-ranges.mjs'
+import { PlainCoordinates } from '../placement/transforms.mjs'
 
 // Curve fields measured in document length units; STEP transfer multiplies each by the length factor.
 const LENGTH_FIELDS = ['radius', 'majorRadius', 'minorRadius', 'focalLength']

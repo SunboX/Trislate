@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildMultiFaceFixture } from '../helpers/multi-face-bspline-fixture.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { registerOwnedPcurveSampler } from '../../../src/mesh/sampler/pcurves/sampler-ownership.mjs'
+import { registerOwnedPcurveSampler } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
 
 test('leaving the owning STEP scope restores conservative evaluator rebuilding', () => {
     let evaluations = null

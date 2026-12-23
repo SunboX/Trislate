@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkStoredPcurveTransfer } from '../../../src/mesh/sampler/pcurves/stored/validation.mjs'
+import { checkStoredPcurveTransfer } from '../../../src/mesh/sampler/pcurves/stored/boundary.mjs'
 
 test('analytic stored pcurve validation uses reference unrestricted support domains', () => {
     const positions = [[0, 0, 0], [1, 0, 0]]

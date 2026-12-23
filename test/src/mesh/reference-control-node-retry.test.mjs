@@ -2,13 +2,12 @@ import { buildMultiwireBsplineFixture } from '../helpers/multiwire-bspline-fixtu
 import { buildRepeatedStepInstanceFixture } from '../helpers/repeated-step-instance-fixture.mjs'
 import { BsplineRefinementCandidates } from '../../../src/mesh/sampler/bspline/refinement/candidate-collection.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
-import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
+import { StructuredBsplinePolygon, readInteriorNodeEvaluationOrigins } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../../../src/index.mjs'
-import { readInteriorNodeEvaluationOrigins } from '../../../src/mesh/sampler/bspline/polygons/interior-node-allocation.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 for (const candidate of [[2, 2], [1, 1], [1, 2]]) {

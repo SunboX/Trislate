@@ -1,13 +1,13 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { StepEdgeParameters } from '../../../src/brep/transfer/edge-parameter.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs'
+import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

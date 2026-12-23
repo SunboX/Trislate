@@ -1,15 +1,18 @@
 import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
-import { DegeneratePcurveSamples } from '../bspline/projected-pcurves/projected-degenerate-samples.mjs'
-import { Hyperbola } from '../../../brep/surfaces/analytic/conics/hyperbola.mjs'
-import { Parabola } from '../../../brep/surfaces/analytic/conics/parabola.mjs'
+import { DegeneratePcurveSamples } from '../bspline/projected-pcurves/revolution-interpolation.mjs'
+import { Hyperbola, Parabola } from '../../../brep/surfaces/analytic/conics.mjs'
 import { RetainedOwnerPcurve } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
-import { TransferredEdgeRange } from '../../../brep/transfer/transferred-edge-parameter-range.mjs'
-import { EllipseSampleParameters } from '../sampling/ellipse-sample-parameters.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
+import {
+    EllipseSampleParameters,
+    CircleSampleParameters,
+    resolveProjectedAnalyticBoundaryIsoEndpoints,
+    resolveAnalyticBoundaryIsoSamples
+} from '../sampling/edge-sample-parameters.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { BsplineSampleParameters } from '../bspline/sample-parameters.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
-import { CircleSampleParameters } from '../sampling/circular-sample-parameters.mjs'
-import { CircularCurveParameters } from '../../../brep/curves/circular-point-parameter.mjs'
+import { CircularCurveParameters } from '../../../brep/curves/curve-projection.mjs'
 import { WorkingPoint } from '../geometry/working-point.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
@@ -19,19 +22,19 @@ import { PcurveInterpolation } from '../bspline/projected-pcurves/pcurve-interpo
 import { BsplinePcurveWalk } from '../bspline/projected-pcurves/projection-walk.mjs'
 import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { shouldRestartProjectedBsplineSurfaceWalkAtC0Knot } from '../bspline/projected-pcurves/continuation.mjs'
-import { normalizeClosedProjectionWalk } from '../bspline/projected-pcurves/closed-projection-walk.mjs'
-import { resolveTransferredLineDirection } from '../../../brep/transfer/line-direction.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/analytic-edge-domain.mjs'
-import { checkProjectedEndpointLineSamples } from '../bspline/projected-pcurves/endpoints/line-check.mjs'
-import { SQUARED_LINEAR_COINCIDENCE_TOLERANCE, resolveBsplineSurfaceCornerProjection } from '../bspline/projected-pcurves/endpoints/corner-cache.mjs'
-import { buildStoredPcurveEvaluation } from './stored/boundary.mjs'
-import { buildRetainedPcurveEvaluation } from './retained-pcurve-evaluation.mjs'
 import {
-    resolveProjectedAnalyticBoundaryIsoEndpoints,
-    resolveAnalyticBoundaryIsoSamples
-} from '../sampling/projected-analytic-boundary-iso.mjs'
-export { resolveProjectedAnalyticBoundaryIsoEndpoints } from '../sampling/projected-analytic-boundary-iso.mjs'
+    shouldRestartProjectedBsplineSurfaceWalkAtC0Knot,
+    normalizeClosedProjectionWalk
+} from '../bspline/projected-pcurves/extrusion-projection.mjs'
+import { resolveTransferredLineDirection } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/wire-domain.mjs'
+import { checkProjectedEndpointLineSamples } from '../bspline/projected-pcurves/endpoints/line-check.mjs'
+import {
+    SQUARED_LINEAR_COINCIDENCE_TOLERANCE,
+    resolveBsplineSurfaceCornerProjection
+} from '../bspline/projected-pcurves/endpoints/endpoint-cache.mjs'
+import { buildStoredPcurveEvaluation } from './stored/boundary.mjs'
+import { buildRetainedPcurveEvaluation } from './owner-pcurves.mjs'
 
 /** Projects analytic curves onto B-spline support and prepares their working pcurves. */
 export class AnalyticPcurveProjection {
@@ -912,5 +915,3 @@ export class AnalyticPcurveProjection {
         return curve.type === 'circle' ? AnalyticGeometry.evaluateCirclePoint(curve, parameter) : AnalyticGeometry.evaluateEllipsePoint(curve, parameter)
     }
 }
-
-export { resolvePeriodicAnalyticEdgeDomain } from '../periodic/analytic-edge-domain.mjs'

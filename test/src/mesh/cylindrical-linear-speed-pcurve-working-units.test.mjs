@@ -1,5 +1,5 @@
-import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { ProjectedPcurveEvaluation } from '../../../src/mesh/sampler/bspline/projected-pcurves/iso-pcurve.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reduceLargeAngle } from '../../../src/brep/surfaces/analytic/numeric/large-angle-reduction.mjs'
+import { reduceLargeAngle } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 
 test('large-angle reduction retains both parts when one or two leading fractional digits cancel', () => {
     // These binary64 angles lie within 10^-15 radians of 1,081,409 and 1,109,998 quarter-turns.

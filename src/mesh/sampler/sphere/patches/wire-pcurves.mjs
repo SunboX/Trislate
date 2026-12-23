@@ -1,10 +1,193 @@
-import { RetainedOwnerPcurve } from '../../../../brep/pcurves/retained-owner-pcurve.mjs'
+import { InverseTrigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { SphericalCircleProjection } from './boundaries/projected-circle-pcurves.mjs'
+import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
+import { EdgeSampleChainUtils } from '../../sampling/edge-sample-parameters.mjs'
+import { buildSurfaceFrontierChains, allocateSurfaceFrontier } from '../../triangulation/mutable-triangle-edge-index.mjs'
+import { BsplineWireShifts } from '../../bspline/wires/shifts.mjs'
+import { SphericalCircleProjection, SphericalCircleTransfer } from './boundaries/circle-transfer.mjs'
+import { RetainedOwnerPcurve } from '../../../../brep/pcurves/retained-owner-pcurve.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
-import { projectBsplineEdgePcurve } from '../../bspline/rails/edge-pcurve.mjs'
-import { describeProjectionLine } from '../../sampling/projected-line-samples.mjs'
-import { fixSphericalWireShifts } from './wire-shifts.mjs'
+import { projectBsplineEdgePcurve } from '../../bspline/rails/rail-pcurves.mjs'
+import { describeProjectionLine, sampleProjectedLineEdge } from '../../sampling/projected-line-samples.mjs'
+import { AnalyticCurveTessellation } from '../../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
+import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
+import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
+import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
+import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
+import { NumericOrder } from '../../../../runtime/data-utils.mjs'
+import { SphericalPoleSeam, buildSphericalPoleMeridian, SphericalSeam } from './boundaries/periodic-seams.mjs'
+import { SphericalEdgeAmplification } from '../edge-amplification.mjs'
+import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
+import { SphericalTriangles, sampleSphericalNaturalBoundary } from './triangles.mjs'
+import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
+import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
+
+/** Heals spherical wires and restores required degenerate pole edges. */
+export class SphericalWireHealing {
+    static #MIN_NORMAL_DOUBLE = 2.2250738585072014e-308
+    static #LINEAR_COINCIDENCE_TOLERANCE = 1e-7
+    static #UV_COINCIDENCE_TOLERANCE = 1e-9
+
+    /**
+     * Builds physical spherical wire edges before the mesh model healer joins their endpoints.
+     *
+     * Degenerate edge repair inserts a two-point pcurve between distinct pole branches.
+     * Wire ordering then orders all physical edges, including that degenerate edge;
+     * Mesh boundary repair copies neighboring sampled endpoint UVs only after this stage.
+     * @param {object[][]} chains Source-oriented circular pcurve sample chains.
+     * @param {object} face Face and bound orientation.
+     * @param {object} surface Spherical support.
+     * @param {object} settings Working precision and unit scale.
+     * @returns {object[][]} Ordered, healed physical edge sample chains.
+     */
+    static healWire(chains, face, surface, settings) {
+        const reverse = (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+        const oriented = reverse
+            ? chains
+                  .slice()
+                  .reverse()
+                  .map((chain) => chain.slice().reverse())
+            : chains
+        const physical = SphericalWireHealing.insertDegeneratedEdges(oriented, surface, settings)
+        const healed = EdgeSampleChainUtils.healOrderedWire(EdgeSampleChainUtils.orderConnectedWire(physical))
+        const sourceEdgeByChain = new Map(oriented.map((chain, index) => [
+            chain, face.bounds[0].edges[reverse ? chains.length - 1 - index : index]
+        ]))
+        const result = healed.map((chain) => chain.samples)
+        Object.defineProperty(result, 'computedFrontierChains', {
+            value: buildSurfaceFrontierChains(physical, healed, sourceEdgeByChain)
+        })
+        return result
+    }
+
+    /**
+     * Inserts pole branches into an already oriented physical wire before seam detection.
+     * @param {unknown[][]} chains Ordered edge sample chains for the current wire.
+     * @param {object} surface Support surface descriptor for this operation.
+     * @param {object} settings Meshing settings for the current face or occurrence.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    static insertDegeneratedEdges(chains, surface, settings) {
+        return chains.flatMap((chain, index) => {
+            const previous = chains[(index + chains.length - 1) % chains.length].at(-1)
+            const first = chain[0]
+            // Insert the degenerate edge immediately
+            // before the current edge. At the closing junction this changes the wire's
+            // first stored edge and therefore every frontier node/link allocation ID.
+            return SphericalWireHealing.shouldInsertDegeneratedEdge(surface, previous, first, settings) ? [[previous, first], chain] : [chain]
+        })
+    }
+
+    /**
+     * Applies the spherical missing-degenerate-edge branch of wire degeneracy check.
+     *
+     * The pole proximity checks use the transferred repair precision and vertex tolerance.
+     * Degeneracy test checks the surface images of both UV endpoints and
+     * their midpoint, then compares their parameter span using the adaptor's unit resolution.
+     * Its factor 10 and final precision-resolution guard come directly from wire degeneracy check.
+     * @param {object} surface Spherical support.
+     * @param {object} first Previous physical edge's endpoint sample.
+     * @param {object} second Next physical edge's endpoint sample.
+     * @param {object} settings Working precision and unit scale.
+     * @returns {boolean} Whether wire repair inserts a physical pole bridge.
+     */
+    static shouldInsertDegeneratedEdge(surface, first, second, settings) {
+        if (surface?.type !== 'sphere' || !first?.position || !second?.position) {
+            return false
+        }
+        const scale = LengthUnitUtils.workingUnitScale(Number(settings?.lengthUnitScale) || 1)
+        const precision = (Number(settings?.repairPrecision) || SphericalWireHealing.#LINEAR_COINCIDENCE_TOLERANCE / scale) * scale
+        // STEP-created vertices retain linear tolerance in the transferred document unit.
+        const vertexTolerance = SphericalWireHealing.#LINEAR_COINCIDENCE_TOLERANCE
+        const gapPrecision = Math.max(precision, vertexTolerance)
+        const singularPrecision = precision < vertexTolerance ? 2 * vertexTolerance : precision
+        if (SphericalWireHealing.#distance(first.position, second.position) * scale > gapPrecision) {
+            return false
+        }
+        const poles = [-1, 1].map((sign) => surface.origin.map((value, axis) => value + sign * surface.radius * surface.zAxis[axis]))
+        if (!poles.some((pole) => SphericalWireHealing.#distance(second.position, pole) * scale <= singularPrecision)) {
+            return false
+        }
+        const middleUv = first.uv.map((value, axis) => 0.5 * (value + second.uv[axis]))
+        const points = [first.uv, second.uv, middleUv].map((uv) => AnalyticGeometry.evaluateSurface(surface, uv).position)
+        let max3d = Math.max(SphericalWireHealing.#distance(points[0], points[1]), SphericalWireHealing.#distance(points[2], points[0]), SphericalWireHealing.#distance(points[2], points[1])) * scale
+        if (max3d > singularPrecision) {
+            return false
+        }
+        const radius = surface.radius * scale
+        const unitResolution = SphericalWireHealing.#resolution(radius, 1)
+        if (unitResolution < SphericalWireHealing.#UV_COINCIDENCE_TOLERANCE) {
+            return false
+        }
+        const du = Math.abs(first.uv[0] - second.uv[0]) / unitResolution
+        const dv = Math.abs(first.uv[1] - second.uv[1]) / unitResolution
+        max3d *= 10
+        if (!(du * du + dv * dv > max3d * max3d)) {
+            return false
+        }
+        const dx = first.uv[0] - second.uv[0],
+            dy = first.uv[1] - second.uv[1]
+        return Math.sqrt(dx * dx + dy * dy) > SphericalWireHealing.#resolution(radius, precision) + SphericalWireHealing.#MIN_NORMAL_DOUBLE
+    }
+
+    /**
+     * Applies the spherical surface evaluator U/V resolution conversion.
+     * @param {number} radius Radius used by the operation.
+     * @param {number} precision Threshold in the current coordinate space.
+     * @returns {number} Value.
+     */
+    static #resolution(radius, precision) {
+        const ratio = radius > SphericalWireHealing.#LINEAR_COINCIDENCE_TOLERANCE ? precision / (2 * radius) : 0
+        return ratio <= 1 ? 2 * InverseTrigonometry.asin(ratio) : Math.PI * 2
+    }
+
+    /**
+     * Computes 3D distance in component order.
+     * @param {number[]} a First sequence in the calculation.
+     * @param {number[]} b Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #distance(a, b) {
+        const dx = a[0] - b[0],
+            dy = a[1] - b[1],
+            dz = a[2] - b[2]
+        return Math.sqrt(dx * dx + dy * dy + dz * dz)
+    }
+}
+
+/**
+ * Applies the shared periodic wire shift correction replay to spherical stored pcurves.
+ * Its two-singularity meridian branch translates one side of a spherical
+ * lune by a period; skipping that branch selects the opposite hemisphere.
+ * @param {object[]} edges Published source occurrences.
+ * @param {object[][]} chains Samples with retained spherical pcurve evaluators.
+ * @param {object} surface Spherical support.
+ * @param {object} settings Tolerance and working units.
+ * @param {boolean} reverseWire Forward-face wire traversal.
+ * @returns {object[][]} Translated stored curves in original occurrence order.
+ */
+function fixSphericalWireShifts(edges, chains, surface, settings, reverseWire) {
+    const shifted = BsplineWireShifts.fix(
+        edges,
+        chains.map((chain) =>
+            chain.map((sample) => ({
+                ...sample,
+                pcurve: sample.projectedUvEvaluator.surfacePcurve
+            }))
+        ),
+        surface,
+        settings,
+        reverseWire
+    )
+    return shifted.map((chain) => {
+        const evaluator = SphericalCircleProjection.createSphericalPcurveEvaluator(chain[0].pcurve)
+        return chain.map((sample) => ({ ...sample, projectedUvEvaluator: evaluator }))
+    })
+}
 
 /** Builds and retains owner pcurves for spherical wires. */
 export class SphericalWirePcurves {
@@ -144,4 +327,612 @@ export class SphericalWirePcurves {
         }
         return fixSphericalWireShifts(bound.edges, chains, surface, settings, reverseWire)
     }
+}
+
+/** Applies spherical mixed corner samples and mesh connectivity. */
+export class SphericalMixedCorners {
+    /**
+     * Rebuilds one spherical-triangle trim loop from arc-aware circular edge samples.
+     *
+     * The generic circle sampler uses a face-agnostic fixed segment bucket that over-samples very small
+     * spherical corner caps. The mesher tracks the actual trim sweep and projected-pcurve
+     * deflection on sphere-only triangular faces, so short arcs retain only their required points while
+     * quarter-sphere corners still keep their denser frontier.
+     *
+     * @param {object} face Face descriptor.
+     * @param {object} surface Spherical surface descriptor.
+     * @param {{angularDeflection: number}} settings Meshing settings.
+     * @returns {{position: number[], uv: number[]}[]} Oriented spherical trim loop.
+     * @internal
+     */
+    static sampleTriangularBoundaryLoop(face, surface, settings) {
+        const edges = face?.bounds?.[0]?.edges ?? []
+        if (face?.bounds?.length !== 1 || edges.length < 2 || edges.some((edge) => edge.curveType !== 'CIRCLE')) {
+            return []
+        }
+
+        const projectionSettings = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
+        const chains = []
+        // STEP transfer generates pcurves in the translated wire's traversal order.
+        // Pcurve construction's endpoint cache affects subsequent periodic projections.
+        const projectionOrder = edges.map((unused, index) => index)
+        if ((face.sameSense !== false) !== (face.bounds[0].sameSense !== false)) {
+            projectionOrder.reverse()
+        }
+        for (const edgeIndex of projectionOrder) {
+            const edge = edges[edgeIndex]
+            const circle = AnalyticGeometry.describeCurve(edge.curve)
+            if (circle?.type !== 'circle') {
+                return []
+            }
+
+            const edgeSamples =
+                surface?.type === 'sphere'
+                    ? SphericalCircleProjection.sampleProjectedCircleEdgeSamples(edge, circle, surface, projectionSettings)
+                    : AnalyticCurveTessellation.sampleCircleWithCount(
+                          circle,
+                          edge.start,
+                          SphericalMixedCorners.#resolveTriangularCircleSegmentCount(edge, circle, settings, surface),
+                          false,
+                          edge.end
+                      ).map((position) => ({ position, uv: AnalyticGeometry.projectToSurface(surface, position) }))
+            chains[edgeIndex] = edgeSamples
+        }
+        // Topology repair visits the wire on the forward face. Its traversal determines
+        // the sequence of whole-pcurve translations; opposite translations still
+        // leave observable rounding in the stored B-spline poles.
+        const forwardChains = (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+            ? chains.toReversed().map((chain) => chain.toReversed())
+            : chains
+        SphericalProjectionContext.alignSphericalPcurveWire(forwardChains, surface, settings)
+        const healedChains = SphericalWireHealing.healWire(chains, face, surface, settings)
+        const samples = []
+        for (const edgeSamples of healedChains) {
+            for (let pointIndex = 0; pointIndex < edgeSamples.length; pointIndex += 1) {
+                const sample = edgeSamples[pointIndex]
+                if (
+                    samples.length > 0 &&
+                    PlanarGeometry.pointsEqual(samples.at(-1).position, sample.position) &&
+                    !SphericalMixedCorners.#shouldPreserveAdjacentSphericalSingularUvBranches(surface, samples.at(-1), sample, settings)
+                ) {
+                    continue
+                }
+                samples.push(sample)
+            }
+        }
+
+        if (
+            samples.length > 1 &&
+            PlanarGeometry.pointsEqual(samples[0].position, samples.at(-1).position) &&
+            !SphericalMixedCorners.#shouldPreserveAdjacentSphericalSingularUvBranches(surface, samples.at(-1), samples[0], settings)
+        ) {
+            samples.pop()
+        }
+        const boundary = PlanarGeometry.orientLoopSamples(samples, 1)
+        boundary.projectedChains = chains
+        boundary.retainedPhysicalChains = healedChains
+        boundary.computedFrontierChains = healedChains.computedFrontierChains
+        boundary.computedRangeUvs = healedChains.flatMap((chain) => chain.map((sample) => sample.uv.slice()))
+        return boundary
+    }
+
+    /**
+     * Resolves the ordered segment count for one spherical triangle trim arc.
+     *
+     * @param {object} edge Circular trim edge.
+     * @param {{radius: number}} circle Circle descriptor.
+     * @param {{angularDeflection: number}} settings Meshing settings.
+     * @param {object|null} [surface=null] Spherical support surface descriptor.
+     * @returns {number} Arc segment count.
+     * @private
+     */
+    static #resolveTriangularCircleSegmentCount(edge, circle, settings, surface = null) {
+        const arcAngle = Math.abs(CircularRailSampling.estimateArcAngle(edge, circle))
+        const baseCount = CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, arcAngle, settings)
+        if (edge?.sourceKind !== 'curve_bounded_surface' || surface?.type !== 'sphere') {
+            return baseCount
+        }
+
+        return Math.max(baseCount, SphericalMixedCorners.#resolveProjectedSphericalCircleSegmentCount(edge, circle, surface, settings, baseCount))
+    }
+
+    /**
+     * Reports whether adjacent pcurves reach one spherical pole through distinct UV branches.
+     *
+     * The solver inserts a degenerate-on-surface boundary segment between those branches. Ordinary shared
+     * edge endpoints continue to collapse to the first vertex inserted into the face data structure.
+     *
+     * @param {object} surface Spherical support surface.
+     * @param {{position: number[], uv: number[]}} first First endpoint sample.
+     * @param {{position: number[], uv: number[]}} second Second endpoint sample.
+     * @param {{modelPrecision?: number}} settings Meshing settings.
+     * @returns {boolean} Whether both UV representatives must remain in the boundary.
+     * @private
+     */
+    static #shouldPreserveAdjacentSphericalSingularUvBranches(surface, first, second, settings) {
+        return SphericalWireHealing.shouldInsertDegeneratedEdge(surface, first, second, settings)
+    }
+
+    /**
+     * Resolves the projected-pcurve boundary count for a curve-bounded spherical arc.
+     *
+     * Curve-bounded surface triangles do not arrive with stored topological pcurves. The solver starts
+     * from the 3D circular arc split, then applies the curve-on-surface midpoint deflection test on the
+     * projected spherical pcurve. Counting the retained parameters from that generic split keeps both
+     * the point budget and non-uniform boundary distribution aligned with the solver.
+     *
+     * @param {object} edge Circular trim edge.
+     * @param {object} circle Circle descriptor.
+     * @param {object} surface Spherical surface descriptor.
+     * @param {{linearDeflection: number, angularDeflection: number, minimumCurveLength?: number}} settings Meshing settings.
+     * @param {number} baseCount Angular fallback segment count.
+     * @returns {number} Segment count for the projected spherical boundary.
+     * @private
+     */
+    static #resolveProjectedSphericalCircleSegmentCount(edge, circle, surface, settings, baseCount) {
+        return Math.max(baseCount, SphericalCircleProjection.resolveProjectedCircleParameters(edge, circle, surface, settings).length - 1)
+    }
+}
+
+const PERIOD = Math.PI * 2
+
+/**
+ * Copies and tessellates shell assembly's circular edge intervals at a periodic cut.
+ * The stored pcurve basis survives trimming; its coefficients move by a whole
+ * period, and each replacement edge receives an independent circular polygon.
+ * @param {object[]} samples Original oriented circular polygon.
+ * @param {object} circle Source circle descriptor.
+ * @param {object} surface Spherical support.
+ * @param {number} seam shell assembly's lower U grid coordinate.
+ * @param {object} settings Transfer and deflection settings.
+ * @param {object|null} [later=null] Subsequent shell-owner replacements.
+ * @returns {{samples: object[], reversed: boolean}[]} Stored replacement polygons in traversal order.
+ */
+function splitPeriodicSphericalCircle(samples, circle, surface, seam, settings, later = null) {
+    const physical = resolveSphericalCircleIntervals(samples, seam, surface, settings, later)
+    const { reversed } = physical
+    const scale = Number(settings.lengthUnitScale) || 1
+    const workingCircle = { ...circle, origin: circle.origin.map((value) => value * scale), radius: circle.radius * scale }
+    return physical.pieces.map(({ sourceDomain: [sourceFirst, sourceLast], domain: [first, last], pcurve, vertices, shift, wasCut }) => {
+        if (!wasCut && shift === 0) {
+            // An uncut edge keeps its original polygon and adaptor history.
+            return { reversed, samples: reversed ? samples.toReversed() : samples }
+        }
+        const evaluator = SphericalCircleProjection.createSphericalPcurveEvaluator(pcurve)
+        const stored = evaluator.surfacePcurve
+        /**
+         * Evaluates local position evaluation at actual trim boundaries and the cache inside.
+         * @param {number} parameter Parameter on the input curve, in its own parameterization.
+         * @returns {unknown} Evaluated [u, v] coordinates on the owning support.
+         */
+        const evaluateUv = (parameter) =>
+            stored.type === 'line' ? evaluator(parameter) : BsplineCurve.evaluateAdaptorPoint(stored, parameter, [first, last]).slice(0, 2)
+        let parameters
+        if (!wasCut) {
+            parameters = NumericOrder.ascending(samples.map((sample) => sample.parameter))
+        } else {
+            // Wire splitting along a line creates independent topological edges, each with its own endpoint deflection.
+            const [start, end] = vertices
+            const childSettings = resolveEdgeEndpointDeflectionSettings({ start, end }, circle, settings, [first, last])
+            const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, last - first, childSettings)
+            const step = (last - first) / count
+            parameters = []
+            for (let index = 0, parameter = first; index < count; index += 1, parameter += step) {
+                parameters.push(parameter)
+            }
+            parameters.push(last)
+            parameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(parameters, circle, surface, childSettings, {
+                evaluation: { evaluateUv: evaluator.evaluateRaw }
+            })
+        }
+        return {
+            reversed,
+            samples: parameters.map((parameter) => {
+                const sourceParameter = parameter === first ? sourceFirst : parameter === last ? sourceLast : parameter
+                const originalSample = samples.find((sample) => sample.parameter === sourceParameter)
+                let position = parameter === first ? vertices[0] : parameter === last ? vertices[1] : originalSample?.position
+                if (!position) {
+                    position = AnalyticGeometry.evaluateCirclePoint(circle, parameter)
+                    WorkingPoint.retain(position, AnalyticGeometry.evaluateCirclePoint(workingCircle, parameter), scale)
+                }
+                return {
+                    position,
+                    uv: evaluateUv(parameter),
+                    parameter,
+                    projectedUvEvaluator: evaluator,
+                    compositionLineParameter: physical.intersections.find((entry) => entry.parameter === sourceParameter)?.lineParameter
+                }
+            })
+        }
+    })
+}
+
+/**
+ * Transfers shell assembly's intersection ranges and placed pcurve copies before edge discretization.
+ * Both incident faces read these coefficients irrespective of their meshing deflection.
+ * @param {object[]} samples Oriented samples or endpoints carrying the original stored curve.
+ * @param {number} seam Periodic grid lower bound.
+ * @param {object} surface Spherical support in source units.
+ * @param {object} settings Transfer scale and precision.
+ * @param {object|null} [later=null] Subsequent shell-owner replacements.
+ * @returns {object} Source intersections and transferred children in traversal order.
+ */
+export function resolveSphericalCircleIntervals(samples, seam, surface, settings, later = null) {
+    const original = samples[0].projectedUvEvaluator.surfacePcurve
+    const domain = [samples[0].parameter, samples.at(-1).parameter].sort((a, b) => a - b)
+    const reversed = samples[0].parameter > samples.at(-1).parameter
+    const intersections = CylinderSplineCuts.resolvePeriodicPcurveIntersections(original, domain, seam)
+    const cuts = [domain[0], ...intersections.map((entry) => entry.parameter), domain[1]].sort((a, b) => a - b)
+    const unique = cuts.filter((value, index) => index === 0 || value - cuts[index - 1] > 1e-9)
+    const intervals = unique.slice(1).map((last, index) => [unique[index], last])
+    const positions = new Map([[samples[0].parameter, samples[0].position], [samples.at(-1).parameter, samples.at(-1).position]])
+    const scale = Number(settings.lengthUnitScale) || 1
+    const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+    for (const hit of intersections) {
+        // Shell assembly creates the cut vertex on the surface before translating the new pcurves.
+        const uv = samples[0].projectedUvEvaluator.evaluateRaw(hit.parameter)
+        const position = AnalyticGeometry.evaluateSurface(surface, uv).position
+        WorkingPoint.retain(position, AnalyticGeometry.evaluateSurface(workingSurface, uv).position, scale)
+        positions.set(hit.parameter, position)
+    }
+    let pieces = intervals.map(([sourceFirst, sourceLast]) => {
+        // Wire splitting passes fractional parameters through edge range copy.
+        // The copied range controls tessellation, while the original intersection
+        // still identifies the shared vertex and its line parameter.
+        const copied =
+            intervals.length > 1
+                ? PeriodicReplacementRange.copyPeriodicPcurveRange(original, domain, [sourceFirst, sourceLast], PERIOD)
+                : { domain: [sourceFirst, sourceLast], pcurve: original }
+        const [first, last] = copied.domain
+        const pcurve = { ...copied.pcurve, domain: [first, last] }
+        const evaluator = SphericalCircleProjection.createSphericalPcurveEvaluator(pcurve)
+        const middleU = evaluator.evaluateRaw(0.5 * (first + last))[0]
+        const difference = middleU - (seam + PERIOD / 2)
+        const shift =
+            Math.abs(difference) <= PERIOD / 2 ? 0 : (difference > 0 ? -PERIOD : PERIOD) * Math.floor(Math.abs(difference) / PERIOD + 0.5)
+        if (shift) {
+            evaluator.translate([shift, 0])
+        }
+        return {
+            sourceDomain: [sourceFirst, sourceLast],
+            domain: [first, last],
+            vertices: [positions.get(sourceFirst), positions.get(sourceLast)],
+            pcurve: evaluator.surfacePcurve,
+            shift,
+            wasCut: intervals.length > 1
+        }
+    })
+    pieces = PeriodicReplacementRange.applyCircleRangeReplacements(pieces, later)
+    return { reversed, intersections, positions, pieces: reversed ? pieces.reverse() : pieces }
+}
+
+/**
+ * Composes open circular and B-spline sphere wires from their stored pcurves.
+ * Shell assembly cuts each physical curve before discretization and allocates both
+ * occurrences of the shared pole seam together, independently of classifier traversal.
+ * @param {object} face Original single-bound face.
+ * @param {object} surface Spherical support.
+ * @param {object} settings Transfer and meshing settings.
+ * @param {object[][]} chains Original source-oriented pcurve polygons before mesh healing.
+ * @returns {object[]} Classifier loop carrying physical frontier chains, or an unsupported wire.
+ */
+export function buildPeriodicSphericalWire(face, surface, settings, chains) {
+    if (!chains?.length || chains.some((chain) => !chain[0]?.projectedUvEvaluator)) {
+        return []
+    }
+    const reverseWire = (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+    const order = chains.map((unused, index) => index)
+    if (reverseWire) {
+        order.reverse()
+    }
+    const winding = order.reduce((sum, index) => {
+        const chain = chains[index]
+        return sum + (chain.at(-1).uv[0] - chain[0].uv[0]) * (reverseWire ? -1 : 1)
+    }, 0)
+    if (Math.abs(Math.abs(winding) - PERIOD) >= 0.1 * PERIOD) {
+        return []
+    }
+    const rangeU = SphericalPoleSeam.resolveWirePoleSeamRange(order.map((index) => {
+        const chain = chains[index]
+        return chain[0].projectedUvEvaluator.evaluateRaw(chain[reverseWire ? 0 : chain.length - 1].parameter)[0]
+    }))
+    const seam = rangeU[0]
+    const pieces = order.flatMap((index) => {
+        const edge = face.bounds[0].edges[index]
+        const curve = AnalyticGeometry.describeCurve(edge.curve)
+        const oriented = reverseWire ? chains[index].toReversed() : chains[index]
+        if (curve.type === 'circle') {
+            const later = SphericalCircleTransfer.resolveLaterSphericalCircleReplacements(edge, curve, face.id, settings)
+            return splitPeriodicSphericalCircle(oriented, curve, surface, seam, settings, later).map((piece) => ({ ...piece, edge, curve }))
+        }
+        const reversed = oriented[0].parameter > oriented.at(-1).parameter
+        const samples = oriented.toSorted((first, last) => first.parameter - last.parameter).map((sample) => ({
+            ...sample,
+            pcurve: sample.projectedUvEvaluator.surfacePcurve
+        }))
+        const chain = { edge, curve, reversed, samples, domain: [samples[0].parameter, samples.at(-1).parameter] }
+        return CylinderSplineCuts.splitPeriodicCylinderSplineChain(chain, seam, surface, settings) ?? []
+    })
+    if (globalThis.process?.env?.TRACE_CAD_SPHERICAL_PERIODIC_FACE_ID === String(face.id)) {
+        console.error('TRACE_SPHERICAL_PERIODIC_PIECES', JSON.stringify({ faceId: face.id, winding, seam,
+            pieces: pieces.map((piece) => ({ reversed: piece.reversed,
+                endpoints: [piece.samples[0].uv, piece.samples.at(-1).uv],
+                domain: [piece.samples[0].parameter, piece.samples.at(-1).parameter] })) }))
+    }
+    if (!pieces.length) {
+        return []
+    }
+    const physical = []
+    const classifier = []
+    let inserted = false
+    for (const [index, piece] of pieces.entries()) {
+        physical.push(piece)
+        classifier.push(piece)
+        const next = pieces[(index + 1) % pieces.length]
+        const end = piece.samples[piece.reversed ? 0 : piece.samples.length - 1]
+        const start = next.samples[next.reversed ? next.samples.length - 1 : 0]
+        if (Math.abs(Math.abs(end.uv[0] - start.uv[0]) - PERIOD) >= 1e-7) {
+            continue
+        }
+        const meridian = buildSphericalPoleMeridian(surface, settings, seam, end, start, Math.sign(winding) * Math.PI / 2, rangeU)
+        if (!meridian) {
+            return []
+        }
+        physical.push(...meridian.physical)
+        classifier.push(...meridian.classifier)
+        inserted = true
+    }
+    if (!inserted) {
+        return []
+    }
+    const healed = EdgeSampleChainUtils.healOrderedWire(classifier)
+    classifier.forEach((chain, index) => { chain.samples = healed[index].samples })
+    const boundary = classifier.flatMap((chain) => (chain.reversed ? chain.samples.toReversed() : chain.samples).slice(0, -1))
+    Object.defineProperty(boundary, 'surfaceDomain', { value: { uDomain: rangeU, vDomain: [-Math.PI / 2, Math.PI / 2] } })
+    Object.defineProperty(boundary, 'computedFrontierChains', { value: physical })
+    Object.defineProperty(boundary, 'classifierChains', { value: classifier })
+    return boundary
+}
+
+/**
+ * Applies a mixed circular/B-spline spherical trim using the stored pcurves and range nodes.
+ *
+ * The same boundary pipeline applies independently of the number of retained edge samples.
+ * Node insertion determines the surviving candidates and frontier connectivity.
+ * @param {object} face Single-wire spherical face.
+ * @param {object} surface Spherical support surface.
+ * @param {object} settings Meshing and projection settings.
+ * @param {object[]|null} [preparedBoundary=null] Previously healed classifier boundary.
+ * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sample or an empty result.
+ */
+export function sampleMixedSphericalTrim(face, surface, settings, preparedBoundary = null) {
+    if (SphericalEdgeAmplification.hasSphericalAmplificationFailure(face, settings)) {
+        return PlanarGeometry.createEmptySample()
+    }
+    const boundary = preparedBoundary ?? buildMixedSphericalTrimBoundary(face, surface, settings)
+    if (boundary.length < 3) {
+        return PlanarGeometry.createEmptySample()
+    }
+    const naturalBoundary = sampleSphericalNaturalBoundary(face, surface, settings, boundary)
+    if (naturalBoundary) {
+        return naturalBoundary
+    }
+    surface = boundary.surfaceDomain ? { ...surface, ...boundary.surfaceDomain } : surface
+    const boundaryUvs = boundary.map((sample) => sample.uv)
+    const interiorUvs = SphericalTriangles.resolveSurfaceNodeSourceUvs(boundaryUvs, surface, settings)
+    if (!interiorUvs) {
+        return PlanarGeometry.createEmptySample()
+    }
+    const geometryScale = SphericalSeam.resolveSeamGeometryScale(surface, boundaryUvs, settings)
+    const allocated = allocateSurfaceFrontier(boundary.computedFrontierChains, geometryScale)
+    const frontier = allocated?.samples ?? boundary
+    const traceMesh = globalThis.process?.env?.TRACE_CAD_SPHERICAL_MIXED_MESH_FACE_ID === String(face.id)
+    const triangulation = StructuredBsplinePolygon.triangulateConstrainedDelaunayPolygon(
+        frontier.map((sample) => sample.uv),
+        interiorUvs,
+        {
+            constraintMode: 'replay',
+            retainReplayState: traceMesh,
+            // Delaunay triangulation heap-sorts the initial frontier by U + V.
+            boundaryInsertionOrder: 'sum',
+            geometryScale,
+            interiorInsertionOrder: 'sum',
+            preserveReplayTriangleOrder: true,
+            constraintEdges: allocated?.links,
+            constraintBoundaryEdges: allocated?.links,
+            debugBoundaryReplay: traceMesh,
+            collectReplayOutcomes: traceMesh,
+            collectReplayDetails: traceMesh
+        }
+    )
+    if (traceMesh) {
+        console.error(
+            'TRACE_SPHERICAL_MIXED_MESH',
+            JSON.stringify({
+                faceId: face.id,
+                boundary,
+                interiorUvs,
+                geometryScale,
+                surface,
+                scale: settings.lengthUnitScale,
+                frontier: frontier.map((sample) => ({
+                    parameter: sample.parameter,
+                    position: sample.position,
+                    uv: sample.uv,
+                    working: WorkingPoint.read(sample.position, Number(settings.lengthUnitScale) || 1)
+                })),
+                triangulation,
+                chains: boundary.computedFrontierChains?.map((chain) => ({
+                    id: chain.edge?.id,
+                    reversed: chain.reversed,
+                    pcurve: chain.samples[0]?.pcurve ?? chain.evaluateUv?.surfacePcurve,
+                    samples: chain.samples.map((sample) => ({ parameter: sample.parameter, uv: sample.uv }))
+                }))
+            })
+        )
+    }
+    const retained = SphericalTriangles.collectReplayNodes(triangulation, frontier.length)
+    const scale = Number(settings.lengthUnitScale) || 1
+    const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+    const workingUnitPositions = retained.positions.map((uv, index) =>
+        frontier[index]
+            ? (WorkingPoint.read(frontier[index].position, scale) ?? frontier[index].position.map((value) => value * scale))
+            : AnalyticGeometry.evaluateSurface(workingSurface, retained.nodeEvaluationUvs?.[index] ?? uv).position
+    )
+    const sample = DelaunayTriangles.buildTrimmedSurfacePolygonSample(
+        surface,
+        face.sameSense,
+        frontier,
+        retained,
+        null,
+        // Mesh generation identifies pole branches by UV, even at coincident XYZ.
+        // Keep the allocated nodes and the parametric winding through serialization.
+        { triangleOrientation: 'parametric-winding', preserveVertices: true }
+    )
+    // Mesh generation binds all frontier slots before triangle traversal appends live
+    // interiors. A later cavity can leave a registered boundary node unused.
+    return { ...sample, workingUnitPositions, retainedBoundaryVertexCount: frontier.length }
+}
+
+/**
+ * Builds the healed classifier frontier for one mixed spherical wire.
+ *
+ * Wire repair translates whole stored pcurves across periodic seams. Mesh repair then
+ * copies the closest neighboring endpoint UVs in face-oriented wire order. Finally,
+ * Wire point collection excludes each oriented chain's final point;
+ * this healed frontier also supplies the range splitter's bounds.
+ * @param {object} face Single-wire face descriptor.
+ * @param {object} surface Spherical support surface.
+ * @param {object} settings Meshing and projection settings.
+ * @returns {{position: number[], uv: number[]}[]} Classifier loop.
+ */
+export function buildMixedSphericalTrimBoundary(face, surface, settings) {
+    const edges = face?.bounds?.[0]?.edges ?? []
+    if (
+        surface?.type !== 'sphere' ||
+        face?.bounds?.length !== 1 ||
+        edges.length === 0 ||
+        edges.some((edge) => !['LINE', 'CIRCLE', 'B_SPLINE_CURVE_WITH_KNOTS'].includes(edge.curveType))
+    ) {
+        return []
+    }
+
+    const projectionSettings = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
+    let chains = []
+    const projectionOrder = edges.map((unused, index) => index)
+    if ((face.sameSense !== false) !== (face.bounds[0].sameSense !== false)) {
+        projectionOrder.reverse()
+    }
+    for (const edgeIndex of projectionOrder) {
+        const edge = edges[edgeIndex]
+        if (edge.curveType === 'LINE') {
+            const line = describeProjectionLine(edge, projectionSettings)
+            const evaluator =
+                line && SphericalCircleProjection.buildProjectedAnalyticUvEvaluator(line.sourceCurve, surface, ...line.domain, projectionSettings)
+            chains[edgeIndex] = evaluator
+                ? sampleProjectedLineEdge(edge, surface, projectionSettings, evaluator.surfacePcurve, { evaluator })
+                : []
+            continue
+        }
+        if (edge.curveType === 'CIRCLE') {
+            chains[edgeIndex] = SphericalCircleProjection.sampleProjectedCircleEdgeSamples(
+                edge,
+                AnalyticGeometry.describeCurve(edge.curve),
+                surface,
+                projectionSettings
+            )
+            continue
+        }
+        const samples = BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, projectionSettings)
+        const pcurve = samples[0]?.pcurve
+        if (pcurve) {
+            const evaluator = SphericalCircleProjection.createSphericalPcurveEvaluator(pcurve)
+            for (const sample of samples) {
+                sample.projectedUvEvaluator = evaluator
+            }
+        }
+        chains[edgeIndex] = samples
+    }
+    if (chains.some((chain) => chain.length < 2)) {
+        return []
+    }
+    chains = fixSphericalWireShifts(
+        edges,
+        chains,
+        surface,
+        settings,
+        (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+    )
+
+    const wireReversed = (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+    const orientedChains = wireReversed
+        ? chains
+              .slice()
+              .reverse()
+              .map((chain) => chain.slice().reverse())
+        : chains
+    const sourceEdgeByChain = new Map(orientedChains.map((chain, index) => [chain, edges[wireReversed ? edges.length - 1 - index : index]]))
+    const faceChains =
+        face.bounds[0].publishedWireSurfaceType === 'plane'
+            ? orientedChains
+            : SphericalWireHealing.insertDegeneratedEdges(orientedChains, surface, settings)
+    // Wire validation sums the raw oriented pcurve deltas before meshing heals
+    // shared endpoints. A full period identifies a missing pole seam, not a closed lune.
+    const wireUDelta = faceChains.reduce((sum, chain) => sum + chain.at(-1).uv[0] - chain[0].uv[0], 0)
+    const ordered = EdgeSampleChainUtils.orderConnectedWire(faceChains)
+    if (ordered.length !== faceChains.length) {
+        return []
+    }
+    const healed = EdgeSampleChainUtils.healOrderedWire(ordered)
+    const boundary = PlanarGeometry.orientLoopSamples(
+        healed.flatMap((chain) => chain.samples.slice(0, -1)),
+        1
+    )
+    Object.defineProperty(boundary, 'wireUDelta', { value: wireUDelta })
+    Object.defineProperty(boundary, 'projectedChains', { value: chains })
+    Object.defineProperty(boundary, 'retainedPhysicalChains', { value: healed.map((chain) => chain.samples) })
+    // Mesh generation allocates every physical edge, including topology repair's generated
+    // pole bridge. Classifier traversal cannot replace stored pcurve allocation:
+    // reversing a circular edge changes its link IDs and later element order.
+    const frontierChains = buildSurfaceFrontierChains(faceChains, healed, sourceEdgeByChain)
+    Object.defineProperty(boundary, 'computedFrontierChains', { value: frontierChains })
+    if (faceChains.length === edges.length) {
+        // Wire intersection refinement requires original edge evaluators.
+        Object.defineProperty(boundary, 'checkerChains', { value: frontierChains })
+    }
+    if (globalThis.process?.env?.TRACE_CAD_SPHERICAL_MIXED === '1') {
+        console.error(
+            'TRACE_SPHERICAL_MIXED',
+            JSON.stringify({
+                faceId: face.id,
+                wireUDelta,
+                chains: healed.map((chain) => chain.samples.map((sample) => ({ uv: sample.uv, parameter: sample.parameter })))
+            })
+        )
+    }
+    return boundary
+}
+
+/**
+ * Samples a mixed spherical trim with the classifier or its missing periodic seam.
+ *
+ * Wire validation requests a pole seam only when the oriented pcurve deltas span
+ * one full period within ten percent. Closed mixed wires use the ordinary sphere range
+ * splitter independently of how their topological edges are represented.
+ * @param {object} face Face descriptor.
+ * @param {object} surface Spherical surface descriptor.
+ * @param {object} settings Meshing settings.
+ * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sample or empty result.
+ */
+export function sampleMixedBoundarySphericalCapPatch(face, surface, settings) {
+    const boundary = buildMixedSphericalTrimBoundary(face, surface, settings)
+    if (boundary.length < 3) {
+        return PlanarGeometry.createEmptySample()
+    }
+    const period = Math.PI * 2
+    if (Math.abs(Math.abs(boundary.wireUDelta) - period) < 0.1 * period) {
+        const periodicBoundary = buildPeriodicSphericalWire(face, surface, settings, boundary.projectedChains)
+        return periodicBoundary.length ? sampleMixedSphericalTrim(face, surface, settings, periodicBoundary) : PlanarGeometry.createEmptySample()
+    }
+    return sampleMixedSphericalTrim(face, surface, settings, boundary)
 }

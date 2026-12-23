@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceMesh, compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { buildToroidalRectangleFixture } from '../helpers/toroidal-rectangle-fixture.mjs'
 import { buildPeriodicLatitudeBandFixture, buildPeriodicNotchedTorusFixture } from '../helpers/periodic-notched-torus-fixture.mjs'

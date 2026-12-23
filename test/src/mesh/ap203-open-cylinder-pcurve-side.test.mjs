@@ -2,7 +2,7 @@ import { linkCurveEntities } from '../helpers/curve-entities.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/face-frontier.mjs'
+import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/multiwire-frontier.mjs'
 
 test('samples long diametric cylinder rails over the stored basis-curve range', () => {
     const surface = {

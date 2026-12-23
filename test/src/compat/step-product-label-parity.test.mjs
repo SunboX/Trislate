@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildBoxFixture } from '../../helpers/box.mjs'
 import { buildBoxAssembly } from '../../helpers/box-assembly.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'

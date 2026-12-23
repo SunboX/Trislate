@@ -1,9 +1,9 @@
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
+import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
-import { BsplineWireOrientation } from '../../../src/mesh/sampler/bspline/face-orientation.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
+import { BsplineWireOrientation } from '../../../src/mesh/sampler/bspline/owner-seams.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

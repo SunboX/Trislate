@@ -1,28 +1,96 @@
-import { ClosedCircleEdgeSampling } from '../../geometry/closed-circle-edge-sampling.mjs'
-import { ClosedCircleBudget } from '../../geometry/closed-circle-meshing-budget.mjs'
-import { ClosedCircleSurfaceSegments } from '../../geometry/closed-circle-surface-segments.mjs'
-import { SphericalPoleSeam } from './boundaries/pole-seam-anchor.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { EdgePointAccess } from '../../sampling/overrides/edge-point-access.mjs'
-import { CircleSampleParameters } from '../../sampling/circular-sample-parameters.mjs'
-import { SphericalCircleProjection } from './boundaries/projected-circle-pcurves.mjs'
-import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { PeriodicReplacementRange } from '../../periodic/replacement-range.mjs'
-import { SphericalSeam } from './boundaries/periodic-seams.mjs'
-import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
-import { SphericalTriangles } from './triangles.mjs'
-import { SphericalCapGeometry } from './shared-cap-utils.mjs'
-import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
-import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
-import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
+import { ClosedCircleEdgeSampling, ClosedCircleBudget, ClosedCircleSurfaceSegments } from '../../geometry/closed-circles.mjs'
 import {
+    SphericalPoleSeam,
+    SphericalSeam,
     resolveSphericalMeridianParameters as resolveSingleCircleSphericalPoleSeamParameters,
     evaluateSphericalMeridianSample as evaluateSingleCircleSphericalBoundarySample,
     approximateSphericalMeridianCurve
-} from './boundaries/meridian.mjs'
+} from './boundaries/periodic-seams.mjs'
+import { EdgePointAccess } from '../../sampling/overrides/edge-point-access.mjs'
+import { CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
+import { SphericalCircleProjection } from './boundaries/circle-transfer.mjs'
+import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
+import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
+import { SphericalTriangles } from './triangles.mjs'
+import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
+import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
+import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
+import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
+
+/** Builds spherical cap sample rows and connects them in generated mesh order. */
+class SphericalCapGeometry {
+    /**
+     * Emits temporary opt-in diagnostics while the classifier path is being verified.
+     *
+     * @param {object} face Face descriptor.
+     * @param {string} stage Classifier stage.
+     * @param {object} payload Diagnostic payload.
+     * @returns {void}
+     * @internal
+     */
+    static debugSingleCircleSphericalClassifier(face, stage, payload) {
+        if (typeof process === 'undefined' || process?.env?.DEBUG_SINGLE_CIRCLE_SPHERE !== '1') {
+            return
+        }
+        const targetFaceId = process?.env?.DEBUG_SINGLE_CIRCLE_SPHERE_FACE_ID
+        if (targetFaceId && String(face?.id ?? '') !== targetFaceId) {
+            return
+        }
+        console.error(
+            'DEBUG_SINGLE_CIRCLE_SPHERE',
+            JSON.stringify({
+                faceId: face?.id ?? null,
+                stage,
+                ...payload
+            })
+        )
+    }
+
+    /**
+     * Resolves the single full circular edge of a spherical cap.
+     *
+     * @param {object} face Face descriptor.
+     * @param {object} surface Surface descriptor.
+     * @returns {object|null} Circular cap edge.
+     * @internal
+     */
+    static resolveSingleFullCircleEdge(face, surface) {
+        if (surface?.type !== 'sphere' || (face?.bounds?.length ?? 0) !== 1) {
+            return null
+        }
+
+        const edges = face.bounds[0]?.edges ?? []
+        if (edges.length !== 1 || edges[0]?.curveType !== 'CIRCLE' || !PlanarGeometry.pointsEqual(edges[0].start, edges[0].end)) {
+            return null
+        }
+
+        const circle = AnalyticGeometry.describeCurve(edges[0].curve)
+        if (circle?.type !== 'circle' || circle.radius <= 0 || circle.radius >= surface.radius * (1 - 1e-7)) {
+            return null
+        }
+
+        return edges[0]
+    }
+
+    /**
+     * Selects the cap side from the face and edge senses.
+     *
+     * @param {object} face Face descriptor.
+     * @param {object} edge Circular cap edge.
+     * @param {object} circle Circle descriptor.
+     * @returns {number[]} Unit vector from sphere center toward the cap pole.
+     * @internal
+     */
+    static resolveDirection(face, edge, circle) {
+        const sameFaceSense = face?.sameSense !== false
+        const sameEdgeSense = edge?.sameSense !== false
+        return sameFaceSense === sameEdgeSense ? circle.zAxis.slice() : circle.zAxis.map((value) => -value)
+    }
+}
 
 /** Samples spherical caps bounded by one closed circle. */
 export class SphericalCaps {
@@ -542,6 +610,3 @@ export class SphericalCaps {
         return loop
     }
 }
-
-export { resolveSingleCircleSphericalPoleSeamParameters }
-export { sampleMixedBoundarySphericalCapPatch } from './mixed-boundary-caps.mjs'

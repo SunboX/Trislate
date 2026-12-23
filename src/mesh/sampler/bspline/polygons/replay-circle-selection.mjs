@@ -1,10 +1,9 @@
-import { CircleCellSubgrid } from './circle-cell-subgrid.mjs'
+import { CircleCellSubgrid, CircleCellMap } from './circle-cells.mjs'
 import { ElementDomain } from './element-domain.mjs'
-import { ReplayStateExport } from './replay-state-export.mjs'
-import { ReplayTriangleGeometry } from './replay-triangle-utils.mjs'
+import { ReplayStateExport } from './node-incidence.mjs'
+import { ReplayTriangleGeometry } from './boundary-constraint-edges.mjs'
 import { DelaunayTriangles } from './triangle-cleanup.mjs'
-import { CircleCellMap } from './circle-cell-map.mjs'
-import { computedCellIndex } from '../../triangulation/cell-index.mjs'
+import { computedCellIndex } from '../../triangulation/mutable-triangle-edge-index.mjs'
 
 /** Builds circle selection contexts and orders replay triangle candidates. */
 export class ReplayCircumcircleSelection {

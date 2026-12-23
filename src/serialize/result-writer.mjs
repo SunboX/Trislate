@@ -1,10 +1,8 @@
-import { PlacementTransform } from '../brep/placement/placement-transform.mjs'
-import { AffineTransform } from '../brep/placement/transforms.mjs'
+import { PlacementTransform, AffineTransform } from '../brep/placement/transforms.mjs'
 import { StepPlacements } from '../assembly/semantic-builder/placements.mjs'
 import { MeshPlacement } from '../mesh/placement/placement-utils.mjs'
-import { isDirectRenderableRepresentationItem } from '../brep/topology/representation-items.mjs'
-import { enumerateUnlabelledCompoundMeshes } from './unlabelled-compound-meshes.mjs'
-import { cloneMeshesWithTransform } from './mesh-transforms.mjs'
+import { isDirectRenderableRepresentationItem } from '../brep/topology/index.mjs'
+import { enumerateUnlabelledCompoundMeshes, cloneMeshesWithTransform } from './triangulation-export.mjs'
 
 /** Emits the complete public import hierarchy and mesh payload. */
 export class ImportResultWriter {

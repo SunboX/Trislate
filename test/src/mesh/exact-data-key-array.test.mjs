@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 
 test('dense coordinate keys retain signed zero, exceptional scalars and nested array identity', () => {
     const values = [0, -0, 1, Number.MIN_VALUE, Number.MAX_VALUE, NaN, Infinity, -Infinity, undefined, null]

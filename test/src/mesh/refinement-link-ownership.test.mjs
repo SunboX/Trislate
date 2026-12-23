@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
-import { ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/replay-state-link-index.mjs'
 import { ScaledConstraintTriangulation } from '../../../src/mesh/sampler/bspline/refinement/scaled-constrained-triangulation.mjs'
 import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../../src/mesh/sampler/bspline/refinement/refinement-control-loop.mjs'
-import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/uv-node-registry.mjs'
+import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 const boundary = [[0, 0], [1, 0], [1, 1], [0, 1]]
 const range = { rangeU: [0, 1], rangeV: [0, 1], deltaU: 1, deltaV: 1 }

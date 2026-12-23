@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createStorageCheck } from '../helpers/storage-check.mjs'
-import { NumericOrder } from '../../../src/runtime/numeric-order.mjs'
+import { NumericOrder } from '../../../src/runtime/data-utils.mjs'
 
 test('numbers are ordered in a new array', () => {
     const values = Object.freeze([3.5, -1.25, 2, -1.25, 0.5])

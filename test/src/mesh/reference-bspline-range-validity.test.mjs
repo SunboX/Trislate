@@ -1,4 +1,4 @@
-import { BsplineNodeRegistry } from '../../../src/mesh/sampler/bspline/node-registry.mjs'
+import { BsplineNodeRegistry } from '../../../src/mesh/sampler/bspline/shared-wire-healing.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

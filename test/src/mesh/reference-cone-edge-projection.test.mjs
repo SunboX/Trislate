@@ -1,8 +1,8 @@
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sampleAnalyticConeEdgeSamples } from '../../../src/mesh/sampler/cone/analytic-cone-edge-samples.mjs'
+import { sampleAnalyticConeEdgeSamples } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
 
 const axes = { xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1] }
 const surface = { type: 'cone', origin: [0, 0, 0], ...axes, radius: 2, semiAngle: 0.3 }

@@ -1,10 +1,10 @@
-import { BoundedLineCircleIntersection } from '../../../src/brep/intersections/bounded-line-circle.mjs'
-import { PlanarCircleGeometry } from '../../../src/brep/planar/geometry/circle-geometry.mjs'
+import { BoundedLineCircleIntersection } from '../../../src/brep/intersections/bounded-lines.mjs'
+import { PlanarCircleGeometry } from '../../../src/brep/planar/geometry/conic-geometry.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { intersectPlanarCircles } from '../../../src/brep/planar/healing/circle-circle-intersections.mjs'
-import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-classifier.mjs'
+import { intersectPlanarCircles } from '../../../src/brep/planar/healing/edge-intersections.mjs'
+import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-explorer.mjs'
 
 const fullTurn = [0, 2 * Math.PI]
 

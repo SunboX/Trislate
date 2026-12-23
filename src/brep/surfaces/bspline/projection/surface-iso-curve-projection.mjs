@@ -1,14 +1,13 @@
-import { StepMeshingScope } from '../../../transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../transfer/step-meshing-scope.mjs'
 import { BsplineCurve } from '../curves/curve-and-descriptors.mjs'
 import { BsplineSurface } from '../evaluation/surface-evaluation.mjs'
 import { BsplineCurveProjection } from './curve-projection.mjs'
-import { BsplineProjectionResolution } from './surface-projection-resolution.mjs'
+import { BsplineProjectionResolution, evaluateBsplineIsoLattice } from './surface-projection-resolution.mjs'
 import { GeometryMath } from '../../analytic/vector-utils.mjs'
-import { resolveBsplineBoundaryIso, boundaryIsoBoxDistance } from '../domain/boundary-isos.mjs'
-import { evaluateBsplineIsoLattice } from './iso-lattice.mjs'
+import { resolveBsplineBoundaryIso, boundaryIsoBoxDistance } from '../surface-domain.mjs'
 import { resolveBsplineSurfaceEvaluationContext } from '../evaluation/surface-evaluation-context.mjs'
-import { resolveLinearBsplineCurveExtremum } from '../extrema/linear-bspline-curve-extrema.mjs'
-import { createPrivateProjectionDerivatives } from '../curves/private-projection-derivatives.mjs'
+import { resolveLinearBsplineCurveExtremum } from '../extrema/extrema-function-set-root.mjs'
+import { createPrivateProjectionDerivatives } from '../curves/step-curves.mjs'
 
 /** Projects points and curves onto isoparametric B-spline surface curves. */
 export class BsplineIsoProjection {

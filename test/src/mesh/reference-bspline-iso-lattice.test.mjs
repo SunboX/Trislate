@@ -1,7 +1,7 @@
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluateBsplineIsoLattice } from '../../../src/brep/surfaces/bspline/projection/iso-lattice.mjs'
+import { evaluateBsplineIsoLattice } from '../../../src/brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
 
 /** Builds unequal tensor knot spans with independent degrees and optional rational/periodic axes. */
 function surfaceFor(uDegree, vDegree, rational, periodic) {

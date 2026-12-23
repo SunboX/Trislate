@@ -4,7 +4,7 @@ import { BsplinePrecontrol } from '../../../src/mesh/sampler/bspline/refinement/
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/uv-node-registry.mjs'
+import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 const boundary = [[0, 0], [1, 0], [1, 1], [0, 1]]
 const range = { rangeU: [0, 1], rangeV: [0, 1], deltaU: 1, deltaV: 1 }

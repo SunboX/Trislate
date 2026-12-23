@@ -1,11 +1,10 @@
-import { MeshGroupWriter } from '../../../src/mesh/serialization/group.mjs'
+import { MeshGroupWriter, orderFaceEntries } from '../../../src/mesh/serialization/group.mjs'
 import { SurfaceSampler } from '../../../src/mesh/sampler/core.mjs'
 import { buildMeshingSettings } from '../helpers/meshing-settings.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { orderFaceEntries } from '../../../src/mesh/serialization/face-rules.mjs'
 
 test('reference serialization preserves coincident seams on vertex-loop spheres', () => {
     const face = createFace(101, createSphericalSurfaceEntity(0.75), [])

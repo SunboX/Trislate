@@ -1,4 +1,4 @@
-import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs'
+import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
 import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { ProjectedPcurveEvaluation } from '../../../src/mesh/sampler/bspline/projected-pcurves/iso-pcurve.mjs'
 import assert from 'node:assert/strict'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildBsplineExtrusionWireFixture } from '../helpers/bspline-extrusion-wire-fixture.mjs'
 import { buildCircularSphericalTrimFixture } from '../helpers/circular-spherical-trim-fixture.mjs'
 import { buildClosedSphericalSplineFixture } from '../helpers/closed-spherical-spline-fixture.mjs'

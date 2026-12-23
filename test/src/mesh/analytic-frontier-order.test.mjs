@@ -4,7 +4,7 @@ import {
     collectClosedFrontierNodeOrder,
     orientFrontierMaterialToLeft,
     resolveFrontierDirections
-} from '../../../src/mesh/sampler/triangulation/frontier-material-orientation.mjs'
+} from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 
 test('frontier traversal follows the final successor and requires one complete cycle', () => {
     const links = [

@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { buildBoxFixture } from '../../helpers/box.mjs'
-import { ReadFile, ReadStepFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 
 test('a solid preserves the root wrapper and mesh metadata', async () => {
     const bytes = buildBoxFixture({ product: 'Block', color: [1, 0.6, 0] })

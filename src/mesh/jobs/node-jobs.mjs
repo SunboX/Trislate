@@ -1,12 +1,11 @@
-import { StepMeshingScope } from '../../brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../brep/transfer/step-meshing-scope.mjs'
 import { MeshGroupWriter } from '../serialization/group.mjs'
 import { FaceMeshBuilder } from '../sampler/face-sampling.mjs'
-import { PlacementTransform } from '../../brep/placement/placement-transform.mjs'
-import { AffineTransform } from '../../brep/placement/transforms.mjs'
+import { PlacementTransform, AffineTransform } from '../../brep/placement/transforms.mjs'
 import { OccurrenceMeshingSettings } from '../settings/occurrence-settings.mjs'
 import { MeshPlacement } from '../placement/placement-utils.mjs'
-import { hasComposedFreeBoundary } from '../sampler/wires/composed-free-boundaries.mjs'
-import { withMeshEvaluationScope } from '../mesh-evaluation-scope.mjs'
+import { hasComposedFreeBoundary } from '../sampler/wires/shape-tolerances.mjs'
+import { withMeshEvaluationScope } from '../evaluation-scopes.mjs'
 
 /** Prepares and resolves mesh jobs for transferred occurrence nodes. */
 export class OccurrenceMeshJobs {

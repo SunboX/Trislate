@@ -1,4 +1,4 @@
-import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/generated-endpoint-pcurve.mjs'
+import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

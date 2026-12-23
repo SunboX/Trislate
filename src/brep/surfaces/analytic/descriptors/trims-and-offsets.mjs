@@ -1,0 +1,388 @@
+import { adjustPeriodicParameterRange } from '../../../curves/curve-transfer.mjs'
+import { Vector3 } from '../../../placement/vector3-utils.mjs'
+import { GeometryMath } from '../vector-utils.mjs'
+
+/**
+ * Applies a STEP `TRIMMED_CURVE` numeric domain to an already described basis curve.
+ *
+ * @param {object} curve Analytic or B-spline basis curve descriptor.
+ * @param {object} trimmedCurve STEP `TRIMMED_CURVE` entity.
+ * @returns {object} Curve descriptor constrained to the trimmed parameter interval.
+ * @private
+ */
+export function applyTrimmedCurveDomain(curve, trimmedCurve) {
+    let first = resolveTrimmedCurveParameter(trimmedCurve.linkedArgs?.[2], curve.domain?.[0])
+    let last = resolveTrimmedCurveParameter(trimmedCurve.linkedArgs?.[3], curve.domain?.[1])
+    if (!Number.isFinite(first) || !Number.isFinite(last) || Math.abs(first - last) < 1e-12) {
+        return curve
+    }
+
+    if (curve.type === 'circle' || curve.type === 'ellipse') {
+        const angleScale = Number(trimmedCurve.planeAngleUnitScale) || 1
+        first *= angleScale
+        last *= angleScale
+        // Curve trim assignment applies periodic interval adjustment before
+        // exposing the natural V bounds of a surface of revolution.
+        const period = Math.PI * 2
+        const precision = Math.min(Math.abs(last - first) / 2, 1e-9)
+        first -= Math.floor(first / period) * period
+        if (period - first < precision) {
+            first -= period
+        }
+        last -= Math.floor((last - first) / period) * period
+        if (last - first < precision) {
+            last += period
+        }
+        if (trimmedCurve.linkedArgs?.[4] === '.F.') {
+            return {
+                ...curve,
+                yAxis: curve.yAxis.map((value) => -value),
+                zAxis: curve.zAxis.map((value) => -value),
+                domain: [period - last, period - first]
+            }
+        }
+        return { ...curve, domain: [first, last] }
+    }
+
+    if (curve.type === 'bspline_curve' && curve.periodic !== true && Array.isArray(curve.domain)) {
+        // Trimmed curve construction clamps nonperiodic trim selects to the
+        // basis domain before constructing trimmed curve. Even a trim just
+        // outside the last knot must retain the exact natural knot value.
+        first = Math.min(curve.domain[1], Math.max(curve.domain[0], first))
+        last = Math.min(curve.domain[1], Math.max(curve.domain[0], last))
+    }
+
+    return {
+        ...curve,
+        domain: [Math.min(first, last), Math.max(first, last)]
+    }
+}
+
+/**
+ * Resolves the numeric parameter from one STEP trim select list.
+ *
+ * @param {unknown} trimSelect STEP trim select value.
+ * @param {number|undefined} fallback Fallback parameter when the select stores only points.
+ * @returns {number} Numeric trim parameter.
+ * @private
+ */
+function resolveTrimmedCurveParameter(trimSelect, fallback) {
+    const values = Array.isArray(trimSelect) ? trimSelect : [trimSelect]
+    for (const value of values) {
+        if (value?.name === 'PARAMETER_VALUE') {
+            // A STEP trimming_select wraps a numeric parameter in PARAMETER_VALUE. The wrapper
+            // is a linked typed parameter, not directly coercible to Number.
+            return resolveTrimmedCurveParameter(value.linkedArgs?.[0], fallback)
+        }
+        const parameter = Number(value)
+        if (Number.isFinite(parameter)) {
+            return parameter
+        }
+    }
+
+    return Number(fallback)
+}
+
+/**
+ * Applies rectangular surface trimming and analytic U/V reversals.
+ * STEP angular trim measures are converted before periodic placement. Reversing
+ * a direction changes both its support frame and reversed parameter interval.
+ * @param {object} basis Analytic supporting surface.
+ * @param {object} entity STEP rectangular trim.
+ * @returns {object|null} Trimmed analytic descriptor, or null for another support type.
+ */
+export function describeRectangularAnalyticTrim(basis, entity) {
+    if (!['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(basis.type)) {
+        return null
+    }
+    const angularU = basis.type !== 'plane'
+    const angularV = ['sphere', 'torus'].includes(basis.type)
+    const angleScale = Number(entity.planeAngleUnitScale) || 1
+    const surface = { ...basis }
+    for (let axis = 0; axis < 2; axis += 1) {
+        const angular = axis === 0 ? angularU : angularV
+        const first = Number(entity.linkedArgs[2 + axis * 2]) * (angular ? angleScale : 1)
+        const last = Number(entity.linkedArgs[3 + axis * 2]) * (angular ? angleScale : 1)
+        const periodic = axis === 0 ? angularU : basis.type === 'torus'
+        const declaredSense = entity.linkedArgs[6 + axis] !== '.F.' && entity.linkedArgs[6 + axis] !== false
+        const sameSense = periodic || first < last ? declaredSense : !declaredSense
+        let range = periodic
+            ? adjustPeriodicParameterRange([first, last], [0, Math.PI * 2], Math.min(Math.abs(last - first) / 2, 1e-9))
+            : [Math.min(first, last), Math.max(first, last)]
+        if (!sameSense) {
+            const frameAxis = axis === 0 ? (basis.type === 'plane' ? 'xAxis' : 'yAxis') :
+                (basis.type === 'plane' ? 'yAxis' : 'zAxis')
+            surface[frameAxis] = surface[frameAxis].map((value) => -value)
+            if (axis === 1 && basis.type === 'cone') {
+                surface.semiAngle = -surface.semiAngle
+            }
+            const reversedOrigin = periodic ? Math.PI * 2 : 0
+            range = [reversedOrigin - range[1], reversedOrigin - range[0]]
+        }
+        surface[axis === 0 ? 'uDomain' : 'vDomain'] = range
+    }
+    return surface
+}
+
+/**
+ * Checks finite B-spline support bounds before rectangularly trimmed surface reverses either parameter direction.
+ * @param {object} basis Input basis supplying `uDegree`, `vDegree`, `uKnotVector`.
+ * @param {number} uFirst U first used by the operation.
+ * @param {number} uLast U last used by the operation.
+ * @param {number} vFirst V first used by the operation.
+ * @param {number} vLast V last used by the operation.
+ * @returns {boolean} Whether the operation succeeds.
+ */
+export function exceedsSplineTrimBounds(basis, uFirst, uLast, vFirst, vLast) {
+    if (basis.type === 'bspline_surface') {
+        // The constructor unwraps a nested rectangular trim before reading the underlying surface bounds.
+        const uKnots = basis.uKnotVector
+        const vKnots = basis.vKnotVector
+        return (
+            (!basis.uPeriodic && exceedsDomain(uFirst, uLast, uKnots[basis.uDegree], uKnots[uKnots.length - basis.uDegree - 1])) ||
+            (!basis.vPeriodic && exceedsDomain(vFirst, vLast, vKnots[basis.vDegree], vKnots[vKnots.length - basis.vDegree - 1]))
+        )
+    }
+    const curve = basis.basisCurve
+    if (curve?.type !== 'bspline_curve' || curve.periodic || curve.parameterPeriodic) {
+        return false
+    }
+    if (basis.type === 'linear_extrusion') {
+        return exceedsDomain(uFirst, uLast, ...curve.domain)
+    }
+    if (basis.type === 'surface_of_revolution') {
+        return exceedsDomain(vFirst, vLast, ...curve.domain)
+    }
+    return false
+}
+
+/**
+ * Rectangular surface trimming admits nonperiodic limits within parameter tolerance.
+ * @param {unknown} first First operand in the calculation.
+ * @param {unknown} last Last operand in the calculation.
+ * @param {number} minimum Minimum used by the operation.
+ * @param {number} maximum Maximum used by the operation.
+ * @returns {boolean} Whether the operation succeeds.
+ */
+function exceedsDomain(first, last, minimum, maximum) {
+    const tolerance = 1e-7 * 0.01
+    return minimum - Math.min(first, last) > tolerance || Math.max(first, last) - maximum > tolerance
+}
+
+/**
+ * Describes offset supports whose unit normal is constant.
+ * Offset surface evaluates P + offset * normalized(DU cross DV). Plane
+ * and orthogonal line-extrusion supports retain an exact planar UV frame.
+ * @param {object|null} entity STEP surface definition.
+ * @param {Function} describeSurface Recursive support descriptor factory.
+ * @returns {object|null} Equivalent support or an unsupported offset.
+ */
+export function describeOffsetSurface(entity, describeSurface) {
+    if (entity?.name !== 'OFFSET_SURFACE') {
+        return null
+    }
+    const basis = describeSurface(entity.linkedArgs?.[1])
+    const distance = Number(entity.linkedArgs?.[2])
+    if (!basis || !Number.isFinite(distance)) {
+        return null
+    }
+    if (distance === 0) {
+        return basis
+    }
+    if (basis.type === 'bspline_surface') {
+        return describeBilinearPlanarOffset(basis, distance)
+    }
+    let plane = basis
+    if (basis.type === 'linear_extrusion' && basis.basisCurve?.type === 'line') {
+        const xAxis = Vector3.normalize(basis.basisCurve.direction)
+        const yAxis = Vector3.normalize(basis.extrusionVector)
+        // Angular tolerance bounds an orthogonal analytic parameter frame.
+        if (Math.abs(Vector3.dot(xAxis, yAxis)) > 1e-12) {
+            return null
+        }
+        plane = {
+            ...basis,
+            type: 'plane',
+            origin: basis.basisCurve.origin,
+            xAxis,
+            yAxis,
+            zAxis: Vector3.normalize(Vector3.cross(xAxis, yAxis))
+        }
+    }
+    if (plane.type !== 'plane') {
+        return null
+    }
+    return { ...plane, origin: plane.origin.map((value, axis) => value + distance * plane.zAxis[axis]) }
+}
+
+/**
+ * Describes offsets that remain exact analytic circles or straight supports.
+ * STEP curve conversion negates the STEP distance before offset curve
+ * evaluates offset * normalized(tangent cross referenceDirection).
+ * @param {object} entity Input entity supplying `linkedArgs`, name.
+ * @param {(curveEntity: object|null) => object|null} describeCurve Describe curve used by the operation.
+ * @returns {object|null} Value, or null when unavailable.
+ */
+export function describeOffsetCurve(entity, describeCurve) {
+    if (entity?.name !== 'OFFSET_CURVE_3D') {
+        return null
+    }
+    const basis = describeCurve(entity.linkedArgs?.[1])
+    const distance = -Number(entity.linkedArgs?.[2])
+    const reference = Vector3.normalize(GeometryMath.directionValue(entity.linkedArgs?.[4]))
+    if (!basis || !Number.isFinite(distance) || !reference.some((value) => value !== 0)) {
+        return null
+    }
+    if (distance === 0) {
+        return basis
+    }
+    if (basis.type === 'circle') {
+        const alignment = Vector3.dot(reference, basis.zAxis)
+        if (Math.abs(Math.abs(alignment) - 1) > 1e-12) {
+            return null
+        }
+        const radius = basis.radius + distance * (alignment > 0 ? 1 : -1)
+        return {
+            ...basis,
+            radius: Math.abs(radius),
+            xAxis: radius < 0 ? basis.xAxis.map((value) => -value) : basis.xAxis,
+            yAxis: radius < 0 ? basis.yAxis.map((value) => -value) : basis.yAxis
+        }
+    }
+    const poles = basis.type === 'bspline_curve' ? basis.controlPoints : null
+    const tangent =
+        basis.type === 'line'
+            ? Vector3.normalize(basis.direction)
+            : poles?.length > 1
+              ? Vector3.normalize(subtractOffsetPoints(poles.at(-1), poles[0]))
+              : null
+    if (!tangent) {
+        return null
+    }
+    if (
+        poles?.some(
+            (point, index) =>
+                index > 0 &&
+                (Math.hypot(...Vector3.cross(subtractOffsetPoints(point, poles[0]), tangent)) > 1e-7 ||
+                    Vector3.dot(subtractOffsetPoints(point, poles[index - 1]), tangent) <= 0)
+        )
+    ) {
+        return null
+    }
+    const normal = Vector3.normalize(Vector3.cross(tangent, reference))
+    if (!normal.some((value) => value !== 0)) {
+        return null
+    }
+    /**
+     * Translates a point by the constant curve offset.
+     * @param {number[]} point Point used for this evaluation or geometric test.
+     * @returns {number[]} Value produced by the current operation.
+     */
+    const translate = (point) => point.map((value, axis) => value + distance * normal[axis])
+    return poles ? { ...basis, controlPoints: poles.map(translate) } : { ...basis, origin: translate(basis.origin) }
+}
+
+/**
+ * Subtracts two source-coordinate points without changing their dimensionality.
+ * @param {unknown[]} first First sequence in the calculation.
+ * @param {unknown[]} second Second sequence in the calculation.
+ * @returns {number[]} Value produced by the current operation.
+ */
+function subtractOffsetPoints(first, second) {
+    return first.map((value, axis) => value - second[axis])
+}
+
+/**
+ * Translates a regular planar bilinear support along its constant oriented normal.
+ * Its unnormalized Jacobian is affine in UV, so positive corner Jacobians prove
+ * that the normal does not reverse anywhere on the parameter rectangle.
+ * @param {object} basis Input basis supplying `uDegree`, `vDegree`, `uPeriodic`.
+ * @param {number} distance Distance used by the operation.
+ * @returns {number|null} Value, or null when unavailable.
+ */
+function describeBilinearPlanarOffset(basis, distance) {
+    if (
+        basis.uDegree !== 1 ||
+        basis.vDegree !== 1 ||
+        basis.uPeriodic ||
+        basis.vPeriodic ||
+        basis.weights ||
+        basis.uKnots.length !== 2 ||
+        basis.vKnots.length !== 2
+    ) {
+        return null
+    }
+    const poles = basis.controlPoints
+    /**
+     * Subtracts the second operand from the first.
+     * @param {unknown[]} first First sequence in the calculation.
+     * @param {unknown[]} second Second sequence in the calculation.
+     * @returns {number[]} Value produced by the current operation.
+     */
+    const subtract = (first, second) => first.map((value, axis) => value - second[axis])
+    const normal = Vector3.normalize(Vector3.cross(subtract(poles[1][0], poles[0][0]), subtract(poles[0][1], poles[0][0])))
+    if (!normal.some((value) => value !== 0)) {
+        return null
+    }
+    if (poles.flat().some((point) => Math.abs(Vector3.dot(subtract(point, poles[0][0]), normal)) > 1e-7)) {
+        return null
+    }
+    for (let u = 0; u < 2; u += 1) {
+        for (let v = 0; v < 2; v += 1) {
+            const tangentU = subtract(poles[1][v], poles[0][v])
+            const tangentV = subtract(poles[u][1], poles[u][0])
+            if (Vector3.dot(Vector3.cross(tangentU, tangentV), normal) <= 0) {
+                return null
+            }
+        }
+    }
+    return { ...basis, controlPoints: poles.map((row) => row.map((point) => point.map((value, axis) => value + distance * normal[axis]))) }
+}
+
+// Infinite parameter test accepts half of infinity cutoff.
+const INFINITE_PARAMETER = 1e100
+
+// Basis curves whose 3D curve parameter range is unbounded until a trimmed curve limits it.
+const UNBOUNDED_PROFILES = new Set(['line', 'parabola', 'hyperbola'])
+
+/**
+ * Tests whether the support has an unbounded parameter domain during face repair.
+ *
+ * Surface parameter bounds reports infinite limits for planes, cylinders, cones and linear extrusions, and for
+ * surfaces of revolution whose meridian is unbounded. Only a rectangularly trimmed surface limits them.
+ * Natural boundary insertion builds natural boundaries for an empty face on a finite support and leaves it without
+ * wires otherwise, and surface bounding box expansion opens the bounding box of such a face.
+ * @param {object|null} surface Support descriptor of the transferred face.
+ * @returns {boolean} Whether a face without wires keeps an infinite parameter range on this support.
+ */
+export function hasInfiniteParameterDomain(surface) {
+    switch (surface?.type) {
+        case 'plane':
+        case 'cylinder':
+        case 'cone':
+        case 'linear_extrusion': {
+            if (isFiniteDomain(surface.uDomain) && isFiniteDomain(surface.vDomain)) {
+                return false
+            }
+            // A meridian line revolved into a cylinder or cone can carry the trim of its source curve.
+            return !isFiniteDomain(surface.sourceSurfaceOfRevolution?.basisCurve?.domain)
+        }
+        case 'surface_of_revolution':
+            return (
+                UNBOUNDED_PROFILES.has(surface.basisCurve?.type) &&
+                !isFiniteDomain(surface.basisCurve.domain) &&
+                !(isFiniteDomain(surface.uDomain) && isFiniteDomain(surface.vDomain))
+            )
+        default:
+            return false
+    }
+}
+
+/**
+ * Tests one parameter interval against infinite parameter test.
+ * @param {number[]|null|undefined} domain First and last parameter, when the support stores them.
+ * @returns {boolean} Whether both limits exist and are finite.
+ */
+function isFiniteDomain(domain) {
+    return domain?.length === 2 && Math.abs(domain[0]) < INFINITE_PARAMETER && Math.abs(domain[1]) < INFINITE_PARAMETER
+}

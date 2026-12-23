@@ -1,5 +1,4 @@
-import { PlacementTransform } from '../../../src/brep/placement/placement-transform.mjs'
-import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
+import { PlacementTransform, AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import { StepPlacements } from '../../../src/assembly/semantic-builder/placements.mjs'
 import { MeshPlacement } from '../../../src/mesh/placement/placement-utils.mjs'
 import assert from 'node:assert/strict'

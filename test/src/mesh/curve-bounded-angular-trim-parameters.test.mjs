@@ -1,5 +1,5 @@
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { TransferredEdgeRange } from '../../../src/brep/transfer/transferred-edge-parameter-range.mjs'
+import { TransferredEdgeRange } from '../../../src/brep/transfer/edge-ranges.mjs'
 import { StepUnits } from '../../../src/assembly/semantic-builder/units.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

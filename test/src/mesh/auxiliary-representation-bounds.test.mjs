@@ -1,4 +1,4 @@
-import { AuxiliaryRepresentationBounds } from '../../../src/mesh/bounds/auxiliary-representation.mjs'
+import { AuxiliaryRepresentationBounds } from '../../../src/mesh/bounds/placed-topology.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import assert from 'node:assert/strict'

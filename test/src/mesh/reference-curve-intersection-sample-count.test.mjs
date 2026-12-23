@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import path from 'node:path'
-import { prepareCurveIntersectionPolygons } from '../../../src/brep/intersections/curve-intersection-polygons.mjs'
+import { prepareCurveIntersectionPolygons } from '../../../src/brep/intersections/curve-polygons.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referenceFactory = createRequire(import.meta.url)(REFERENCE_DIAGNOSTIC_MODULE)

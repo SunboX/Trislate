@@ -24,10 +24,10 @@
 
 /**
  * @typedef {object} ReplayMesh
- * @property {Map<number, ReplayLink>|import('./indexed-link-map.mjs').IndexedLinkMap} links Live links by ID.
+ * @property {Map<number, ReplayLink>|import('./packed-tables.mjs').IndexedLinkMap} links Live links by ID.
  * @property {Map<string, number>} linkIdsByKey Compatibility index by unordered endpoint pair.
  * @property {Map<number, number[]>|import('./node-incidence.mjs').NodeLinkIncidence} nodeLinks Ordered incident link IDs by vertex index.
- * @property {Map<number, ReplayTriangle>|import('./packed-map.mjs').PackedMap|import('./element-domain.mjs').ElementDomain} triangles Live triangles by ID.
+ * @property {Map<number, ReplayTriangle>|import('./packed-tables.mjs').PackedMap|import('./element-domain.mjs').ElementDomain} triangles Live triangles by ID.
  * @property {number[]} [deletedLinkIds] Link slots available for reuse.
  * @property {Set<string>} [fixedEdgeKeys] Interior constraints by unordered endpoint pair.
  * @property {number} nextLinkId Next fresh link slot.

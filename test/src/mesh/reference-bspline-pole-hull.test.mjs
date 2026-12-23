@@ -1,4 +1,4 @@
-import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bspline-face-bounds.mjs'
+import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

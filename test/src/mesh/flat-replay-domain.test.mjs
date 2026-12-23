@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
-import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/replay-state-export.mjs'
+import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 
 /**
  * Allocates shared and reversed links, two colliding packed buckets and one unattached free link.

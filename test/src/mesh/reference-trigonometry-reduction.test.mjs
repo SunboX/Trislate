@@ -1,8 +1,7 @@
-import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry, reduceLargeAngle } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { reduceLargeAngle } from '../../../src/brep/surfaces/analytic/numeric/large-angle-reduction.mjs'
 
 /** Restores signed zeros captured from the reference numerical oracle. */
 function restoreNumber(key, value) {

@@ -1,15 +1,10 @@
 import { BsplineRailSampling } from '../rails/sampling-core.mjs'
 import { RetainedOwnerPcurve } from '../../../../brep/pcurves/retained-owner-pcurve.mjs'
 import { resolveBsplineSurfaceEvaluationContext } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/domain/surface-closure.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/surface-domain.mjs'
 import { BsplineProjectionResolution } from '../../../../brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
-import {
-    getRetainedRepairPrecision,
-    agreesWithRetainedRepairPrecision,
-    resolveFaceRepairSettings
-} from '../../wires/face-topology-repair-precision.mjs'
+import { WorkingPoint, WorkingUv } from '../../geometry/working-point.mjs'
+import { getRetainedRepairPrecision, agreesWithRetainedRepairPrecision, resolveFaceRepairSettings } from '../../wires/shape-tolerances.mjs'
 
 /**
  * Carries the healed faces of one B-spline component from mesh repair's private topology copy to the original shape.

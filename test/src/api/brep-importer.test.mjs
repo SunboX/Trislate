@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 
-import { ReadBrepFile } from '../../../src/index.mjs'
+import { ReadBrepFile } from '../../../src/brep/exchange/reader.mjs'
 import { buildBrepFixture } from '../../helpers/brep.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 

@@ -92,7 +92,7 @@ import { ReadFile } from './trislate/index.mjs'
 
 ### Load the modules quickly
 
-The importer consists of several hundred small modules, so loading time depends on the number of requests.
+The importer consists of about 290 modules, so loading time depends on the number of requests.
 
 - **Let the browser cache the modules.** It then also keeps their compiled code. In Chrome the first import of
   [box.step](../test/testfiles/step-scenes/box.step) in a new worker took 7 ms with cached modules and 27 ms without.

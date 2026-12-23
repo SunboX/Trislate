@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { interpolateSharedParameterMap } from '../../../src/mesh/sampler/pcurves/parameter-alignment/parameter-map.mjs'
+import { interpolateSharedParameterMap } from '../../../src/mesh/sampler/pcurves/parameter-alignment/repair.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 import { buildReparameterizedPlanarCurve } from '../helpers/reparameterized-planar-curve.mjs'
 

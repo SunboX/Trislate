@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/uv-node-registry.mjs'
+import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 test('reference UV registration uses strict geometric coincidence and nearest reverse-insertion order', () => {
     const registry = createUvNodeRegistry(1e-7, 1e-7)

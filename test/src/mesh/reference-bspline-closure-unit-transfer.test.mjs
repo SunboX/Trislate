@@ -6,7 +6,7 @@ import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descripto
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { buildFiniteExtrusionFixture } from '../helpers/finite-extrusion-fixture.mjs'

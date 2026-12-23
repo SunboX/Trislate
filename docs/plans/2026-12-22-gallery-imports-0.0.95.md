@@ -57,7 +57,7 @@ The numbers are relative to 0.0.94.
 
 ### Bundle
 
-Each worker compiles the importer again and runs most of it without optimization. The [cold-start plugin](../source-layout.md#bundle) rewrites
+Each worker compiles the importer again and runs most of it without optimization. The cold-start plugin of the bundler rewrites
 the modules during the build so that this phase needs less work. Calls of static methods go directly to a function, loops and array patterns
 read arrays by index, callbacks are compiled together with the function around them, and built-in functions such as `Math.abs` are bound to variables.
 All modules now live in one file, because unoptimized code reads variables of another file more slowly.
@@ -80,14 +80,14 @@ A coordinate index written as `-0` is now returned as 0. This is the only intend
 Four steps of the STEP import computed something that could not change the result, or computed it several times.
 
 - **Neighbouring edges.** The planar wire repair intersects neighbouring pcurves. Nearly all of them only touch at their shared vertex.
-  [`SharedVertexSeparation`](../../src/brep/planar/healing/shared-vertex-separation.mjs) looks for a line through the vertex that separates the two curves.
+  [`SharedVertexSeparation`](../../src/brep/planar/healing/adjacent-wire-healing.mjs) looks for a line through the vertex that separates the two curves.
   It avoids 63 to 90% of these intersections, depending on the folder.
-- **Line notches.** Two lines can form a notch only when the second one runs back along the first. The [notch repair](../../src/brep/planar/healing/line-notches.mjs)
+- **Line notches.** Two lines can form a notch only when the second one runs back along the first. The [notch repair](../../src/brep/planar/healing/face-wire-healing.mjs)
   compares their 3D directions before it transfers the wires of a face.
 - **Circles on cylinders and cones.** The pcurve of a coaxial circle adds no points to the edge while the sagitta between two points stays below the permitted deflection.
-  [`CoaxialCircleStations`](../../src/mesh/sampler/pcurves/coaxial-circle-stations.mjs) answers this for 81% of the passes without evaluating the pcurve.
+  [`CoaxialCircleStations`](../../src/mesh/sampler/pcurves/owner-pcurves.mjs) answers this for 81% of the passes without evaluating the pcurve.
 - **Repair precision.** The mesher creates one record per edge of a face and measured the shortest edge of the face for each of them.
-  The records now [share one measurement](../../src/mesh/sampler/wires/face-topology-repair-precision.mjs).
+  The records now [share one measurement](../../src/mesh/sampler/wires/shape-tolerances.mjs).
 
 A shortcut only applies when its proof succeeds. In every other case the complete computation runs as before.
 
@@ -124,7 +124,7 @@ The largest gaps are on `tork` (1424 and 799 ms), `nist_ftc_06_asme1_rd` (357 an
 - All 144 [stored digests](../../tools/perf/reference-digests.json) match.
 - The shortcuts were also checked from the inside on the gallery. The circle test skipped 122,350 passes, and none of them would have added a point. All 94,619 shared precision values equal a separate measurement.
   None of the 12,889 skipped intersections had a crossing outside the permitted distance.
-- The new tests compare each shortcut with the complete computation on random input near its limits. The [bundle tests](../../test/src/tools/bundle-cold-start.test.mjs) run the original and the rewritten code side by side.
+- The new tests compare each shortcut with the complete computation on random input near its limits. The bundle tests ran the original and the rewritten code side by side. Version 1.1.0 removed them together with the bundle.
 - On the page, 277 of the 283 STEP, IGES and BREP pairs match WASM exactly, the same as before.
 - No model file was changed.
 

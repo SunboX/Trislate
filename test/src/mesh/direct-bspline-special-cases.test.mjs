@@ -2,7 +2,7 @@ import { PcurveWireHealing } from '../../../src/mesh/sampler/pcurves/wire-healin
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-chain-utils.mjs'
+import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 
 test('six-edge B-spline wire merging preserves reference wire order independently of seam lengths', () => {
     const uvs = [[0, 0], [4, 0], [4, 3], [3, 3], [3, 1], [0, 1]]

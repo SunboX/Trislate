@@ -1,12 +1,59 @@
+import { ReplayBoundaryTriangles } from '../bspline/polygons/boundary-triangles.mjs'
 import { PlanarMesher } from '../planar-mesher.mjs'
 import { BoundaryConstraintEdges } from '../bspline/polygons/boundary-constraint-edges.mjs'
 import { PlanarConstraintRecovery } from './constraint-recovery.mjs'
-import { WorkingUv } from '../geometry/working-uv.mjs'
+import { WorkingUv } from '../geometry/working-point.mjs'
 import { PlanarGeometry } from './geometry-utils.mjs'
 import { DelaunayTriangles } from '../bspline/polygons/triangle-cleanup.mjs'
-import { StructuredBsplinePolygon } from '../bspline/polygons/sample.mjs'
-import { resolveDelaunayInsertionOrder } from '../bspline/polygons/boundary-triangles.mjs'
-import { buildPlanarHoledReplayTriangles } from './holed-boundary-replay.mjs'
+import { StructuredBsplinePolygon, resolveDelaunayInsertionOrder } from '../bspline/polygons/sample.mjs'
+
+/**
+ * Applies the constrained boundary Delaunay pass for a planar multi-loop domain.
+ *
+ * All retained classifier nodes participate in one Watson insertion batch. Each loop segment is
+ * seeded as a frontier link before insertion, then processed while the auxiliary super triangle is
+ * still live. Domain classification remains the caller's responsibility.
+ *
+ * @param {number[][]} boundaryUvs Unique boundary UV nodes in classifier insertion order.
+ * @param {number[][]} positions Complete UV node list.
+ * @param {number[][]} loopIndexChains Closed boundary chains into `boundaryUvs`.
+ * @param {{constraintEdges?: number[][], geometryScale?: object|null}} [options={}] Replay options.
+ * @returns {number[][]|null} Replay triangle triplets, or `null` when interior nodes require a separate insertion pass.
+ */
+function buildPlanarHoledReplayTriangles(boundaryUvs, positions, loopIndexChains, options = {}) {
+    if (positions.length !== boundaryUvs.length) {
+        return null
+    }
+
+    const constraintEdges = options?.constraintEdges ?? buildPlanarLoopConstraintEdges(loopIndexChains)
+    const replay = ReplayBoundaryTriangles.buildBaseTriangulation(boundaryUvs, positions, {
+        boundaryInsertionOrder: 'sum',
+        constraintEdges,
+        ...(options?.geometryScale ? { geometryScale: options.geometryScale } : {})
+    })
+    return replay.triangles
+}
+
+/**
+ * Flattens closed loop chains into the frontier-link allocation order supplied by the classifier.
+ *
+ * @param {number[][]} loopIndexChains Boundary node-index chains.
+ * @returns {number[][]} Oriented frontier node pairs.
+ * @private
+ */
+function buildPlanarLoopConstraintEdges(loopIndexChains) {
+    const edges = []
+    for (const loop of loopIndexChains) {
+        for (let index = 0; index < loop.length; index += 1) {
+            const firstIndex = loop[index]
+            const secondIndex = loop[(index + 1) % loop.length]
+            if (firstIndex !== secondIndex) {
+                edges.push([firstIndex, secondIndex])
+            }
+        }
+    }
+    return edges
+}
 
 /** Triangulates planar loops, including holes and recovered frontier segments. */
 export class PlanarDelaunay {

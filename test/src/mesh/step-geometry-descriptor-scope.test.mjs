@@ -4,7 +4,7 @@ import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descripto
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 
 /** Creates linked, asymmetric spline and analytic geometry without importing a source model. */
 function geometry() {

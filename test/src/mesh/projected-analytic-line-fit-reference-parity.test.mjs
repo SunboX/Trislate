@@ -7,8 +7,8 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 import { getRootFaces } from './surface-sampler-test-helpers.mjs'
-import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs'
-import { sampleLineCurveOnSurfaceEdgePoints } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/curve-on-surface-edge-sampling.mjs'
+import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
+import { sampleLineCurveOnSurfaceEdgePoints } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/bspline-surface-wire.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /**

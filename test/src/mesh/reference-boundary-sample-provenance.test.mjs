@@ -1,6 +1,5 @@
-import { PcurveEndpoints } from '../../../src/mesh/sampler/pcurves/endpoint-utils.mjs'
-import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { PcurveEndpoints } from '../../../src/mesh/sampler/pcurves/wire-healing.mjs'
+import { WorkingPoint, WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

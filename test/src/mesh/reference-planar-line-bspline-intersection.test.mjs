@@ -1,8 +1,8 @@
-import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/domain/surface-periodic-transfer.mjs'
+import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { intersectPlanarLineBspline } from '../../../src/brep/planar/healing/line-bspline-intersections.mjs'
+import { intersectPlanarLineBspline } from '../../../src/brep/planar/healing/edge-intersections.mjs'
 
 /** Builds a monotone spline in a line-aligned frame, with a C1 break for degree one. */
 function buildCurve(degree, direction, variant) {

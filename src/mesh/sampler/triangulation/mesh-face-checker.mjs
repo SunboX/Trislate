@@ -1,5 +1,5 @@
-import { ReplayFrontierCuts } from '../bspline/polygons/replay-polygon-frontier-cuts.mjs'
-import { ReplayPolygonPredicates } from '../bspline/polygons/simple-polygon-predicates.mjs'
+import { ReplayFrontierCuts } from '../bspline/polygons/sample.mjs'
+import { ReplayPolygonPredicates } from '../bspline/polygons/polygon-predicates.mjs'
 
 /** Finds intersecting pcurve discretizations that require edge amplification. */
 export class MeshFaceChecker {

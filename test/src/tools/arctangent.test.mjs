@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { atan, atan2 } from '../../../src/brep/surfaces/analytic/numeric/arctangent.mjs'
+import { atan, atan2 } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { arctangentData } from '../../../tools/math/arctangent.mjs'
 import { SCALE, divide, multiply, squareRoot, toNumber } from '../../../tools/math/precision.mjs'
 

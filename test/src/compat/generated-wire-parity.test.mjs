@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { RevolvedPatch } from '../helpers/revolved-patch.mjs'

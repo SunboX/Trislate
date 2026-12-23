@@ -1,5 +1,5 @@
 import { ReplayCircumcircleSelection } from '../../../src/mesh/sampler/bspline/polygons/replay-circle-selection.mjs'
-import { SphericalCircleProjection } from '../../../src/mesh/sampler/sphere/patches/boundaries/projected-circle-pcurves.mjs'
+import { SphericalCircleProjection } from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-transfer.mjs'
 import { buildCircleSelector } from '../helpers/circle-selector.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

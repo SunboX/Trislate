@@ -1,4 +1,4 @@
-import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knot-insertion.mjs'
+import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knots.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

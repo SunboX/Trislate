@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
-import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
-import { InterpolatedPcurveCopy } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolated-pcurve-copy.mjs'
-import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
+import {
+    AnalyticPcurveInterpolation,
+    InterpolatedPcurveCopy
+} from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
+import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
 import { PcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-interpolation.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'

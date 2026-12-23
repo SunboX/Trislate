@@ -1,5 +1,5 @@
-import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-gauss-solver.mjs'
-import { evaluateBsplineSurfaceAdaptorDerivativeState } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor-state.mjs'
+import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-function-set-root.mjs'
+import { evaluateBsplineSurfaceAdaptorDerivativeState } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import { BsplineSurface } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs'
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
 import assert from 'node:assert/strict'

@@ -1,4 +1,4 @@
-import { StandaloneCurveSampling } from '../../../src/mesh/sampler/standalone-curve-sampler.mjs'
+import { StandaloneCurveSampling } from '../../../src/mesh/sampler/face-sampling.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

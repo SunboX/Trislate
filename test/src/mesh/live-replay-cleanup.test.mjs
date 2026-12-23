@@ -1,4 +1,4 @@
-import { LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/live-replay-cleanup.mjs'
+import { LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'

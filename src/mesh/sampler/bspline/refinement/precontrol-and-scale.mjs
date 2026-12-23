@@ -1,17 +1,17 @@
 import { ControlNodeInsertion } from './control-node-insertion.mjs'
 import { BsplineRefinementCandidates } from './candidate-collection.mjs'
 import { BsplineRangeScale } from './range-scale.mjs'
-import { ScaledConstraintTriangulation } from './scaled-constrained-triangulation.mjs'
-import { ReplayStateExport } from '../polygons/replay-state-export.mjs'
+import {
+    ScaledConstraintTriangulation,
+    createRegisteredReplayInsertionSession,
+    MinSizeRejection
+} from './scaled-constrained-triangulation.mjs'
+import { ReplayStateExport } from '../polygons/node-incidence.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { DelaunayTriangles } from '../polygons/triangle-cleanup.mjs'
-import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
+import { StructuredBsplinePolygon, resolveDelaunayInsertionOrder, allocateInteriorNodeIndices } from '../polygons/sample.mjs'
 import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
-import { createRegisteredReplayInsertionSession } from './registered-replay-insertion-session.mjs'
 import { ReplayInteriorInsertion } from '../polygons/interior-insertion.mjs'
-import { resolveDelaunayInsertionOrder } from '../polygons/boundary-triangles.mjs'
-import { allocateInteriorNodeIndices } from '../polygons/interior-node-allocation.mjs'
-import { MinSizeRejection } from './min-size-rejection.mjs'
 
 /** Prepares scaled control geometry and initial replay constraints for B-spline surfaces. */
 export class BsplinePrecontrol {

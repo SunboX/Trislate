@@ -1,7 +1,7 @@
 import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { retainDisplacedLineTransfers } from '../../../src/brep/curves/displaced-line-transfer.mjs'
+import { retainDisplacedLineTransfers } from '../../../src/brep/curves/curve-transfer.mjs'
 
 test('correcting a displaced shared line retains each vertex working coordinates', () => {
     const retained = WorkingPoint.retain([2, 2, 3], [2.0000000000000004, 2, 3], 1)

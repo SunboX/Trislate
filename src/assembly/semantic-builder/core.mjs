@@ -1,12 +1,9 @@
-import { indexShapeRepresentationLinks } from '../shape-representation-links.mjs'
-import { StepSemanticNodes } from './styles-and-nodes.mjs'
+import { indexShapeRepresentationLinks, retainRepresentationShapeBindings } from '../shape-representations.mjs'
+import { StepSemanticNodes, FreeShapeRoots, resolveAssemblyRelationshipTransfers } from './styles-and-nodes.mjs'
 import { StepPlacements } from './placements.mjs'
 import { PlacementFrames, StepProducts, StepValues } from './shared-utils.mjs'
 import { SemanticPlacement, StepUnits } from './units.mjs'
 import { SemanticProduct, createSemanticDocument } from '../document-model.mjs'
-import { retainRepresentationShapeBindings } from '../representation-shape-bindings.mjs'
-import { FreeShapeRoots } from './free-shape-roots.mjs'
-import { resolveAssemblyRelationshipTransfers } from './assembly-relationship-transfer.mjs'
 
 /** Transfers STEP products, instances, and style bindings into the semantic document. */
 export class SemanticDocumentBuilder {

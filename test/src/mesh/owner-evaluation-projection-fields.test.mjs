@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { PcurveEvaluation } from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-evaluation.mjs'
-import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/eligibility.mjs'
-import { AnalyticCurveProjection } from '../../../src/mesh/sampler/pcurves/analytic-pcurve-projection.mjs'
+import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
+import { AnalyticCurveProjection } from '../../../src/mesh/sampler/pcurves/analytic-pcurves.mjs'
 import { RetainedOwnerPcurve } from '../../../src/brep/pcurves/retained-owner-pcurve.mjs'
-import { CylinderStoredPcurve } from '../../../src/mesh/sampler/cylinder/stored-pcurve.mjs'
+import { CylinderStoredPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
 
 const CURVE = Object.freeze({ type: 'bspline_curve', degree: 3 })
 const TRIMMED_DOMAIN = [0.25, 1.5]

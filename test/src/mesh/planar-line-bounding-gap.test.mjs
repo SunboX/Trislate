@@ -1,6 +1,6 @@
 import { StepMeshBuilder } from '../../../src/mesh/mesh-builder.mjs'
-import { measurePlanarLineTolerance } from '../../../src/mesh/sampler/planar/line-tolerance.mjs'
-import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameter-validation.mjs'
+import { measurePlanarLineTolerance } from '../../../src/mesh/sampler/planar/transferred-tolerances.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameters.mjs'
 import { MeshingBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,4 +1,4 @@
-import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/simple-polygon-predicates.mjs'
+import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { BsplineCurveSpanEntries } from '../../../src/brep/surfaces/bspline/curves/curve-span-entries.mjs'
+import { BsplineCurveSpanEntries } from '../../../src/brep/surfaces/bspline/curves/curve-spans.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineSurfacePolynomial } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { ElementDomain } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
+import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'
 

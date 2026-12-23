@@ -4,8 +4,8 @@ import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polyg
 import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayCavity } from '../../../src/mesh/sampler/bspline/polygons/cavity-replay.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
-import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/replay-state-export.mjs'
+import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
+import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 
 const points = [[0, 0], [5, 0], [6, 3], [3, 5], [0, 4]]
 const frontier = points.map((unused, index) => [index, (index + 1) % points.length])

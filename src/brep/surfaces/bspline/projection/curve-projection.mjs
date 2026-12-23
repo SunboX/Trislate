@@ -1,10 +1,9 @@
-import { createPrivateProjectionDerivatives } from '../curves/private-projection-derivatives.mjs'
-import { createPrivateBsplineCurvePointEvaluator } from '../curves/private-curve-point-evaluator.mjs'
-import { AdaptorCurveProjection } from '../../../curves/adaptor-curve-projection.mjs'
+import { createPrivateProjectionDerivatives, createPrivateBsplineCurvePointEvaluator } from '../curves/step-curves.mjs'
+import { AdaptorCurveProjection } from '../../../curves/curve-projection.mjs'
 import { BsplineCurve } from '../curves/curve-and-descriptors.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
 import { GeometryMath } from '../../analytic/vector-utils.mjs'
-import { solveBracketedFunctionRoot } from '../../../numeric/bracketed-function-root.mjs'
+import { solveBracketedFunctionRoot } from '../../../numeric/scalar-roots.mjs'
 
 /** Projects points onto bounded B-spline curves. */
 export class BsplineCurveProjection {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applySharedReplacements } from '../../../src/brep/placement/shared-edge-replacements.mjs'
-import { AnalyticPhysicalWire } from '../../../src/mesh/sampler/wires/analytic-physical-wire.mjs'
+import { AnalyticPhysicalWire } from '../../../src/mesh/sampler/wires/mesh-repair-tolerance-map.mjs'
 
 /**
  * Creates one directed source or replacement edge with distinct endpoints.

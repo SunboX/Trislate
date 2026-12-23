@@ -1,37 +1,35 @@
 import { PlanarEdgeAmplification } from '../../planar/edge-amplification.mjs'
 import { MeshShapeTolerances } from '../../wires/shape-tolerances.mjs'
 import { BsplineWireShifts } from '../../bspline/wires/shifts.mjs'
-import { TransferredEdgeRange } from '../../../../brep/transfer/transferred-edge-parameter-range.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
 import { WorkingExtrusionGeometry } from '../working-geometry.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { WorkingPoint, WorkingUv } from '../../geometry/working-point.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { AnalyticCurveTessellation } from '../../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
 import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
 import { PeriodicSeam } from '../../periodic/missing-seam.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
 import { AnalyticPcurveInterpolation } from '../../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
-import { PeriodicReplacementRange } from '../../periodic/replacement-range.mjs'
-import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurve-endpoints.mjs'
-import { PeriodicExtrusionBoundary } from './periodic-analytic-boundary-utils.mjs'
-import { ProjectedCurveOnSurface } from '../../bspline/projected-pcurves/eligibility.mjs'
+import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurves.mjs'
+import {
+    PeriodicExtrusionBoundary,
+    buildPeriodicAnalyticExtrusionFrontier,
+    composePeriodicAnalyticExtrusionWire
+} from './periodic-analytic-frontier.mjs'
+import { ProjectedCurveOnSurface } from '../../bspline/projected-pcurves/approximation.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
 import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
-import { collectTriangulationNodes } from '../../triangulation/triangulation-commit.mjs'
-import { adjustPeriodicParameterRange } from '../../../../brep/curves/periodic-parameter-range.mjs'
-import { projectBsplineEdgePcurve } from '../../bspline/rails/edge-pcurve.mjs'
-import { buildOwnerAnalyticPcurve } from '../../pcurves/owner-analytic-pcurve.mjs'
-import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../bspline/refinement/index.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/analytic-edge-domain.mjs'
-import {
-    buildPeriodicAnalyticExtrusionFrontier,
-    composePeriodicAnalyticExtrusionWire
-} from './periodic-analytic-frontier.mjs'
-import { evaluateTrimmedPeriodicPcurveUv } from '../../pcurves/trimmed-pcurve-evaluation.mjs'
+import { collectTriangulationNodes } from '../../triangulation/frontier.mjs'
+import { adjustPeriodicParameterRange } from '../../../../brep/curves/curve-transfer.mjs'
+import { projectBsplineEdgePcurve } from '../../bspline/rails/rail-pcurves.mjs'
+import { buildOwnerAnalyticPcurve, evaluateTrimmedPeriodicPcurveUv } from '../../pcurves/analytic-pcurves.mjs'
+import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../bspline/refinement/refinement-control-loop.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
 
 /** Samples periodically trimmed extrusion bands with composed pcurve wires. */
 export class PeriodicExtrusionBands {

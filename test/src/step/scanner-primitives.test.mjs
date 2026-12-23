@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { StepLexical } from '../../../src/step/lexical.mjs'
+import { StepLexical } from '../../../src/step/tokenizer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { StepRecordReader } from '../../../src/step/record-reader.mjs'
 

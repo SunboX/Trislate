@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allocateBsplineSurfaceWireReplay } from '../../../src/mesh/sampler/bspline/wires/allocation.mjs'
-import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/uv-node-registry.mjs'
+import { allocateBsplineSurfaceWireReplay } from '../../../src/mesh/sampler/bspline/wires/tolerances.mjs'
+import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 import { sampleBsplineTrimControlReplay } from '../../../src/mesh/sampler/bspline/trim-control-replay.mjs'
 
 /** Builds prepared pcurve occurrences whose direction is independent of polygon area. */

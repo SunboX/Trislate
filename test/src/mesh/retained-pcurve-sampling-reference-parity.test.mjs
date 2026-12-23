@@ -1,10 +1,12 @@
-import { PcurveRailSampling } from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-sampling.mjs'
+import {
+    PcurveRailSampling,
+    resolveBsplineSurfaceIsoEdgeUvResolver
+} from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-sampling.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { buildRetainedPcurveEvaluation } from '../../../src/mesh/sampler/pcurves/retained-pcurve-evaluation.mjs'
-import { resolveBsplineSurfaceIsoEdgeUvResolver } from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-iso-projection.mjs'
+import { buildRetainedPcurveEvaluation } from '../../../src/mesh/sampler/pcurves/owner-pcurves.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(

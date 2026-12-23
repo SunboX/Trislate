@@ -7,12 +7,12 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { BoxDocument } from '../../helpers/box.mjs'
 import { buildBoxAssembly } from '../../helpers/box-assembly.mjs'
 import { materializeFaceOccurrences } from '../helpers/explicit-face-occurrences.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { sampleSingleLoopFace } from '../../../src/mesh/sampler/planar/loops/single-loop-entry.mjs'
+import { sampleSingleLoopFace } from '../../../src/mesh/sampler/planar/loops/loop-triangulation.mjs'
 import { REFERENCE_DIR, REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

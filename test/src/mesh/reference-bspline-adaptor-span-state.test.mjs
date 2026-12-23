@@ -7,7 +7,7 @@ import {
     BsplineSurfaceEvaluationContext,
     withBsplineSurfaceEvaluationContext
 } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { createBsplineNodePositions } from '../../../src/mesh/sampler/bspline/node-positions.mjs'
+import { createBsplineNodePositions } from '../../../src/mesh/sampler/bspline/shared-wire-healing.mjs'
 
 const { rows } = JSON.parse(readFileSync(new URL('../helpers/reference-bspline-adaptor-span-states.json', import.meta.url), 'utf8'))
 

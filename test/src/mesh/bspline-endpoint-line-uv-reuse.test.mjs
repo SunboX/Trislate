@@ -3,8 +3,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { BsplineProjectionResolution } from '../../../src/brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
-import { isBsplineSurfaceC0 } from '../../../src/brep/surfaces/bspline/domain/surface-continuity.mjs'
-import { checkBsplineEndpointLineSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/bspline-endpoint-line-check.mjs'
+import { isBsplineSurfaceC0 } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
+import { checkBsplineEndpointLineSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/line-check.mjs'
 
 /**
  * Restores signed zeros captured from compiled reference differential operations.

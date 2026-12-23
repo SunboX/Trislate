@@ -1,4 +1,4 @@
-import { CircularArcApproximation } from '../../../src/mesh/sampler/torus/trimmed-faces/circular-curve-on-surface-approximation.mjs'
+import { CircularArcApproximation } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

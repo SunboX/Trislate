@@ -1,4 +1,4 @@
-import { ParameterCorrespondence } from '../../../src/mesh/sampler/pcurves/parameter-alignment/correspondence-distribution.mjs'
+import { ParameterCorrespondence } from '../../../src/mesh/sampler/pcurves/parameter-alignment/correspondence.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -7,14 +7,12 @@ import test from 'node:test'
 
 import {
     interpolateSharedParameterMap,
-    evaluateSharedParameterMap
-} from '../../../src/mesh/sampler/pcurves/parameter-alignment/parameter-map.mjs'
-import { approximateSharedParameterCurve } from '../../../src/mesh/sampler/pcurves/parameter-alignment/adaptive-approximation.mjs'
-import { buildReparameterizedPlanarCurve } from '../helpers/reparameterized-planar-curve.mjs'
-import {
+    evaluateSharedParameterMap,
+    approximateSharedParameterCurve,
     checkSharedParameterMap,
     increaseParameterCorrespondences
-} from '../../../src/mesh/sampler/pcurves/parameter-alignment/map-validation.mjs'
+} from '../../../src/mesh/sampler/pcurves/parameter-alignment/repair.mjs'
+import { buildReparameterizedPlanarCurve } from '../helpers/reparameterized-planar-curve.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /** Reads named reference diagnostic fields while preserving their original floating-point values. */

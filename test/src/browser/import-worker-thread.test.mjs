@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
-import { ReadStepFile, restoreImportResultArrays } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { restoreImportResultArrays } from '../../../src/browser/import-result-transfer.mjs'
 
 /**
  * Sends one request to the import worker module that runs in a thread.

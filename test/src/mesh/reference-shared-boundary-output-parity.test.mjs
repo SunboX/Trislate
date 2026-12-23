@@ -3,7 +3,7 @@ import { buildConicTrimmedBsplineFixture } from '../helpers/conic-trimmed-bsplin
 import { buildToroidalRectangleFixture } from '../helpers/toroidal-rectangle-fixture.mjs'
 import { buildPeriodicBsplineInnerWiresFixture } from '../helpers/periodic-bspline-inner-wires-fixture.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { TorusEdgePolygons } from '../../../src/mesh/sampler/torus/trimmed-faces/edge-polygons.mjs'
+import { TorusEdgePolygons } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
 import { BsplineRailSampling } from '../../../src/mesh/sampler/bspline/rails/sampling-core.mjs'
 import { RuledEdgeSampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { CircularRailSampling } from '../../../src/mesh/sampler/bands/circular-rail-parameters.mjs'

@@ -1,9 +1,9 @@
-import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/simple-polygon-predicates.mjs'
+import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
-import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/replay-state-export.mjs'
+import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs'
+import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 
 test('cloned link domains retain reference indexed reads before and after another polygon cleanup', () => {
     const links = new IndexedLinkMap()

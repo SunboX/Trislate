@@ -1,4 +1,4 @@
-import { StepBsplineGeometry } from '../../../src/brep/surfaces/bspline/curves/step-bspline-descriptors.mjs'
+import { StepBsplineGeometry } from '../../../src/brep/surfaces/bspline/curves/step-curves.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

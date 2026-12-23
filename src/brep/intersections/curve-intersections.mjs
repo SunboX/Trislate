@@ -1,12 +1,172 @@
-import { CurveIntersectionTransitions } from './curve-intersection-transitions.mjs'
 import { PolygonInterference } from '../topology/faces/polygon-interference.mjs'
 import { ExtremaFunctionSetRoot } from '../surfaces/bspline/extrema/extrema-function-set-root.mjs'
-import { intersectPlanarLineBspline } from '../planar/healing/line-bspline-intersections.mjs'
-import { findIntersectionFallback } from './curve-intersection-fallback.mjs'
-import { prepareCurveIntersectionPolygons } from './curve-intersection-polygons.mjs'
-import { projectPlanarCurveParameter } from './curve-intersection-projection.mjs'
-import { bsplineC1Intervals } from './c1-intervals.mjs'
-import { LazyWeakTable } from './lazy-weak-table.mjs'
+import { intersectPlanarLineBspline } from '../planar/healing/edge-intersections.mjs'
+import {
+    findIntersectionFallback,
+    prepareCurveIntersectionPolygons,
+    projectPlanarCurveParameter,
+    bsplineC1Intervals
+} from './curve-polygons.mjs'
+
+/** Resolves and compares transitions at planar intersections. */
+class CurveIntersectionTransitions {
+    // Implicit and parametric curve intersection uses these two geometric tests independently of coincidence tolerance.
+    static #ANGULAR_TOLERANCE = 1e-8
+    static #NULL_DERIVATIVE = 1e-12
+
+    /**
+     * Applies intersection transition classification for the duplicate check.
+     * @param {object} context Curve adaptors for this intersection.
+     * @param {number[]} point First and second parameters with their position enums.
+     * @returns {object[]} Transition descriptors for the first and second curves.
+     */
+    static resolve(context, point) {
+        const first = context.firstCurve.derivatives(point[0])
+        const second = context.secondCurve.derivatives(point[1])
+        let firstTangent = first.d1
+        let secondTangent = second.d1
+        let firstMagnitude = CurveIntersectionTransitions.#magnitude(firstTangent)
+        let secondMagnitude = CurveIntersectionTransitions.#magnitude(secondTangent)
+        let cross = CurveIntersectionTransitions.#crossed(firstTangent, secondTangent)
+        if (
+            firstMagnitude > CurveIntersectionTransitions.#NULL_DERIVATIVE &&
+            secondMagnitude > CurveIntersectionTransitions.#NULL_DERIVATIVE &&
+            Math.abs(cross) > CurveIntersectionTransitions.#ANGULAR_TOLERANCE * (firstMagnitude * secondMagnitude)
+        ) {
+            return cross < 0 ? [{ type: 0 }, { type: 1 }] : [{ type: 1 }, { type: 0 }]
+        }
+
+        let firstCurvature = true
+        let secondCurvature = true
+        if (CurveIntersectionTransitions.#squaredMagnitude(firstTangent) <= CurveIntersectionTransitions.#NULL_DERIVATIVE) {
+            firstTangent = first.d2
+            firstCurvature = false
+            if (CurveIntersectionTransitions.#squaredMagnitude(firstTangent) <= CurveIntersectionTransitions.#NULL_DERIVATIVE) {
+                return [{ type: 3 }, { type: 3 }]
+            }
+        }
+        if (CurveIntersectionTransitions.#squaredMagnitude(secondTangent) <= CurveIntersectionTransitions.#NULL_DERIVATIVE) {
+            secondTangent = second.d2
+            secondCurvature = false
+            if (CurveIntersectionTransitions.#squaredMagnitude(secondTangent) <= CurveIntersectionTransitions.#NULL_DERIVATIVE) {
+                return [{ type: 3 }, { type: 3 }]
+            }
+        }
+        cross = CurveIntersectionTransitions.#crossed(firstTangent, secondTangent)
+        firstMagnitude = CurveIntersectionTransitions.#magnitude(firstTangent)
+        secondMagnitude = CurveIntersectionTransitions.#magnitude(secondTangent)
+        if (Math.abs(cross) > CurveIntersectionTransitions.#ANGULAR_TOLERANCE * (firstMagnitude * secondMagnitude)) {
+            return cross < 0 ? [{ type: 0 }, { type: 1 }] : [{ type: 1 }, { type: 0 }]
+        }
+
+        const opposite = firstTangent[0] * secondTangent[0] + firstTangent[1] * secondTangent[1] < 0
+        let firstSituation = 2
+        let secondSituation = 2
+        if (firstCurvature || secondCurvature) {
+            const normal = [-firstTangent[1], firstTangent[0]]
+            const firstValue = firstCurvature ? normal[0] * first.d2[0] + normal[1] * first.d2[1] : 0
+            const secondValue = secondCurvature ? normal[0] * second.d2[0] + normal[1] * second.d2[1] : 0
+            if (Math.abs(firstValue - secondValue) > CurveIntersectionTransitions.#ANGULAR_TOLERANCE) {
+                if (secondValue > firstValue) {
+                    secondSituation = 0
+                    firstSituation = opposite ? 0 : 1
+                } else {
+                    secondSituation = 1
+                    firstSituation = opposite ? 1 : 0
+                }
+            }
+        }
+        return [
+            { type: 2, tangent: true, situation: firstSituation, opposite },
+            { type: 2, tangent: true, situation: secondSituation, opposite }
+        ]
+    }
+
+    /**
+     * Tests two transition records for equality before storing an intersection.
+     * @param {unknown[]} first First sequence in the calculation.
+     * @param {unknown[]} second Second sequence in the calculation.
+     * @returns {boolean} Value produced by the current operation.
+     */
+    static equal(first, second) {
+        return first.every((transition, index) => {
+            const other = second[index]
+            return (
+                transition.type === other.type &&
+                (transition.type !== 2 ||
+                    (transition.tangent === other.tangent &&
+                        transition.situation === other.situation &&
+                        transition.opposite === other.opposite))
+            )
+        })
+    }
+
+    /**
+     * Computes 2D cross product without changing evaluation order.
+     * @param {unknown[]} first First sequence in the calculation.
+     * @param {unknown[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #crossed(first, second) {
+        return first[0] * second[1] - first[1] * second[0]
+    }
+
+    /**
+     * Computes squared 2D vector length.
+     * @param {number[]} vector Direction or displacement components used by the computation.
+     * @returns {number} Value.
+     */
+    static #squaredMagnitude(vector) {
+        return vector[0] * vector[0] + vector[1] * vector[1]
+    }
+
+    /**
+     * Computes 2D vector length.
+     * @param {unknown} vector Direction or displacement components used by the computation.
+     * @returns {number} Value.
+     */
+    static #magnitude(vector) {
+        return Math.sqrt(CurveIntersectionTransitions.#squaredMagnitude(vector))
+    }
+}
+
+/**
+ * Identity-keyed side table that creates its WeakMap on the first write.
+ *
+ * A planar curve intersection owns several such tables for transitions and segment
+ * endpoint positions, and most intersections never record an entry. Reads on an
+ * untouched table answer undefined without allocating an ephemeron table.
+ *
+ * @template {object} Key
+ * @template Value
+ */
+export class LazyWeakTable {
+    /** @type {WeakMap<Key, Value>|null} */
+    #entries = null
+
+    /**
+     * Reads the value recorded for one key, exactly as WeakMap.prototype.get does.
+     * @param {Key} key Identity passed to set(); any other value, including a primitive, has no entry.
+     * @returns {Value|undefined} Recorded value, or undefined when the key was never set.
+     */
+    get(key) {
+        return this.#entries === null ? undefined : this.#entries.get(key)
+    }
+
+    /**
+     * Records a value for one key and creates the backing WeakMap on first use.
+     * @param {Key} key Identity that owns the value; held weakly.
+     * @param {Value} value Value returned by later get() calls with the same key.
+     * @returns {void}
+     * @throws {TypeError} When `key` cannot be held weakly, as WeakMap.prototype.set does.
+     */
+    set(key, value) {
+        if (this.#entries === null) {
+            this.#entries = new WeakMap()
+        }
+        this.#entries.set(key, value)
+    }
+}
 
 /** Finds and refines intersections between bounded planar curves. */
 export class PlanarCurveIntersections {
@@ -21,7 +181,7 @@ export class PlanarCurveIntersections {
      * @param {object} secondCurve Second curve adaptor.
      * @param {number[]} secondRange Second trimmed domain.
      * @param {{tolerance?: number, trace?: (record: object) => void, onSegmentEndpoints?: Function,
-     * polygonLattices?: import('./polygon-lattice-cache.mjs').CurvePolygonLatticeCache|null}} [options] Diagnostic options and
+     * polygonLattices?: import('./curve-polygons.mjs').CurvePolygonLatticeCache|null}} [options] Diagnostic options and
      * the owning wire operation's polygon lattices, which require both adaptors' point evaluation to stay unchanged while that operation runs.
      * @returns {{points: number[][], segments: number[][]}} Parameters and endpoint-position enums.
      */

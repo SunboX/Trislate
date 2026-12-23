@@ -2,12 +2,12 @@ import { StraightPcurve } from './straight-pcurve.mjs'
 import { BsplineBasis } from '../../../../brep/surfaces/bspline/evaluation/basis-evaluation.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { WorkingUv } from '../../geometry/working-point.mjs'
 import { GeometryMath } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
-import { PeriodicUv } from '../../periodic/uv-coordinates.mjs'
-import { ProjectedCurveOnSurface } from './eligibility.mjs'
+import { PeriodicUv } from '../../periodic/wire-domain.mjs'
+import { ProjectedCurveOnSurface } from './approximation.mjs'
 import { ProjectionGeometry, SurfaceDerivatives } from './derivative-state.mjs'
-import { resolvePcurveParameterBasis } from '../../pcurves/parameters.mjs'
+import { resolvePcurveParameterBasis } from '../../pcurves/shared-parameters.mjs'
 
 /** Identifies isoparametric projected curves and supplies sampling and tangent information. */
 export class IsoPcurve {

@@ -40,6 +40,6 @@
  * @property {number} last Trim end.
  * @property {number} scale Working units per source unit.
  * @property {boolean} alreadyTransferred Whether the curve already uses working coordinates.
- * @property {import('../../../cylinder/projection-records.mjs').CylinderProjectionRecords} records Fits for different precisions and endpoint hints.
+ * @property {import('../../../cylinder/edge-pcurves.mjs').CylinderProjectionRecords} records Fits for different precisions and endpoint hints.
  */
 export {}

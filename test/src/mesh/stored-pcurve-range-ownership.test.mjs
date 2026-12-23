@@ -1,4 +1,4 @@
-import { StoredPcurveParameters } from '../../../src/mesh/sampler/pcurves/stored/parameters.mjs'
+import { StoredPcurveParameters } from '../../../src/mesh/sampler/pcurves/stored/geometry.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

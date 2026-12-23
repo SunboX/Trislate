@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { WireCombinations } from '../helpers/wire-combinations.mjs'
 import { compareGeneratedSurface } from './surface-mesh-comparison.mjs'

@@ -1,11 +1,11 @@
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcurveRetentionCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs'
-import { PcurveGeometryKeys } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-geometry-keys.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { ExactOperationGeometryKeys as PcurveGeometryKeys } from '../../../src/brep/surfaces/analytic/exact-operation-geometry-keys.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 /** Creates an operation token resolver sharing a small, deterministic scratch budget. */
 function geometryKeys(bytes = 4096) {
@@ -99,13 +99,13 @@ test('a descriptor re-owned after its old scope ends must encode its new coeffic
 
 test('retained geometry tokens release source descriptors and their coefficient arrays', async () => {
     const { execFileSync } = await import('node:child_process')
-    const keysUrl = new URL('../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-geometry-keys.mjs', import.meta.url).href
+    const keysUrl = new URL('../../../src/brep/surfaces/analytic/exact-operation-geometry-keys.mjs', import.meta.url).href
     const retentionUrl = new URL('../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs', import.meta.url).href
     const scopeUrl = new URL('../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs', import.meta.url).href
-    const ownershipUrl = new URL('../../../src/step/linked-entity-ownership.mjs', import.meta.url).href
+    const ownershipUrl = new URL('../../../src/step/linker.mjs', import.meta.url).href
     const script = `
         import { setImmediate } from 'node:timers/promises'
-        import { PcurveGeometryKeys } from ${JSON.stringify(keysUrl)}
+        import { ExactOperationGeometryKeys as PcurveGeometryKeys } from ${JSON.stringify(keysUrl)}
         import { PcurveRetentionCache } from ${JSON.stringify(retentionUrl)}
         import { StepGeometryScope } from ${JSON.stringify(scopeUrl)}
         import { retainLinkedStepArguments } from ${JSON.stringify(ownershipUrl)}

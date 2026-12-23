@@ -1,4 +1,4 @@
-import { SphericalCircleProjection } from '../../../src/mesh/sampler/sphere/patches/boundaries/projected-circle-pcurves.mjs'
+import { SphericalCircleProjection } from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-transfer.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

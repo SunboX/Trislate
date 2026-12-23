@@ -1,4 +1,4 @@
-import { LazyWeakTable } from '../../../src/brep/intersections/lazy-weak-table.mjs'
+import { LazyWeakTable } from '../../../src/brep/intersections/curve-intersections.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

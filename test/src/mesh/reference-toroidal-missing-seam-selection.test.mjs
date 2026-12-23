@@ -1,7 +1,7 @@
 import { TorusMeridianPcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/meridian-pcurve-context.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { TorusSeamPlacement } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam-placement.mjs'
+import { TorusSeamPlacement, selectToroidalMissingSeam } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
 import { TorusFacePcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
@@ -12,9 +12,8 @@ import test from 'node:test'
 
 import { buildPeriodicNotchedTorusFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import { buildSplitMeridianTorusFixture } from '../helpers/split-meridian-torus-fixture.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { selectToroidalMissingSeam } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam-selection.mjs'
 import { REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePath = REFERENCE_DIAGNOSTIC_MODULE

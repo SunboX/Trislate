@@ -1,9 +1,9 @@
 import { RevolutionPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/revolution-interpolation.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { LineRevolutionGeometry } from '../../../src/brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
+import { LineRevolutionGeometry } from '../../../src/brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveTransferredLineDirection } from '../../../src/brep/transfer/line-direction.mjs'
+import { resolveTransferredLineDirection } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 
 const line = { origin: [5.4, -2.3, 3.7], stepDirection: [-0.35, 0, 1], vectorMagnitude: 1, type: 'line' }
 line.direction = resolveTransferredLineDirection(line)

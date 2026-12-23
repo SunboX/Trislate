@@ -1,6 +1,5 @@
 import { PlanarAnalyticWire } from '../../../src/mesh/sampler/planar/loops/analytic-wire.mjs'
-import { samplePolyloopPcurves } from '../../../src/mesh/sampler/planar/loops/polyloop-pcurves.mjs'
-import { sampleSingleLoopPlanarWire } from '../../../src/mesh/sampler/planar/loops/single-loop-planar-wire.mjs'
+import { samplePolyloopPcurves, sampleSingleLoopPlanarWire } from '../../../src/mesh/sampler/planar/loops/loop-triangulation.mjs'
 
 /**
  * Samples one planar face bound as the mesher does: a single wire with its orientation repair, one wire of several as stored.

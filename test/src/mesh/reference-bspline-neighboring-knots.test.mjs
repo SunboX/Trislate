@@ -1,5 +1,5 @@
-import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knot-insertion.mjs'
-import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/domain/surface-periodic-transfer.mjs'
+import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knots.mjs'
+import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineSurfacePolynomial } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 import assert from 'node:assert/strict'

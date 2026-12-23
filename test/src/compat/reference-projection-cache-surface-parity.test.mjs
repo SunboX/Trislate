@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 

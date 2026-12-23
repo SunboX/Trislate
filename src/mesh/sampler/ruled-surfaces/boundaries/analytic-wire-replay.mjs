@@ -1,48 +1,41 @@
-import { cloneCurvePolygonPoint } from '../../sampling/curve-polygon-point.mjs'
-import { CircularTorusPcurve } from '../../torus/trimmed-faces/pcurves/circular-pcurve.mjs'
-import { CylinderStoredPcurve } from '../../cylinder/stored-pcurve.mjs'
-import { EllipseSampleParameters } from '../../sampling/ellipse-sample-parameters.mjs'
-import { EllipseCylinderPcurve } from '../../pcurves/projected-ellipse-cylinder-pcurve.mjs'
-import { AnalyticPhysicalWire } from '../../wires/analytic-physical-wire.mjs'
+import {
+    cloneCurvePolygonPoint,
+    EllipseSampleParameters,
+    CircleSampleParameters,
+    EdgeSampleChainUtils
+} from '../../sampling/edge-sample-parameters.mjs'
+import { CircularTorusPcurve } from '../../torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs'
+import { CylinderStoredPcurve, sampleGeneratedCylinderEndpointPcurveSamples } from '../../cylinder/edge-pcurves.mjs'
+import { EllipseCylinderPcurve } from '../../pcurves/ellipse-pcurves.mjs'
+import { AnalyticPhysicalWire, resolveAnalyticWorkingWireOccurrences } from '../../wires/mesh-repair-tolerance-map.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
-import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { WorkingUv, WorkingPoint } from '../../geometry/working-point.mjs'
+import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { BsplineSampleParameters } from '../../bspline/sample-parameters.mjs'
 import { PcurveRailSampling } from '../../bspline/rails/curve-on-surface-sampling.mjs'
-import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurve-endpoints.mjs'
-import { CircleSampleParameters } from '../../sampling/circular-sample-parameters.mjs'
-import { CircularCurveParameters } from '../../../../brep/curves/circular-point-parameter.mjs'
+import {
+    CylinderBoundaryPcurves,
+    replayGeneratedCylinderWirePcurves,
+    createOrderedCylinderNodeRegistry
+} from '../../cylinder/boundary-pcurves.mjs'
+import { CircularCurveParameters } from '../../../../brep/curves/curve-projection.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
-import { SharedEdgeSampling } from '../../sampling/shared-edge-classifier-sampling.mjs'
+import { SharedEdgeSampling, sampleProjectedLineEdge } from '../../sampling/projected-line-samples.mjs'
 import { RuledEdgeSampling } from './edge-point-sampling.mjs'
-import { WorkingTangentialCurve } from '../../bspline/rails/working-tangential-curve-evaluation.mjs'
+import { WorkingTangentialCurve } from '../../bspline/rails/working-tangential-curve.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { ProjectedCurveOnSurface } from '../../bspline/projected-pcurves/eligibility.mjs'
+import { ProjectedCurveOnSurface } from '../../bspline/projected-pcurves/approximation.mjs'
 import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { PeriodicUv } from '../../periodic/uv-coordinates.mjs'
-import { buildPeriodicCylinderEllipseChains } from '../../cylinder/periodic-ellipse-chains.mjs'
-import { fixConicalWirePcurveJunctions } from '../../cone/wire-pcurve-healing.mjs'
-import { collectClosedFrontierNodeOrder, orientFrontierMaterialToLeft } from '../../triangulation/frontier-material-orientation.mjs'
-import { replayGeneratedCylinderWirePcurves } from '../../cylinder/generated-cylinder-wire-pcurves.mjs'
-import { resolveAnalyticWorkingWireOccurrences } from '../../wires/analytic-working-wire-order.mjs'
-import { createOrderedCylinderNodeRegistry } from '../../cylinder/node-registry.mjs'
-import { createConicalNodeRegistry } from '../../cone/node-registry.mjs'
-import { MeshingFailure } from '../../triangulation/mesh-failure.mjs'
+import { PeriodicUv, orientClosedAnalyticPolygon } from '../../periodic/wire-domain.mjs'
+import { buildPeriodicCylinderEllipseChains } from '../../cylinder/wire-pcurve-context.mjs'
+import { fixConicalWirePcurveJunctions, sampleAnalyticConeEdgeSamples, fixConicalWireShifts } from '../../cone/wire-pcurves.mjs'
+import { collectClosedFrontierNodeOrder, orientFrontierMaterialToLeft, MeshingFailure } from '../../triangulation/frontier.mjs'
+import { createConicalNodeRegistry, amplifyExplicitConeSeams } from '../../cone/seam-insertion.mjs'
 import { createToroidalNodeRegistry } from '../../torus/node-registry.mjs'
-import { sampleGeneratedCylinderEndpointPcurveSamples } from '../../cylinder/analytic-cylinder-edge-samples.mjs'
-import { sampleAnalyticConeEdgeSamples } from '../../cone/analytic-cone-edge-samples.mjs'
-import {
-    resolveStoredPcurveEndpointUvs
-} from '../../bspline/rails/index.mjs'
-import { EdgeSampleChainUtils } from '../../sampling/edge-sample-chain-utils.mjs'
-import { orientClosedAnalyticPolygon } from '../../periodic/closed-analytic-polygon-order.mjs'
-import { fixConicalWireShifts } from '../../cone/wire-shifts.mjs'
-import { amplifyExplicitConeSeams } from '../../cone/explicit-seam-amplification.mjs'
-import { sampleProjectedLineEdge } from '../../sampling/projected-line-samples.mjs'
+import { resolveStoredPcurveEndpointUvs } from '../../bspline/rails/rail-pcurves.mjs'
 
 /** Builds and samples the wire replay on analytic support. */
 export class AnalyticWireReplay {

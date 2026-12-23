@@ -1,5 +1,4 @@
-import { MeshingScopeTable } from '../../../src/brep/transfer/meshing-scope-table.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { MeshingScopeTable, StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

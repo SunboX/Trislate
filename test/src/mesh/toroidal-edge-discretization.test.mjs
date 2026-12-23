@@ -1,5 +1,5 @@
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { TorusEdgePolygons } from '../../../src/mesh/sampler/torus/trimmed-faces/edge-polygons.mjs'
+import { TorusEdgePolygons } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
 import { RuledEdgeSampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'

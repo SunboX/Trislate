@@ -1,4 +1,4 @@
-import { DegeneratePcurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/projected-degenerate-samples.mjs'
+import { DegeneratePcurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/revolution-interpolation.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

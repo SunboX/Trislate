@@ -1,7 +1,7 @@
 /**
  * Container for the semantic STEP assembly view used by the compatibility writer.
  */
-export class SemanticDocument {
+class SemanticDocument {
     /** Creates an empty semantic document with default millimeter units. */
     constructor() {
         this.units = {

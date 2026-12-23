@@ -113,7 +113,7 @@ export async function auditGallery(options = {}, manifestUrl = galleryManifest) 
     const require = createRequire(import.meta.url)
     const factory = require(REFERENCE_MODULE)
     const reference = await factory({ locateFile: (file) => path.join(REFERENCE_DIR, file) })
-    const { ReadStepFile } = await import('../src/index.mjs')
+    const { ReadStepFile } = await import('../src/api/step-importer.mjs')
     const reports = []
     for (const model of models) {
         const started = performance.now()

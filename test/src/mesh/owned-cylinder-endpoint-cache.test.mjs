@@ -4,7 +4,7 @@ import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 
 /**
  * Links an axial line and two cylindrical supports in a single STEP transfer.

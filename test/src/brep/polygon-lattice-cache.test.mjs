@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { PlanarCurveIntersections } from '../../../src/brep/intersections/curve-intersections.mjs'
-import { prepareCurveIntersectionPolygons } from '../../../src/brep/intersections/curve-intersection-polygons.mjs'
-import { CurvePolygonLatticeCache } from '../../../src/brep/intersections/polygon-lattice-cache.mjs'
+import { prepareCurveIntersectionPolygons, CurvePolygonLatticeCache } from '../../../src/brep/intersections/curve-polygons.mjs'
 import { AdjacentPlanarWireHealing } from '../../../src/brep/planar/healing/adjacent-wire-healing.mjs'
 
 /**

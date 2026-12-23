@@ -1,5 +1,4 @@
-import { ExtremaGridBlocks } from './extrema-grid-blocks.mjs'
-import { resolveExtremaScratch } from './extrema-workspace-cache.mjs'
+import { ExtremaGridBlocks, resolveExtremaScratch } from './extrema-workspace-cache.mjs'
 
 /** Samples and orders initial seeds for a surface extrema search. */
 export class SurfaceExtremaGrid {

@@ -1,6 +1,6 @@
 import { BsplineRailSampling } from '../../../src/mesh/sampler/bspline/rails/sampling-core.mjs'
 import { PlanarGeometry } from '../../../src/mesh/sampler/planar/geometry-utils.mjs'
-import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/face-frontier.mjs'
+import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/multiwire-frontier.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -170,7 +170,7 @@ function areClosedLoopsEquivalent(actual, expected) {
 
 export { test, assert, sampleReferenceMixedBsplineBoundary, findClosestBsplineParameter, sampleCylinderFaceFrontier, countUniquePositions, getBoltBandRowSigns, getPartFaces, getRootFaces, loadSemanticFixture, summarizeBoundaryPositionsFromSample, summarizeSampleTriangleSets, mergeReferenceLikeBsplineEdgePoints, areClosedLoopsEquivalent, roundCoordinate, roundPoint, roundPoints }
 export { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
-export { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/eligibility.mjs'
+export { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 export { PcurveProjectionWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolation-band-matrix.mjs'
 export { PlanarGeometry } from '../../../src/mesh/sampler/planar/geometry-utils.mjs'
 export { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
@@ -178,4 +178,4 @@ export { TangentialDeflection } from '../../../src/mesh/sampler/bspline/rails/ta
 export { BsplineRailSampling } from '../../../src/mesh/sampler/bspline/rails/sampling-core.mjs'
 export { RuledEdgeSampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
 export { SurfaceSampler } from '../../../src/mesh/sampler/core.mjs'
-export { RuledWireLoops } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/wire-loop-sampling.mjs'
+export { RuledWireLoops } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'

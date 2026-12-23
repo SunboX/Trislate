@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey, createExactDataTupleKey, encodeDataTuple } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey, createExactDataTupleKey, encodeDataTuple } from '../../../src/runtime/data-utils.mjs'
 
 const words = new DataView(new ArrayBuffer(8))
 

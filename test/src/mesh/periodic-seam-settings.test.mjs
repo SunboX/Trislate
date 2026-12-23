@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { PeriodicSeam } from '../../../src/mesh/sampler/periodic/missing-seam.mjs'
-import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs'
+import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
 import { CylinderSplineCuts } from '../../../src/mesh/sampler/cylinder/periodic-spline-cuts.mjs'
 import { BsplineRailSampling } from '../../../src/mesh/sampler/bspline/rails/sampling-core.mjs'
 

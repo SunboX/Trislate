@@ -2,7 +2,7 @@ import { BsplineSampleParameters } from '../../../src/mesh/sampler/bspline/sampl
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolveBsplineEdgeParameterOverride } from '../../../src/mesh/sampler/sampling/overrides/bspline-parameter.mjs'
+import { resolveBsplineEdgeParameterOverride } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
 
 test('one shared topological vertex retains distinct parameters on both incident B-spline curves', () => {
     const firstCurve = {}

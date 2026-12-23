@@ -1,4 +1,4 @@
-import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs'
+import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcurveRetentionCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs'

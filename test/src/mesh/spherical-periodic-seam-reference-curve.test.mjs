@@ -1,6 +1,5 @@
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { buildSphericalPoleMeridian } from '../../../src/mesh/sampler/sphere/patches/boundaries/pole-meridian.mjs'
-import { SphericalPoleSeam } from '../../../src/mesh/sampler/sphere/patches/boundaries/pole-seam-anchor.mjs'
+import { buildSphericalPoleMeridian, SphericalPoleSeam } from '../../../src/mesh/sampler/sphere/patches/boundaries/periodic-seams.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

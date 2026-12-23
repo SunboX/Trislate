@@ -1,6 +1,6 @@
-import { ScalarMinimum } from '../../../src/brep/numeric/scalar-root-minimum.mjs'
+import { ScalarMinimum } from '../../../src/brep/numeric/scalar-roots.mjs'
 import { solveSvd } from '../../../src/brep/numeric/svd.mjs'
-import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-gauss-solver.mjs'
+import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-function-set-root.mjs'
 
 /**
  * This baseline uses separate arrays for the nonlinear system solved in

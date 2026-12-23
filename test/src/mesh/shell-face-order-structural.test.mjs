@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { collectShellFaceGroups } from '../../../src/brep/topology/shells/shell-face-order.mjs'
+import { collectShellFaceGroups } from '../../../src/brep/topology/shells.mjs'
 
 test('reference split-shell traversal marks neighbors when pushed and follows stored edge order', () => {
     const first = createFace(70, [[1, true], [2, true]])

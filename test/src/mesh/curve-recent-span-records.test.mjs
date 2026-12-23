@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { BsplineSurfacePolynomial } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
-import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
+import {
+    BsplineSurfacePolynomial,
+    BsplineEvaluationTrace
+} from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 
 const KNOTS = [0, 0.25, 0.25, 0.7, 1]
 

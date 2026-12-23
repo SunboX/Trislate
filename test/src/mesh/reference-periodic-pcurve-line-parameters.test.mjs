@@ -1,4 +1,4 @@
-import { PeriodicCutPlacement } from '../../../src/mesh/sampler/periodic/cut-placement.mjs'
+import { PeriodicCutPlacement } from '../../../src/mesh/sampler/periodic/seam-cuts.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import { CylinderSplineCuts } from '../../../src/mesh/sampler/cylinder/periodic-spline-cuts.mjs'
 import assert from 'node:assert/strict'

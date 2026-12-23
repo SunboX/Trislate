@@ -1,4 +1,4 @@
-import { hasLinkedStepArguments } from '../../../../step/linked-entity-ownership.mjs'
+import { hasLinkedStepArguments } from '../../../../step/linker.mjs'
 
 /** Manages the lifetime and ownership of STEP geometry descriptors in a synchronous operation. */
 export class StepGeometryScope {

@@ -1,13 +1,12 @@
-import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { PlanarConstraintRecovery } from '../../../src/mesh/sampler/planar/constraint-recovery.mjs'
-import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/replay-triangle-utils.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { IndexedEdgeCandidateQueue } from '../../../src/mesh/sampler/triangulation/indexed-edge-candidate-queue.mjs'
+import { IndexedEdgeCandidateQueue } from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 import { MutableTriangleEdgeIndex } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')

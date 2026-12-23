@@ -1,4 +1,4 @@
-import { CircularCurveParameters } from '../../../src/brep/curves/circular-point-parameter.mjs'
+import { CircularCurveParameters } from '../../../src/brep/curves/curve-projection.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -31,8 +31,8 @@ test('analytic circle extrema retain the same reference signed direction angle a
 })
 
 test('shared direction angles preserve reference inverse-trig rounding for arbitrary normalized directions', async () => {
-    const { CircularCurveParameters } = await import('../../../src/brep/curves/circular-point-parameter.mjs')
-    const { Trigonometry } = await import('../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs')
+    const { CircularCurveParameters } = await import('../../../src/brep/curves/curve-projection.mjs')
+    const { Trigonometry } = await import('../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs')
     const referenceBuild = await referencePromise
     const descriptor = {
         type: 'torus', origin: [-2, 5, 3], xAxis: [2, -1, 1], zAxis: [3, 4, 5], majorRadius: 2.3, minorRadius: 0.7

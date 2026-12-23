@@ -1,25 +1,22 @@
-import { PlanarOverlapRepair } from './intersection-overlap-repair.mjs'
-import { PlanarAnalyticPcurve } from '../geometry/analytic-pcurve.mjs'
+import { PlanarOverlapRepair, WireIntersectionBounds, unionPlanarIntersectionVertices } from './intersection-repair.mjs'
+import { PlanarAnalyticPcurve, buildPlanarBsplinePcurve } from '../geometry/pcurves.mjs'
 import { PlanarCurveIntersections } from '../../intersections/curve-intersections.mjs'
-import { WireIntersectionBounds } from './intersection-bounds.mjs'
-import { PlanarWireOrientation } from '../wires/wire-orientation.mjs'
-import { TransferredEdgeRange } from '../../transfer/transferred-edge-parameter-range.mjs'
+import { PlanarWireOrientation, buildPlanarWorkingWires, transferPlanarSplitRange } from '../wires/wire-transfer.mjs'
+import { TransferredEdgeRange } from '../../transfer/edge-ranges.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
-import { CircularCurveParameters } from '../../curves/circular-point-parameter.mjs'
+import { CircularCurveParameters } from '../../curves/curve-projection.mjs'
 import { BsplineCurve } from '../../surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { Trigonometry } from '../../surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry } from '../../surfaces/analytic/numeric/elementary-functions.mjs'
 import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { CurveGeometry } from '../../surfaces/analytic/vector-utils.mjs'
-import { transferPolyloopLine } from '../../curves/polyloop-line.mjs'
-import { intersectPlanarCircles } from './circle-circle-intersections.mjs'
-import { buildPlanarWorkingWires } from '../wires/working-wires.mjs'
-import { transferPlanarSplitRange } from '../wires/split-range-transfer.mjs'
-import { unionPlanarIntersectionVertices } from './intersection-vertex-union.mjs'
-import { intersectPlanarLineBspline } from './line-bspline-intersections.mjs'
-import { resolveTransferredLineDirection } from '../../transfer/line-direction.mjs'
-import { intersectPlanarLineCircle } from './line-circle-intersections.mjs'
-import { intersectPlanarLines } from './line-line-intersections.mjs'
-import { buildPlanarBsplinePcurve } from '../geometry/bspline-pcurve.mjs'
+import { transferPolyloopLine } from '../../curves/line-segments.mjs'
+import {
+    intersectPlanarCircles,
+    intersectPlanarLineBspline,
+    intersectPlanarLineCircle,
+    intersectPlanarLines
+} from './edge-intersections.mjs'
+import { resolveTransferredLineDirection } from '../../transfer/step-meshing-scope.mjs'
 import { transferParametricEdge } from '../../transfer/parametric-edge-transfer.mjs'
 
 /**

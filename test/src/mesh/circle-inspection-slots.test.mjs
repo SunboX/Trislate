@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReplayCircumcircleSelection } from '../../../src/mesh/sampler/bspline/polygons/replay-circle-selection.mjs'
 import { DelaunayTriangles } from '../../../src/mesh/sampler/bspline/polygons/triangle-cleanup.mjs'
-import { computedCellIndex } from '../../../src/mesh/sampler/triangulation/cell-index.mjs'
+import { computedCellIndex } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 // The generated nodes span [0, 10] on both axes and exceed 100, so circumcircle index initialization uses five cells per axis
 // over the box enlarged by 1e-9, exactly as buildCircleSelectionContext derives it.

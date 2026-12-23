@@ -1,6 +1,6 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { PlanarWireOrder } from '../../../src/brep/planar/wires/wire-order.mjs'
+import { PlanarWireOrder } from '../../../src/brep/planar/wires/wire-transfer.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

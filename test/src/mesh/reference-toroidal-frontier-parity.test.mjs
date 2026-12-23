@@ -3,7 +3,7 @@ import { buildToroidalRectangleFixture } from '../helpers/toroidal-rectangle-fix
 import { buildPeriodicNotchedTorusFixture, buildPeriodicLatitudeBandFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { generatedIds, meshingReaders } from './reference-meshing-trace-parity.helpers.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 

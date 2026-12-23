@@ -1,5 +1,7 @@
-import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
-import { BsplineSurfacePolynomial } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import {
+    BsplineEvaluationTrace,
+    BsplineSurfacePolynomial
+} from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

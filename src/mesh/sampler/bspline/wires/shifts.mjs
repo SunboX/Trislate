@@ -1,14 +1,271 @@
-import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
-import { WirePcurveSupport } from '../../pcurves/wire-support.mjs'
-import { StepEdgeParameters } from '../../../../brep/transfer/edge-parameter.mjs'
+import { PlanarWireIntersectionCuts } from '../../../../brep/planar/healing/wire-intersection-cuts.mjs'
+import { StepMeshingScope, resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { WorkingTangentialCurve } from '../rails/working-tangential-curve-evaluation.mjs'
+import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
+import { createPrivateBsplineCurvePointEvaluator } from '../../../../brep/surfaces/bspline/curves/step-curves.mjs'
+import { resolveTransferredCurveVertexTolerance } from '../../wires/degenerated-surface-wire-edges.mjs'
+import { ParameterAlignment } from '../../pcurves/parameter-alignment/repair.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { BsplinePcurveWalk } from '../projected-pcurves/projection-walk.mjs'
+import { trimMatchingDomainPcurve } from '../../pcurves/shared-parameters.mjs'
+import { createValidationSurfaceContext } from '../../../evaluation-scopes.mjs'
+import { transferParametricEdge } from '../../../../brep/transfer/parametric-edge-transfer.mjs'
+import { resolveOrderedWorkingBsplineSurface } from '../../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { selectSharedParameterCurve } from '../../pcurves/parameter-alignment/correspondence.mjs'
+import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
+import { WirePcurveSupport } from '../../pcurves/wire-pcurves.mjs'
+import { StepEdgeParameters } from '../../../../brep/transfer/edge-parameter.mjs'
+import { WorkingTangentialCurve } from '../rails/working-tangential-curve.mjs'
 import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { ProjectedPcurveEvaluation } from '../projected-pcurves/iso-pcurve.mjs'
-import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/domain/surface-closure.mjs'
-import { resolveTransferredCurveVertexTolerance } from '../../wires/transferred-vertex-tolerance.mjs'
-import { resolvePcurvePieces } from './pcurve-pieces.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/surface-domain.mjs'
+import { resolvePcurvePieces } from './tolerances.mjs'
+
+/**
+ * Runs nonadjacent intersection repair on stored B-spline surface pcurves.
+ *
+ * The intersection is two-dimensional; cut acceptance uses the unchanged 3D curve
+ * and topological vertex tolerances in working units. Generated singularity
+ * edges remain in the wire, since they determine which pairs are nonadjacent.
+ *
+ * @param {object[]} edges Source-oriented topology edges after degenerate edge repair.
+ * @param {object[][]} chains Stored parameterized pcurve chains in the same order.
+ * @param {object} settings Working units and vertex tolerances.
+ * @param {boolean} [reverseWire=false] Forward-face orientation of the stored wire.
+ * @param {object|null} [privateInput=null] Internal private input lifetime from the owning support producer.
+ * @param {boolean} [rangesOnly=false] Internal range publication that can release its transient 3D topology.
+ * @returns {{ranges: Map<number, number[]>, workingRanges: Map<number, number[]>|null, workingScale: number, transferred: object|null}}
+ * Document and cut intervals and the repaired topology.
+ */
+export function fixBsplineWireIntersections(edges, chains, settings, reverseWire = false, privateInput = null, rangesOnly = false) {
+    const scale = Math.max(Number(settings?.lengthUnitScale) || 1, 1e-18)
+    // The range publisher consumes only repaired intervals. The algorithm uses the 3D curve
+    // and shared vertex tolerance only after its 2D intersection has a result.
+    const deferGeometry = rangesOnly && StepMeshingScope.isPrivateStepGeometryInputActive(privateInput)
+    const vertices = new Map()
+    const transferred = edges.map((edge, index) => {
+        const samples = chains[index]
+        const curve3d = deferGeometry ? null : workingCurve(edge, scale)
+        const pcurve = samples[0]?.pcurve
+        const curve = pcurve?.type === 'bspline_curve' ? createPcurveAdaptor(pcurve, privateInput) : null
+        const first = samples[0]?.parameter ?? 0
+        const last = samples.at(-1)?.parameter ?? 1
+        const occurrence = {
+            id: edge.id,
+            sourceEdge: edge,
+            curve,
+            range: [first, last].sort((lower, upper) => lower - upper),
+            curveType: undefined,
+            value3d: null,
+            vertices: null,
+            reversed: (edge.curveMatchesEdgeOrientation === false) !== reverseWire,
+            sharedParameter: edge.sharedParameter !== false
+        }
+        if (!deferGeometry) {
+            attachEdgeGeometry(occurrence, vertices, scale, settings, reverseWire, curve3d)
+        }
+        return occurrence
+    })
+    const traversal = reverseWire ? transferred.toReversed() : transferred
+    // Edge trimming replaces the parameter pair atomically. The old range stays untouched.
+    const originalRanges = traversal.map((edge) => edge.range)
+    const repaired = PlanarWireIntersectionCuts.fixPlanarWireIntersections(
+        traversal,
+        deferGeometry
+            ? {
+                  /**
+                   * Binds shared vertices in original wire order before the first cut.
+                   * @returns {void}
+                   */
+                  prepareGeometry() {
+                      for (const occurrence of transferred) {
+                          attachEdgeGeometry(occurrence, vertices, scale, settings, reverseWire)
+                      }
+                  }
+              }
+            : undefined
+    )
+    const ranges = new Map()
+    let workingRanges = null
+    for (const [index, edge] of traversal.entries()) {
+        if (edge.range.some((parameter, endpoint) => parameter !== originalRanges[index][endpoint])) {
+            workingRanges ??= new Map()
+            workingRanges.set(edge.sourceEdge.id, edge.range.slice())
+            ranges.set(
+                edge.sourceEdge.id,
+                edge.range.map((parameter) => (edge.curveType === 'line' ? parameter / scale : parameter))
+            )
+        }
+    }
+    return { ranges, workingRanges, workingScale: scale, transferred: deferGeometry ? null : repaired }
+}
+
+/**
+ * Binds the original 3D curve and both physical vertex handles used for cut/segment acceptance.
+ * @param {object} occurrence Stored 2D edge occurrence to complete.
+ * @param {Map} vertices Shared physical vertices in original wire order.
+ * @param {number} scale Source to working coordinates.
+ * @param {object} settings STEP transfer tolerances.
+ * @param {boolean} reverseWire Forward face traversal.
+ * @param {object|null} [curve3d] Converted supporting curve in the working frame.
+ * @returns {void}
+ */
+function attachEdgeGeometry(occurrence, vertices, scale, settings, reverseWire, curve3d = workingCurve(occurrence.sourceEdge, scale)) {
+    const edge = occurrence.sourceEdge
+    const orderedVertices = [0, 1].map((endpoint) => {
+        const id = endpoint === 0 ? edge.startVertexId : edge.endVertexId
+        const position = endpoint === 0 ? edge.start : edge.end
+        if (!vertices.has(id)) {
+            vertices.set(id, { id, point: position.map((value) => value * scale), tolerance: 1e-7 })
+        }
+        const vertex = vertices.get(id)
+        vertex.tolerance = Math.max(
+            vertex.tolerance,
+            (Number(settings?.vertexToleranceById?.get?.(id)) || 0) * scale,
+            // One measurement of this edge; see BsplineWireTolerances.createWireToleranceState for why the
+            // former second pass over the same edge returned the same distance.
+            resolveTransferredCurveVertexTolerance(edge, null, id, 1e-7 / scale, settings) * scale
+        )
+        return vertex
+    })
+    /**
+     * Evaluates the transferred 3D support curve in millimetres.
+     * @param {number} parameter Parameter on the input curve, in its own parameterization.
+     * @returns {number[]} XYZ coordinates at the requested curve parameter.
+     */
+    const value3d = (parameter) =>
+        curve3d
+            ? CurveGeometry.evaluatePoint(curve3d, curve3d.type === 'line' ? parameter / scale : parameter).map((value) => value * scale)
+            : orderedVertices[0].point.slice()
+    occurrence.curveType = curve3d?.type
+    occurrence.value3d = value3d
+    occurrence.vertices = reverseWire ? orderedVertices.toReversed() : orderedVertices
+}
+
+/**
+ * Converts a 3D curve and retains STEP's normalized working direction for lines.
+ * @param {object} edge Topological edge occurrence, including its retained orientation and curve with `curve`.
+ * @param {number} scale Multiplier between the source and working coordinate spaces.
+ * @returns {unknown} Value produced by the current operation.
+ */
+function workingCurve(edge, scale) {
+    const curve = AnalyticGeometry.describeCurve(edge.curve)
+    return curve?.type === 'line' ? { ...curve, direction: resolveTransferredLineDirection(curve, scale) } : curve
+}
+
+/**
+ * Creates the parametric adaptor with ordinary foreign dispatch on fallback.
+ * @param {object} pcurve Retained B-spline data.
+ * @param {object|null} privateInput Owning producer lifetime, suspended for callbacks.
+ * @returns {object} Independent curve adaptor.
+ */
+function createPcurveAdaptor(pcurve, privateInput) {
+    // 2D curve intersection receives a 2D curve evaluator over the retained pcurve.
+    // Its point evaluation extrapolates rather than clamping a rounded polygon parameter.
+    const privateValue = createPrivateBsplineCurvePointEvaluator(pcurve, privateInput, () => null)
+    return {
+        ...pcurve,
+        /**
+         * Evaluates the value at the requested parameter.
+         * @param {number} parameter Parameter on the input curve, in its own parameterization.
+         * @returns {number[]} Value.
+         */
+        value: (parameter) => (privateValue?.(parameter) ?? BsplineCurve.evaluateAdaptorPoint(pcurve, parameter)).slice(0, 2),
+        /**
+         * Computes derivatives for intersections.
+         * @param {number} parameter Parameter on the input curve, in its own parameterization.
+         * @returns {{ point: number[], d1: number[], d2: number[] }} Value.
+         */
+        derivatives: (parameter) => {
+            // Second derivative uses local adaptor boundaries and permits extrapolation.
+            const [point, d1, d2] = BsplineCurve.evaluateDerivatives(pcurve, parameter, 2, {
+                clampParameter: false,
+                adaptorBounds: pcurve.domain
+            })
+            return { point: point.slice(0, 2), d1: d1.slice(0, 2), d2: d2.slice(0, 2) }
+        }
+    }
+}
+
+/**
+ * Repairs retained pcurves of topology edges whose split cleared shared parameterization.
+ * Edge repair validates the existing representation against boundary construction's repaired
+ * copy; a shortened edge keeps the original pcurve until that comparison wins.
+ * @param {object[]} edges Topological edge occurrences.
+ * @param {object[][]} chains Retained pcurve sample chains.
+ * @param {object} surface Source-unit B-spline support.
+ * @param {object} settings Working units and edge tolerances.
+ * @param {Function} sampleChains Existing raw pcurve sampler.
+ * @returns {object[][]} Chains resampled only when the repair replaces a pcurve.
+ */
+export function alignBsplineWireParameters(edges, chains, surface, settings, sampleChains) {
+    const result = chains.slice()
+    for (let index = 0; index < edges.length; index += 1) {
+        const edge = edges[index]
+        const pcurve = chains[index][0]?.pcurve
+        const sourceCurve = AnalyticGeometry.describeCurve(edge.curve)
+        const range = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve')
+        if (
+            edge.sharedParameter !== false ||
+            !['bspline_curve', 'circle'].includes(sourceCurve?.type) ||
+            pcurve?.type !== 'bspline_curve' ||
+            !range
+        ) {
+            continue
+        }
+        const working = sourceCurve.type === 'bspline_curve'
+            ? BsplinePcurveWalk.resolveProjectedPcurveWorkingGeometry(sourceCurve, surface, settings)
+            : {
+                  curve: transferParametricEdge(edge, settings, sourceCurve).curve,
+                  surface: resolveOrderedWorkingBsplineSurface(surface, Number(settings.lengthUnitScale) || 1)
+              }
+        const curve = { ...working.curve, domain: range.slice().sort((a, b) => a - b) }
+        // Edge repair invokes edge range alignment on its copy after periodic wire shift correction
+        // has transformed the original pcurve. Trimming before those shifts
+        // changes the control points through floating-point cancellation.
+        const deferred = pcurve.deferredMatchingDomain
+        const retained = deferred
+            ? { ...trimMatchingDomainPcurve(deferred.curve, deferred.interval, deferred.domain, 1e-7), domain: curve.domain.slice() }
+            : { ...pcurve, domain: curve.domain.slice() }
+        const scale = Math.max(Number(settings.lengthUnitScale) || 1, 1e-12)
+        const tolerance = Math.max(1e-7, (Number(settings.edgeToleranceById?.get(edge.id)) || 0) * scale)
+        const repair = ParameterAlignment.alignBsplineParameters(
+            curve, working.surface, retained, tolerance, {}, createValidationSurfaceContext(working.surface)
+        )
+        if (!repair) {
+            continue
+        }
+        const selected = selectSharedParameterCurve(curve, working.surface, retained, repair)
+        if (globalThis.process?.env?.TRACE_CAD_PARAMETER_ALIGNMENT === '1') {
+            console.error('TRACE_PARAMETER_ALIGNMENT', JSON.stringify({
+                edgeId: edge.id, sourceEdgeId: edge.sourceEdgeId, range: curve.domain, tolerance,
+                originalDegree: pcurve.degree, originalPoles: pcurve.controlPoints.length,
+                degree: selected.curve.degree, poles: selected.curve.controlPoints.length,
+                toleranceReached: repair.toleranceReached, replaced: selected.curve !== retained
+            }))
+        }
+        if (selected.curve === retained) {
+            continue
+        }
+        const workingPoints = selected.curve.controlPoints.map((point) => [point[0], point[1], 0])
+        const replacement =
+            deferred && pcurve.workingUnitPcurve
+                ? {
+                      ...selected.curve,
+                      controlPoints: workingPoints.map((point) => point.map((value, axis) => value / (pcurve.parameterScaleFactor?.[axis] ?? 1))),
+                      workingUnitPcurve: { ...selected.curve, controlPoints: workingPoints },
+                      parameterScaleFactor: pcurve.parameterScaleFactor
+                  }
+                : { ...selected.curve, controlPoints: workingPoints }
+        const sampled = sampleChains([edge], surface, settings, { retainedPcurves: new Map([[edge, replacement]]) })
+        if (sampled[0]?.length >= 2) {
+            result[index] = sampled[0]
+        }
+    }
+    return result
+}
 
 /** Resolves periodic shifts and seam copies for B-spline wires. */
 export class BsplineWireShifts {

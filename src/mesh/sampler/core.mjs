@@ -1,54 +1,170 @@
 import { RuledEdgeSampling } from './ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { RuledFaceSampling } from './ruled-surfaces/boundaries/patches/face-base.mjs'
-import { BoundedSurfaceSampling } from './geometry/curve-bounded-surface-faces.mjs'
-import { MeshShapeTolerances } from './wires/shape-tolerances.mjs'
+import { BoundedSurfaceSampling } from './geometry/closed-circles.mjs'
+import { MeshShapeTolerances, resolveFaceRepairSettings } from './wires/shape-tolerances.mjs'
 import { PlanarEdgeAmplification } from './planar/edge-amplification.mjs'
 import { SphericalEdgeAmplification } from './sphere/edge-amplification.mjs'
 import { PeriodicSurfaceBands } from './periodic/surface-bands.mjs'
 import { ClosedExtrusionShell } from './ruled-surfaces/strips/closed-linear-extrusion-shell.mjs'
-import { TorusBandWithHole } from './torus/trimmed-faces/periodic-inner-wire.mjs'
+import { TorusBandWithHole, TrimmedTorusPatches } from './torus/trimmed-faces/periodic-inner-wire.mjs'
 import { TorusLatitudeBand } from './torus/trimmed-faces/periodic-latitude-band.mjs'
-import { FaceSamplerTrace } from './diagnostics.mjs'
-import { ConicalApexFrontier } from './bands/conical/apex-frontier.mjs'
-import { DirectBsplinePatches } from './bspline/direct-patches/range/range-direct-patches.mjs'
-import { BilinearBsplinePatches } from './bspline/direct-patches/bilinear-annular-patches.mjs'
+import { ConicalApexFrontier, sampleConicalTrimFrontier } from './bands/conical/trim-frontier.mjs'
+import {
+    DirectBsplinePatches,
+    BilinearBsplinePatches,
+    sampleDirectPureBsplineHoledClassifierPatch,
+    sampleMixedBsplineReplay
+} from './bspline/patches.mjs'
 import { PeriodicExtrusionBands } from './extrusion/boundaries/periodic-analytic-bands.mjs'
 import { PlanarToleranceCache } from './planar/transferred-tolerances.mjs'
-import { FullTorus } from './torus/trimmed-faces/full-torus.mjs'
-import { TrimmedTorusPatches } from './torus/trimmed-faces/sample-trimmed-surface-loop.mjs'
+import { FullTorus, sampleSeparateToroidalMeridianBoundsPatch } from './torus/trimmed-faces/separate-meridian-bounds.mjs'
 import { WireHealingTolerances } from './wires/mesh-repair-tolerance-map.mjs'
-import { WorkingPoint } from './geometry/working-point.mjs'
+import { WorkingPoint, CircularBoundGeometry } from './geometry/working-point.mjs'
 import { AnalyticGeometry } from '../../brep/surfaces/analytic/core.mjs'
-import { EdgePointAccess } from './sampling/overrides/edge-point-access.mjs'
+import { EdgePointAccess, EdgeSegmentOverrides } from './sampling/overrides/edge-point-access.mjs'
 import { EdgePointOverrides } from './sampling/overrides/point.mjs'
-import { EdgeSegmentOverrides } from './sampling/overrides/segment.mjs'
 import { DenseExtrusionStrips } from './extrusion/dense-strips.mjs'
-import { CircularBoundGeometry } from './geometry/circular-bound-descriptors.mjs'
 import { GeneralFaceMesher } from './general/face-mesher.mjs'
 import { PlanarGeometry } from './planar/geometry-utils.mjs'
-import { sampleCylinderFaceFrontier } from './cylinder/face-frontier.mjs'
-import { removeSmallCylinderWires } from './cylinder/small-wires.mjs'
-import { resolveFaceRepairSettings } from './wires/face-topology-repair-precision.mjs'
-import { MeshingFailure } from './triangulation/mesh-failure.mjs'
+import { sampleCylinderFaceFrontier } from './cylinder/multiwire-frontier.mjs'
+import { removeSmallCylinderWires } from './cylinder/wire-pcurve-context.mjs'
+import { MeshingFailure } from './triangulation/frontier.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { LengthUnitUtils } from '../settings/length-unit-utils.mjs'
-import { sampleConicalTrimFrontier } from './bands/conical/trim-frontier.mjs'
-import { sampleRevolutionMultiwireFrontier } from './bands/revolution-trim-frontier.mjs'
 import {
-    sampleDirectPureBsplineHoledClassifierPatch
-} from './bspline/direct-patches/index.mjs'
-import { sampleMixedBsplineReplay } from './bspline/complex-patches/mixed-bspline-replay.mjs'
-import { sampleFullRailPeriodicCompoundClassifier } from './bands/full-rail-periodic-classifier.mjs'
-import { sampleGeometricSetSurfaceFace } from './geometric-sets/surface-faces.mjs'
-import {
-    DEFAULT_BOUNDING_BOX_GAP
-} from './geometry/index.mjs'
-import { samplePlanarFaceWithHoles, sampleSingleLoopFace } from './planar/loops/index.mjs'
-import { sampleFullSphericalVertexLoopFace } from './sphere/patches/index.mjs'
-import {
-    sampleSeparateToroidalMeridianBoundsPatch
-} from './torus/trimmed-faces/index.mjs'
-import { DEFAULT_LINEAR_DEFLECTION as DEFAULT_BOUNDING_BOX_RATIO, DEFAULT_ANGULAR_DEFLECTION } from '../settings/step-meshing-parameters.mjs'
+    LengthUnitUtils,
+    DEFAULT_LINEAR_DEFLECTION as DEFAULT_BOUNDING_BOX_RATIO,
+    DEFAULT_ANGULAR_DEFLECTION
+} from '../settings/length-unit-utils.mjs'
+import { sampleRevolutionMultiwireFrontier, sampleFullRailPeriodicCompoundClassifier } from './bands/revolution-frontier.mjs'
+import { sampleGeometricSetSurfaceFace } from './geometric-sets.mjs'
+import { DEFAULT_BOUNDING_BOX_GAP } from './geometry/bounds/toroidal-and-extrusion-bounds.mjs'
+import { samplePlanarFaceWithHoles, sampleSingleLoopFace } from './planar/loops/loop-triangulation.mjs'
+import { sampleFullSphericalVertexLoopFace } from './sphere/patches/triangles.mjs'
+
+/** Records opt-in face, input, and toroidal sampling diagnostics. */
+export class FaceSamplerTrace {
+    /**
+     * Reads the current diagnostic selector before each event. Avoid constructing a list
+     * for the ordinary import. A nonempty selector without numeric IDs traces every face.
+     * @param {{id?: number|string}|null|undefined} face Topology being sampled, if available.
+     * @returns {boolean} Whether this face should emit the next trace record.
+     */
+    static #isSelected(face) {
+        const traceValue = String(globalThis.process?.env?.TRACE_CAD_FACE_SAMPLER_IDS ?? '')
+        if (traceValue.length === 0) {
+            return false
+        }
+        const tracedFaceIds = traceValue
+            .split(',')
+            .map((value) => Number.parseInt(value, 10))
+            .filter(Number.isInteger)
+        return tracedFaceIds.length === 0 || tracedFaceIds.includes(Number(face?.id))
+    }
+
+    /**
+     * Emits a temporary sampler-selection trace for two-bound torus diagnostics.
+     *
+     * @param {object} face Face descriptor.
+     * @param {string} sampler Sampler label.
+     * @param {{positions: number[][], indices: number[]}} sample Sampled geometry.
+     * @returns {void}
+     * @internal
+     */
+    static traceToroidalTwoBound(face, sampler, sample) {
+        if (globalThis.process?.env?.TRACE_CAD_TORUS_TWO_BOUND !== '1') {
+            return
+        }
+
+        console.error(
+            'TRACE_TORUS_TWO_BOUND',
+            JSON.stringify({ faceId: face.id, sampler, vertices: sample.positions.length, triangles: sample.indices.length / 3 })
+        )
+    }
+
+    /**
+     * Emits a face-scoped sampler-selection diagnostic.
+     *
+     * @param {object} face Face descriptor.
+     * @param {string} sampler Sampler label.
+     * @param {{positions: number[][], indices: number[]}} sample Sampled geometry.
+     * @param {object|null} [settings=null] Effective face settings for diagnostics.
+     * @returns {void}
+     * @internal
+     */
+    static traceFace(face, sampler, sample, settings = null) {
+        if (!FaceSamplerTrace.#isSelected(face)) {
+            return
+        }
+
+        const coordinateBounds = sample.positions.reduce(
+            (bounds, position) => ({
+                minimum: bounds.minimum.map((value, axis) => Math.min(value, position[axis])),
+                maximum: bounds.maximum.map((value, axis) => Math.max(value, position[axis]))
+            }),
+            {
+                minimum: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+                maximum: [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY]
+            }
+        )
+
+        console.error(
+            'TRACE_FACE_SAMPLER',
+            JSON.stringify({
+                faceId: face.id,
+                sampler,
+                vertices: sample.positions.length,
+                triangles: sample.indices.length / 3,
+                coordinateBounds,
+                settings: settings
+                    ? {
+                          linearDeflection: settings.linearDeflection,
+                          minimumCurveLength: settings.minimumCurveLength,
+                          averageBoundingBoxSize: settings.averageBoundingBoxSize,
+                          maxBoundingBoxSize: settings.maxBoundingBoxSize,
+                          boundingBoxGap: settings.boundingBoxGap,
+                          lengthUnitScale: settings.lengthUnitScale,
+                          occurrenceLinearDeflection: settings.occurrenceLinearDeflection,
+                          topologyLinearDeflection: settings.topologyLinearDeflection,
+                          documentLinearDeflection: settings.documentLinearDeflection
+                      }
+                    : null
+            })
+        )
+    }
+
+    /**
+     * Emits topology and surface data at sampler dispatch for a selected face.
+     *
+     * @param {object} face Face descriptor.
+     * @param {object|null} surface Resolved surface descriptor.
+     * @returns {void}
+     * @internal
+     */
+    static traceInput(face, surface) {
+        if (!FaceSamplerTrace.#isSelected(face)) {
+            return
+        }
+
+        console.error(
+            'TRACE_FACE_SAMPLER_INPUT',
+            JSON.stringify({
+                faceId: face?.id ?? null,
+                sameSense: face?.sameSense ?? null,
+                surfaceType: surface?.type ?? null,
+                sourceKind: surface?.sourceKind ?? null,
+                bounds: (face?.bounds ?? []).map((bound) => ({
+                    type: bound?.type ?? null,
+                    sameSense: bound?.sameSense ?? null,
+                    edges: (bound?.edges ?? []).map((edge) => ({
+                        id: edge?.id ?? null,
+                        curveType: edge?.curveType ?? null,
+                        sameSense: edge?.sameSense ?? null
+                    }))
+                }))
+            })
+        )
+    }
+}
 
 /** Orchestrates face sampling and resolves the surface meshing settings. */
 export class SurfaceSampler {
@@ -802,5 +918,3 @@ export class SurfaceSampler {
         return PlanarGeometry.createEmptySample()
     }
 }
-
-export { DEFAULT_ANGULAR_DEFLECTION }

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createVrmlFixture } from '../../helpers/vrml-fixture.mjs'
-import { ReadFile, ReadVrmlFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
+import { ReadVrmlFile } from '../../../src/api/vrml-importer.mjs'
 
 test('VRML importer converts a VRML 2 IndexedFaceSet shape into a baseline mesh result', () => {
     const source = `#VRML V2.0 utf8

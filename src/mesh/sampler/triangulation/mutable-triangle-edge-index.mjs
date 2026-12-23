@@ -689,3 +689,232 @@ export class MutableTriangleEdgeIndex {
         return false
     }
 }
+
+/**
+ * Returns the signed 32-bit grid index of one coordinate.
+ * Reduce large offsets modulo the signed 32-bit limit of the same sign before conversion.
+ * A non-finite quotient maps to the minimum signed index.
+ * @param {number} coordinate Coordinate in the indexed space.
+ * @param {number} cellSize Cell size along this axis.
+ * @returns {number} Integer cell coordinate.
+ */
+export function computedCellIndex(coordinate, cellSize) {
+    const index = coordinate / cellSize
+    if (index >= -2147483647 && index <= 2147483646) {
+        return index | 0
+    }
+    if (!Number.isFinite(index)) {
+        return -2147483648
+    }
+    return (index % (index > 0 ? 2147483647 : -2147483648)) | 0
+}
+
+/**
+ * Creates mesh vertex index's coordinate-based registry for frontier allocation.
+ * Inputs use the mesher's scaled UV basis. Node identity depends only on UV and
+ * the configured inspector tolerance, independently of topological vertex IDs.
+ * @param {number} toleranceU Scaled U tolerance.
+ * @param {number} toleranceV Scaled V tolerance.
+ * @param {{cellSizeU?: number, cellSizeV?: number}} [options={}] spatial grid cell dimensions.
+ * @returns {UvNodeRegistry} Zero-based node registry.
+ */
+export function createUvNodeRegistry(toleranceU, toleranceV, options = {}) {
+    return new UvNodeRegistry(toleranceU, toleranceV, options)
+}
+
+/** Stores and looks up mesh vertices during boundary registration. */
+class UvNodeRegistry {
+    // Registered UVs as consecutive (U, V) pairs: node N occupies slots 2N and 2N + 1.
+    /** @type {number[]} */
+    #coordinates = []
+    // Spatial grid cells addressed by their int32 U index, then their int32 V index.
+    // Lookups take the two exact integers instead of a formatted "U,V" key; only get/set are used.
+    /** @type {Map<number, Map<number, number[]>>} */
+    #cells = new Map()
+    #toleranceU
+    #toleranceV
+    #squareToleranceU
+    #squareToleranceV
+    #cellSizeU
+    #cellSizeV
+
+    /**
+     * Initializes the inspector tolerance and node-insertion grid.
+     * @param {number} toleranceU Tolerance u used by the operation.
+     * @param {number} toleranceV Tolerance v used by the operation.
+     * @param {object} options Optional overrides for this operation with `cellSizeU`, `cellSizeV`.
+     */
+    constructor(toleranceU, toleranceV, options) {
+        this.#toleranceU = toleranceU
+        this.#toleranceV = toleranceV
+        this.#squareToleranceU = toleranceU * toleranceU
+        this.#squareToleranceV = toleranceV * toleranceV
+        this.#cellSizeU = options.cellSizeU ?? 14 * toleranceU
+        this.#cellSizeV = options.cellSizeV ?? 14 * toleranceV
+        if (![toleranceU, toleranceV, this.#cellSizeU, this.#cellSizeV].every((value) => Number.isFinite(value) && value > 0)) {
+            throw new RangeError('UV node tolerances and cell sizes must be positive finite numbers')
+        }
+    }
+
+    /**
+     * Returns the number of distinct registered nodes.
+     * @returns {number} Value.
+     */
+    get size() {
+        return this.#coordinates.length / 2
+    }
+
+    /**
+     * Finds the nearest coincident node, or returns -1.
+     * @param {number[]} uv Point in the support surface’s UV parameter space.
+     * @returns {number} Value.
+     */
+    find(uv) {
+        const candidates = this.#cells.get(computedCellIndex(uv[0], this.#cellSizeU))?.get(computedCellIndex(uv[1], this.#cellSizeV))
+        if (candidates === undefined) {
+            return -1
+        }
+        const coordinates = this.#coordinates
+        let found = -1
+        let minimumSquaredDistance = Number.MAX_VALUE
+        // Spatial grid prepends targets. A strict nearest comparison therefore
+        // keeps the most recently inserted node when distances are equal.
+        for (let index = candidates.length - 1; index >= 0; index -= 1) {
+            const node = candidates[index]
+            const du = uv[0] - coordinates[node * 2],
+                dv = uv[1] - coordinates[node * 2 + 1]
+            const squareU = du * du,
+                squareV = dv * dv
+            const squareDistance = squareU + squareV
+            // Vertex proximity test compares its already-squared V tolerance with
+            // Linear tolerance before choosing the circular/rectangular test.
+            const withinTolerance =
+                this.#squareToleranceV < 1e-7
+                    ? squareDistance < this.#squareToleranceU
+                    : squareU < this.#squareToleranceU && squareV < this.#squareToleranceV
+            if (withinTolerance && squareDistance < minimumSquaredDistance) {
+                minimumSquaredDistance = squareDistance
+                found = node
+            }
+        }
+        return found
+    }
+
+    /**
+     * Registers a finite UV point or reuses the nearest node inside tolerance.
+     * @param {number[]} uv Point in the support surface’s UV parameter space.
+     * @returns {number} Value.
+     */
+    register(uv) {
+        if (!Array.isArray(uv) || uv.length < 2 || !Number.isFinite(uv[0]) || !Number.isFinite(uv[1])) {
+            throw new TypeError('UV node coordinates must be finite numbers')
+        }
+        const found = this.find(uv)
+        if (found >= 0) {
+            return found
+        }
+        const node = this.#coordinates.length / 2
+        this.#coordinates.push(uv[0], uv[1])
+        const firstU = computedCellIndex(uv[0] - this.#toleranceU, this.#cellSizeU)
+        const lastU = computedCellIndex(uv[0] + this.#toleranceU, this.#cellSizeU)
+        const firstV = computedCellIndex(uv[1] - this.#toleranceV, this.#cellSizeV)
+        const lastV = computedCellIndex(uv[1] + this.#toleranceV, this.#cellSizeV)
+        for (let v = firstV; v <= lastV; v += 1) {
+            for (let u = firstU; u <= lastU; u += 1) {
+                this.#cell(u, v).push(node)
+            }
+        }
+        return node
+    }
+
+    /**
+     * Returns the node list of one cell, creating an empty list on first use.
+     * @param {number} u Int32 cell index along U from computedCellIndex.
+     * @param {number} v Int32 cell index along V from computedCellIndex.
+     * @returns {number[]} Mutable node list of the cell, oldest registration first.
+     */
+    #cell(u, v) {
+        let column = this.#cells.get(u)
+        if (column === undefined) {
+            column = new Map()
+            this.#cells.set(u, column)
+        }
+        let candidates = column.get(v)
+        if (candidates === undefined) {
+            candidates = []
+            column.set(v, candidates)
+        }
+        return candidates
+    }
+}
+
+/**
+ * Registers stored pcurve polygons before constrained triangulation.
+ * Mesh generation visits each full increasing-parameter polygon, then orients its
+ * links by the topological edge occurrence. Classifier traversal is independent.
+ * @param {{samples: object[], reversed: boolean}[]|undefined} chains Stored wire-order polygons.
+ * @param {object|null} geometryScale Range, metric deltas and UV tolerances.
+ * @returns {{samples: object[], links: number[][], registerNodeIndex: function(number[]): number}|null} Allocated frontier, links and persistent face vertex tool.
+ */
+export function allocateSurfaceFrontier(chains, geometryScale) {
+    if (!chains?.length || !(geometryScale?.toleranceU > 0) || !(geometryScale?.toleranceV > 0)) {
+        return null
+    }
+    const { rangeU, rangeV, deltaU, deltaV, toleranceU, toleranceV } = geometryScale
+    const registry = createUvNodeRegistry(toleranceU / deltaU, toleranceV / deltaV, {
+        cellSizeU: (14 * toleranceU) / deltaU,
+        cellSizeV: (14 * toleranceV) / deltaV
+    })
+    /**
+     * Registers a raw pcurve UV in the same scaled mesh vertex index throughout the meshing pass.
+     * @param {number[]} uv Point in the support surface’s UV parameter space.
+     * @returns {number} Value.
+     */
+    const registerNodeIndex = (uv) => registry.register([(uv[0] - rangeU[0]) / deltaU, (uv[1] - rangeV[0]) / deltaV])
+    const samples = []
+    const links = []
+    for (const chain of chains) {
+        const nodes = chain.samples.map((sample) => {
+            const node = registerNodeIndex(sample.uv)
+            if (node === samples.length) {
+                samples.push(sample)
+            }
+            return node
+        })
+        for (let index = 1; index < nodes.length; index += 1) {
+            if (nodes[index - 1] === nodes[index]) {
+                continue
+            }
+            links.push(chain.reversed ? [nodes[index], nodes[index - 1]] : [nodes[index - 1], nodes[index]])
+        }
+    }
+    return { samples, links, registerNodeIndex }
+}
+
+/**
+ * Restores stored pcurve direction after wire ordering and mesh repair orient physical chains.
+ *
+ * Degenerate edge repair creates a forward line between its two pole UVs.
+ * Original curves retain increasing parameters independently of classifier traversal.
+ * @param {object[][]} physicalChains Original physical chains, including generated pole edges.
+ * @param {{samples: object[], sourceIndex: number, reversed: boolean}[]} healedChains Healed classifier traversal.
+ * @param {Map<object[], object>} sourceEdgeByChain Original chains mapped to their topological edges.
+ * @returns {{edge?: object, reversed: boolean, samples: object[], evaluateUv?: object}[]} Stored physical pcurve polygons.
+ */
+export function buildSurfaceFrontierChains(physicalChains, healedChains, sourceEdgeByChain) {
+    return healedChains.map((chain) => {
+        const physicalChain = physicalChains[chain.sourceIndex]
+        const edge = sourceEdgeByChain.get(physicalChain)
+        return edge
+            ? {
+                  edge,
+                  reversed: chain.samples[0].parameter > chain.samples.at(-1).parameter,
+                  samples: chain.samples.toSorted((first, last) => first.parameter - last.parameter),
+                  evaluateUv: physicalChain[0].projectedUvEvaluator
+              }
+            : {
+                  reversed: chain.reversed,
+                  samples: chain.reversed ? chain.samples.slice().reverse() : chain.samples
+              }
+    })
+}

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildNarrowPlanarAnnulusFixture } from '../helpers/narrow-planar-annulus-fixture.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'

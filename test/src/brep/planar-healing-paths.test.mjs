@@ -3,7 +3,7 @@ import test from 'node:test'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/analytic-pcurve.mjs'
+import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/pcurves.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 

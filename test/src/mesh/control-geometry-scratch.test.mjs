@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
-import { ControlSurfaceEvaluation } from '../../../src/mesh/sampler/bspline/refinement/control-surface.mjs'
-import { computeControlTriangleNormal } from '../../../src/mesh/sampler/bspline/refinement/control-triangle-geometry.mjs'
+import { ControlSurfaceEvaluation, computeControlTriangleNormal } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
 
 const UNCLAMPED = Object.freeze({ clampUv: false })
 

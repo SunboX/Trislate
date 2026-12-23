@@ -1,16 +1,17 @@
 import { BsplineSurfaceResolution } from '../grids/surface-resolution.mjs'
-import { InverseTrigonometry } from '../../../../brep/surfaces/analytic/numeric/inverse-trigonometry.mjs'
-import { BsplineEvaluationTrace } from '../../../../brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
-import { PlacementTransform } from '../../../../brep/placement/placement-transform.mjs'
+import { InverseTrigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import {
+    BsplineEvaluationTrace,
+    BsplineSurfacePolynomial
+} from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import { PlacementTransform } from '../../../../brep/placement/transforms.mjs'
 import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { BsplineSurfacePolynomial } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import { StepMeshingScope, resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineSurfaceBasisCache } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-basis-cache.mjs'
-import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
+import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { BsplineCurveProjection } from '../../../../brep/surfaces/bspline/projection/curve-projection.mjs'
-import { resolveTransferredLineDirection } from '../../../../brep/transfer/line-direction.mjs'
 
 /** Builds working UV ranges and scale factors for B-spline mesh refinement. */
 export class BsplineRangeScale {

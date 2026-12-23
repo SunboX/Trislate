@@ -1,6 +1,6 @@
 import { StraightPcurve } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
-import { CylinderBoundaryPcurves } from '../../../src/mesh/sampler/cylinder/boundary-pcurve-endpoints.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { CylinderBoundaryPcurves } from '../../../src/mesh/sampler/cylinder/boundary-pcurves.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

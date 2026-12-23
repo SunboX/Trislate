@@ -2,7 +2,7 @@
 
 [The full-period torus sampler](../../src/mesh/sampler/torus/trimmed-faces/periodic-inner-wire.mjs) reconstructs the missing seam and joins the parameter-space wires before subdividing the surface and building a constrained Delaunay triangulation. Sampling follows curve deflection and the incident surfaces' tolerances. The earlier adjustments based on observed circle and spline sample counts and their quota test have been removed.
 
-Meshing and tolerance validation share [the face's transferred pcurves](../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs). A pcurve describes an edge in the surface's U and V coordinates. Both operations use the same [seam selection](../../src/mesh/sampler/torus/trimmed-faces/missing-seam-selection.mjs) before allocating mesh nodes.
+Meshing and tolerance validation share [the face's transferred pcurves](../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs). A pcurve describes an edge in the surface's U and V coordinates. Both operations use the same [seam selection](../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs) before allocating mesh nodes.
 
 ## Preparing the boundary
 
@@ -13,18 +13,18 @@ Meshing and tolerance validation share [the face's transferred pcurves](../../sr
 
 ## Constructing and sampling the seam
 
-[The seam curve](../../src/mesh/sampler/torus/trimmed-faces/pcurves/seam-curve.mjs) follows the placed constant-U circle. Clip its interval to the original surface bounds, then convert the arc to a rational curve with quasi-angular parameterization. Compare the curves at 24 corresponding parameters. Accept the conversion only if all distances are within `1e-5` working units. Otherwise construct a C1 approximation from the seam representation that owns the full rail's curve. Evaluating the general surface instead of the recognized circle rounds small components differently.
+[The seam curve](../../src/mesh/sampler/torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs) follows the placed constant-U circle. Clip its interval to the original surface bounds, then convert the arc to a rational curve with quasi-angular parameterization. Compare the curves at 24 corresponding parameters. Accept the conversion only if all distances are within `1e-5` working units. Otherwise construct a C1 approximation from the seam representation that owns the full rail's curve. Evaluating the general surface instead of the recognized circle rounds small components differently.
 
 The cut determines which circle to split.
 
-- When the full rail supplies the cut, split the [companion closing circle](../../src/mesh/sampler/torus/trimmed-faces/companion-edge-sampling.mjs).
-- When a companion corner supplies the cut, rotate the wire at the free interval above the overlapping meridian. Split the [full latitude](../../src/mesh/sampler/torus/trimmed-faces/split-latitude.mjs) into two independently tessellated fragments and preserve both positions in the composed wire.
+- When the full rail supplies the cut, split the [companion closing circle](../../src/mesh/sampler/torus/trimmed-faces/periodic-inner-wire.mjs).
+- When a companion corner supplies the cut, rotate the wire at the free interval above the overlapping meridian. Split the [full latitude](../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs) into two independently tessellated fragments and preserve both positions in the composed wire.
 
 Use the circle's source parameters for each split. Adjust a copied interval by whole periods about the basis midpoint. A first parameter exactly at the upper endpoint stays there. A larger value shifts back into the basis interval, and the pcurve coefficients shift with it. Accumulate `parameter += step` during circular tessellation and explicitly retain the last endpoint.
 
-Connect nearest endpoints on the [composed wire](../../src/mesh/sampler/torus/trimmed-faces/composed-wire.mjs), including the closing-circle fragments and both seam pcurves. Healing before the split changes which edge owns a small endpoint discrepancy. Register boundary nodes in curve-storage order and compare them using parameter tolerance in UV space. Distinct periodic coordinates can share a 3D position. The serializer preserves the registered boundary count and compacts unused interior candidates normally.
+Connect nearest endpoints on the [composed wire](../../src/mesh/sampler/torus/trimmed-faces/periodic-inner-wire.mjs), including the closing-circle fragments and both seam pcurves. Healing before the split changes which edge owns a small endpoint discrepancy. Register boundary nodes in curve-storage order and compare them using parameter tolerance in UV space. Distinct periodic coordinates can share a 3D position. The serializer preserves the registered boundary count and compacts unused interior candidates normally.
 
-[Range subdivision](../../src/mesh/sampler/torus/trimmed-faces/range-replay.mjs), insertion ordered by coordinate sum and oriented boundary constraints determine the final connectivity. The circle sampler uses the curve and owner-surface deflection checks for open bands as well.
+[Range subdivision](../../src/mesh/sampler/torus/trimmed-faces/periodic-latitude-band.mjs), insertion ordered by coordinate sum and oriented boundary constraints determine the final connectivity. The circle sampler uses the curve and owner-surface deflection checks for open bands as well.
 
 ## Two closed latitude wires
 

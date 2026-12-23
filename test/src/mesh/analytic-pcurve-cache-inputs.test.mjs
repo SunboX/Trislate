@@ -1,7 +1,7 @@
 import { AnalyticPcurveProjection } from '../../../src/mesh/sampler/pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { BsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 
 /** Creates an independently described planar support with dimensionless B-spline UVs. */

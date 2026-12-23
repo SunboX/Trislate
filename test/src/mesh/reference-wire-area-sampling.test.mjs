@@ -1,11 +1,11 @@
-import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/domain/surface-periodic-transfer.mjs'
-import { BsplineWireOrientation } from '../../../src/mesh/sampler/bspline/face-orientation.mjs'
+import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
+import { BsplineWireOrientation } from '../../../src/mesh/sampler/bspline/owner-seams.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { pcurveWireArea } from '../../../src/brep/topology/wires/wire-area.mjs'
-import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-classifier.mjs'
+import { pcurveWireArea } from '../../../src/brep/topology/wires/wire-vertices.mjs'
+import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-explorer.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(

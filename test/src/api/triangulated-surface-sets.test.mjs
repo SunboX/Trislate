@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { RecoveryGeometry } from '../helpers/finite-geometry-recovery.mjs'
 
 const SQUARE = '((1,2,3),(1,3,4))'

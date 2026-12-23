@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 
 import { assertReferenceFaceGraph } from '../helpers/reference-oriented-face-graph.mjs'

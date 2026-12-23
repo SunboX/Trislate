@@ -1,4 +1,4 @@
-import { bsplineC1Intervals } from '../../../src/brep/intersections/c1-intervals.mjs'
+import { bsplineC1Intervals } from '../../../src/brep/intersections/curve-polygons.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

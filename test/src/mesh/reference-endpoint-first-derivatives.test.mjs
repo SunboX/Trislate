@@ -1,5 +1,5 @@
 import { ConeRange } from '../../../src/mesh/sampler/bands/conical/cone-range.mjs'
-import { AnalyticCurveEvaluation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-derivative-workspace.mjs'
+import { AnalyticCurveEvaluation } from '../../../src/mesh/sampler/bspline/projected-pcurves/derivative-state.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

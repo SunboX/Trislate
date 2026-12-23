@@ -1,12 +1,12 @@
-import { TorusSeamPlacement } from '../missing-seam-placement.mjs'
+import { TorusSeamPlacement } from '../missing-seam.mjs'
 import { TorusFacePcurveContext } from './face-pcurve-context.mjs'
 import { AnalyticGeometry } from '../../../../../brep/surfaces/analytic/core.mjs'
 import { WorkingPoint } from '../../../geometry/working-point.mjs'
 import { TorusPcurveWire } from './periodic-pcurve-wire.mjs'
-import { PeriodicReplacementRange } from '../../../periodic/replacement-range.mjs'
+import { PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
 import { CircularRailSampling } from '../../../bands/circular-rail-parameters.mjs'
-import { adjustPeriodicParameterRange } from '../../../../../brep/curves/periodic-parameter-range.mjs'
-import { buildWorkingToroidalSurface } from '../polygon-sample.mjs'
+import { adjustPeriodicParameterRange } from '../../../../../brep/curves/curve-transfer.mjs'
+import { buildWorkingToroidalSurface } from '../periodic-latitude-band.mjs'
 
 /** Prepares toroidal meridian chains in their working parameter frame. */
 export class TorusMeridianPcurveContext {

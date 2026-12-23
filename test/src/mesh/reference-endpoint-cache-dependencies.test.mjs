@@ -1,11 +1,11 @@
-import { EndpointCacheDependencies } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/cache-dependencies.mjs'
+import { EndpointCacheDependencies } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/endpoint-cache.mjs'
 import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { BsplinePcurveWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-walk.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 
 /** Builds a trimmed diagonal on an asymmetric quadratic support. */
 function geometry() {

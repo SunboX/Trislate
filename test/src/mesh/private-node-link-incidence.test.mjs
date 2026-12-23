@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { NodeLinkIncidence } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
-import { ReplayNodeLinkIteration } from '../../../src/mesh/sampler/bspline/polygons/replay-node-link-iterator.mjs'
+import { NodeLinkIncidence, ReplayNodeLinkIteration } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 
 test('unread endpoint lists retain reference link order through middle, head, tail and recycled-slot removal', () => {
     const links = new NodeLinkIncidence()

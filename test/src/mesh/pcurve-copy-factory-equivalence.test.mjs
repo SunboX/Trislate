@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 
 /**
  * Independent reference: the descriptor-preserving copy compiler before its allocation rewrite.

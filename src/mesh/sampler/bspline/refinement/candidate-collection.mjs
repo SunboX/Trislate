@@ -1,18 +1,17 @@
-import { ControlSurfaceEvaluation } from './control-surface.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { AffineTransform } from '../../../../brep/placement/transforms.mjs'
-import { BsplinePrecontrol } from './precontrol-and-scale.mjs'
-import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
-import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
-import { TrimmedUvKeyIndex } from '../../triangulation/trimmed-uv-key-index.mjs'
-import { CandidateTriangleWalk } from './candidate-walk.mjs'
 import {
+    ControlSurfaceEvaluation,
+    CandidateTriangleWalk,
     computeControlTriangleNormal,
     controlPlaneOffset,
     sameStoredComponents,
     squareControlChordDeflection
-} from './control-triangle-geometry.mjs'
+} from './candidate-walk.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { AffineTransform } from '../../../../brep/placement/transforms.mjs'
+import { BsplinePrecontrol } from './precontrol-and-scale.mjs'
+import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
+import { TriangleRefinement, TrimmedUvKeyIndex } from '../../triangulation/triangle-refinement.mjs'
 import { vectorAngle } from '../segment-sampling.mjs'
 
 /** Collects control and surface-insertion candidates. */

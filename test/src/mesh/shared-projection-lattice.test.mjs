@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { ProjectionCurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-curve-samples.mjs'
+import { ProjectionCurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs'
 import { checkProjectedEndpointLine } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/line-check.mjs'
 import { BsplinePcurveWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-walk.mjs'
 import { PcurveProjectionWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolation-band-matrix.mjs'

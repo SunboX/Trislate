@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
 import { igesModels } from '../../../tools/demo/iges.mjs'
 
 test('IGES demo models have reproducible, distinct filenames and fixed-width ASCII records', () => {

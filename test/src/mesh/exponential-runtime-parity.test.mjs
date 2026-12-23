@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { naturalExponential, scaledExponential } from '../../../src/brep/surfaces/analytic/numeric/binary-exponential.mjs'
-import { Exponential } from '../../../src/brep/surfaces/analytic/numeric/exponential.mjs'
+import { naturalExponential, scaledExponential, Exponential } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 
 // Binary64 outputs from 0.0.89. The mathematical accuracy tests run separately.
 // These cases distinguish different reduction and polynomial rounding choices.

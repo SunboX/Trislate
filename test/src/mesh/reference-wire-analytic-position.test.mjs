@@ -1,4 +1,4 @@
-import { WirePcurveSupport } from '../../../src/mesh/sampler/pcurves/wire-support.mjs'
+import { WirePcurveSupport } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

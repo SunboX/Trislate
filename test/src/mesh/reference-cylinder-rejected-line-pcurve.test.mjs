@@ -5,8 +5,8 @@ import { ProjectedPcurveEvaluation } from '../../../src/mesh/sampler/bspline/pro
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { resolveTransferredLineDirection } from '../../../src/brep/transfer/line-direction.mjs'
-import { resolveCylinderPcurveDomain } from '../../../src/mesh/sampler/cylinder/pcurve-domain.mjs'
+import { resolveTransferredLineDirection } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { resolveCylinderPcurveDomain } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(

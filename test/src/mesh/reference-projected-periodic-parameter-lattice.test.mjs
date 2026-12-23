@@ -1,4 +1,4 @@
-import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/eligibility.mjs'
+import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -41,7 +41,7 @@ test('cylinder projected endpoints use the natural iso-line distance test before
 })
 
 test('generated cylinder line pcurves retain the previous projected endpoint periodic branch', async () => {
-    const { CylinderEndpointPcurve } = await import('../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs')
+    const { CylinderEndpointPcurve } = await import('../../../src/mesh/sampler/cylinder/edge-pcurves.mjs')
     const surface = { type: 'cylinder', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 1 }
     const curve = { type: 'line', origin: [1, -1e-15, 0], direction: [0, 0, 1] }
     const pcurve = CylinderEndpointPcurve.buildOrderedPcurve(curve, surface, [0, 1], { endpointProjectionSeeds: [[0, 0], null] })
@@ -60,7 +60,7 @@ test('projected cylinder pcurves normalize their angular branch before interpola
 })
 
 test('projected periodic jumps wrap parameters into the centered interval', async () => {
-    const { unwrapProjectedPeriodicAnalyticPcurveUvs } = await import('../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs')
+    const { unwrapProjectedPeriodicAnalyticPcurveUvs } = await import('../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs')
     const previous = 6.2
     const lower = previous - Math.PI
     const upper = previous + Math.PI

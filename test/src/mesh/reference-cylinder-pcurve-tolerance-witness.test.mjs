@@ -3,9 +3,9 @@ import { StraightPcurve } from '../../../src/mesh/sampler/bspline/projected-pcur
 import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs'
+import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
 import { PcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-interpolation.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -15,7 +15,7 @@ const referencePromise = createRequire(import.meta.url)(
     REFERENCE_DIAGNOSTIC_MODULE
 )({ print() {}, printErr() {} })
 import { parseStep } from '../../../src/step/parser.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /** Produces independent linked STEP geometry, rather than marking arbitrary caller arrays as private. */

@@ -1,5 +1,5 @@
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { WorkingTangentialCurve } from '../../../src/mesh/sampler/bspline/rails/working-tangential-curve-evaluation.mjs'
+import { WorkingTangentialCurve } from '../../../src/mesh/sampler/bspline/rails/working-tangential-curve.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

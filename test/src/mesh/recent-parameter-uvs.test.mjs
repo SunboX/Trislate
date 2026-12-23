@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { RecentParameterUvs } from '../../../src/brep/topology/wires/recent-parameter-uvs.mjs'
+import { RecentParameterUvs } from '../../../src/brep/topology/wires/edge-curves.mjs'
 
 /**
  * Creates a deterministic pseudo-random generator.

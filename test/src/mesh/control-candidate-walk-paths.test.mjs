@@ -4,8 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { BsplineRefinementCandidates } from '../../../src/mesh/sampler/bspline/refinement/candidate-collection.mjs'
-import { CandidateTriangleWalk } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
-import { computeControlTriangleNormal } from '../../../src/mesh/sampler/bspline/refinement/control-triangle-geometry.mjs'
+import { CandidateTriangleWalk, computeControlTriangleNormal } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
 import { BsplineRangeScale } from '../../../src/mesh/sampler/bspline/refinement/range-scale.mjs'
 
 const BOUNDARY = [

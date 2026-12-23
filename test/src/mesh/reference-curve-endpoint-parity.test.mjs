@@ -1,4 +1,4 @@
-import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/domain/surface-periodic-transfer.mjs'
+import { PeriodicBsplineTransfer } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
 import { StepEdgeParameters } from '../../../src/brep/transfer/edge-parameter.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'

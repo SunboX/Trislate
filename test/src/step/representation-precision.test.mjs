@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { parseStep } from '../../../src/step/parser.mjs'
-import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs'
+import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 
 const source = `ISO-10303-21;
 HEADER;

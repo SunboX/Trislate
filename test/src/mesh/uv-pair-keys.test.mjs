@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { UvPairMap } from '../../../src/mesh/sampler/triangulation/uv-pair-map.mjs'
-import { TriangleRefinement } from '../../../src/mesh/sampler/triangulation/triangle-refinement.mjs'
-import { CandidateUvKeys } from '../../../src/mesh/sampler/bspline/refinement/control-uv-membership.mjs'
-import { TrimmedUvKeyIndex } from '../../../src/mesh/sampler/triangulation/trimmed-uv-key-index.mjs'
-import { GenerationMarks } from '../../../src/mesh/sampler/triangulation/generation-marks.mjs'
-import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/replay-triangle-utils.mjs'
+import {
+    UvPairMap,
+    TriangleRefinement,
+    TrimmedUvKeyIndex,
+    GenerationMarks
+} from '../../../src/mesh/sampler/triangulation/triangle-refinement.mjs'
+import { CandidateUvKeys } from '../../../src/mesh/sampler/bspline/refinement/control-node-insertion.mjs'
+import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { buildCircleSelector } from '../helpers/circle-selector.mjs'
-import { MinSizeRejection } from '../../../src/mesh/sampler/bspline/refinement/min-size-rejection.mjs'
+import { MinSizeRejection } from '../../../src/mesh/sampler/bspline/refinement/scaled-constrained-triangulation.mjs'
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
 
 /**

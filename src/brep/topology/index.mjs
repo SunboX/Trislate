@@ -1,28 +1,119 @@
-import { BoundedSurfaceTopology } from './faces/curve-bounded-surface-topology.mjs'
-import { PlanarFaceWireHealing } from '../planar/healing/face-wire-healing.mjs'
+import { BoundedSurfaceTopology, extractTessellatedFaces, isTriangulatedItem, reorderFaceWires } from './faces/face-bounds.mjs'
+import { PlanarFaceWireHealing, healPlanarShellIntersections } from '../planar/healing/face-wire-healing.mjs'
 import { PlanarWirePublication } from '../planar/wires/wire-publication.mjs'
 import { FaceColors } from './colors.mjs'
-import { CircleConstruction } from '../curves/circle-construction.mjs'
+import { CircleConstruction, retainDisplacedLineTransfers, retainClosedCurveTransferRanges } from '../curves/curve-transfer.mjs'
 import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
-import { StepEdgeGeometry } from './wires/edge-curves.mjs'
+import { StepEdgeGeometry, bindPolyloopCurves, publishPolyloopTolerances } from './wires/edge-curves.mjs'
 import { StepUnits } from '../../assembly/semantic-builder/units.mjs'
-import { reservePolygonLoopEdgeIds } from './generated-shape-ids.mjs'
-import { collectRepresentationItems } from './representation-items.mjs'
-import { indexShapeRepresentationLinks } from '../../assembly/shape-representation-links.mjs'
-import { isStepLineTransferValid } from '../transfer/line-direction.mjs'
-import { retainCollapsedPeriodicPcurve } from '../pcurves/collapsed-periodic-pcurve.mjs'
-import { collectShellFaceGroups } from './shells/shell-face-order.mjs'
-import { bindPolyloopCurves, publishPolyloopTolerances } from './wires/polyloop-curve-bindings.mjs'
-import { retainDisplacedLineTransfers } from '../curves/displaced-line-transfer.mjs'
-import { createVoidSolidGroups } from './shells/void-solid-topology.mjs'
-import { hasFreeShellBoundary } from './shells/free-shell-boundary.mjs'
-import { extractTessellatedFaces, isTriangulatedItem } from './faces/tessellated-topology.mjs'
-import { reorderFaceWires } from './faces/face-wire-order.mjs'
-import { retainClosedCurveTransferRanges } from '../curves/closed-curve-transfer.mjs'
-import { healPlanarShellIntersections } from '../planar/healing/shell-healing.mjs'
-import { retainPeriodicVertexReplacementRanges } from '../placement/periodic-vertex-replacement-ranges.mjs'
+import { indexShapeRepresentationLinks } from '../../assembly/shape-representations.mjs'
+import { isStepLineTransferValid } from '../transfer/step-meshing-scope.mjs'
+import { retainCollapsedPeriodicPcurve } from '../pcurves/pcurve-wire-repair.mjs'
+import { collectShellFaceGroups, createVoidSolidGroups, hasFreeShellBoundary } from './shells.mjs'
+import { retainPeriodicVertexReplacementRanges } from '../placement/shared-edge-replacements.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
-import { hasInfiniteParameterDomain } from '../surfaces/analytic/descriptors/infinite-parameter-domain.mjs'
+import { hasInfiniteParameterDomain } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
+
+/**
+ * Recursively collects all items reachable from a representation through relationship links.
+ *
+ * @param {object|null} representation Source representation.
+ * @param {Map<number, object[]>} representationLinks Linked representations by source id.
+ * @param {Set<number>} [visited] Cycle guard.
+ * @param {null} [stepDocument=null] Input STEP document supplying `entities`.
+ * @returns {{item: object, representationId: number}[]} Representation items and their transfer owner.
+ * @private
+ */
+export function collectRepresentationItems(representation, representationLinks, visited = new Set(), stepDocument = null) {
+    if (!representation || visited.has(representation.id)) {
+        return []
+    }
+
+    visited.add(representation.id)
+    const items = []
+    for (const item of representation.linkedArgs?.[1] ?? []) {
+        if (representation.rejectedTransferItems?.has(item)) {
+            continue
+        }
+        items.push({ item, representationId: representation.id })
+        if (item?.name === 'MAPPED_ITEM') {
+            const target = item.linkedArgs?.[2]
+            const knownTypes = [
+                'AXIS2_PLACEMENT_3D',
+                'CARTESIAN_TRANSFORMATION_OPERATOR_3D',
+                'CARTESIAN_TRANSFORMATION_OPERATOR_3DNON_UNIFORM'
+            ]
+            const recognized = knownTypes.includes(target?.name) || target?.parts?.some((part) => knownTypes.includes(part.name))
+            const mapped = item.linkedArgs?.[1]?.linkedArgs?.[1]
+            // Transfer of a STEP mapped item keeps the mapped shape and ignores
+            // an unrecognized location. Owned parts use semantic child nodes;
+            // an unowned mapped representation must remain in this shape transfer.
+            if (
+                !recognized &&
+                mapped &&
+                ![...(stepDocument?.entities?.values() ?? [])].some(
+                    (entity) => entity.name === 'SHAPE_DEFINITION_REPRESENTATION' && entity.linkedArgs?.[1] === mapped
+                )
+            ) {
+                items.push(...collectRepresentationItems(mapped, representationLinks, visited, stepDocument))
+            }
+        }
+    }
+    if (representation.directShapeTransfer) {
+        return items
+    }
+    for (const relatedRepresentation of representationLinks.get(representation.id) ?? []) {
+        items.push(...collectRepresentationItems(relatedRepresentation, representationLinks, visited, stepDocument))
+    }
+    return items
+}
+
+/**
+ * Identifies direct mesh owners for representation placement and assembly result labels.
+ * @param {object|null} item Linked representation item.
+ * @returns {boolean} Whether the representation item can own renderable face geometry.
+ */
+export function isDirectRenderableRepresentationItem(item) {
+    return (
+        item?.name === 'MANIFOLD_SOLID_BREP' ||
+        item?.name === 'FACETED_BREP' ||
+        item?.name === 'SHELL_BASED_SURFACE_MODEL' ||
+        item?.name === 'OPEN_SHELL' ||
+        item?.name === 'CLOSED_SHELL' ||
+        item?.name === 'CONNECTED_FACE_SET' ||
+        item?.name === 'ADVANCED_FACE' ||
+        item?.expandedOrientedFace != null ||
+        item?.name === 'GEOMETRIC_SET' ||
+        item?.name === 'CURVE_BOUNDED_SURFACE'
+    )
+}
+
+const polygonLoopsByScope = new WeakMap()
+
+/**
+ * Reserves the stable identities of a translated polygon's line edges. Other topology replacement
+ * edges may already occupy its conventional STEP-derived interval, and a loop can
+ * have more edges than the spacing between two successive polygon labels.
+ * @param {{nextId:number}} scope Transfer-local numeric topology record allocator.
+ * @param {object} loop Linked POLY_LOOP record shared between shape representations.
+ * @param {number} count Number of edges in the loop.
+ * @returns {number} First edge ID. Remaining edges follow in decreasing order.
+ */
+export function reservePolygonLoopEdgeIds(scope, loop, count) {
+    let loops = polygonLoopsByScope.get(scope)
+    if (!loops) {
+        loops = new WeakMap()
+        polygonLoopsByScope.set(scope, loops)
+    }
+    const previous = loops.get(loop)
+    if (previous !== undefined) {
+        return previous
+    }
+    const first = Math.min(scope.nextId, -(loop.id ?? 0) * 1000) - 1
+    scope.nextId = first - (count - 1)
+    loops.set(loop, first)
+    return first
+}
 
 /** Builds topology groups and document inputs for STEP meshing. */
 export class PlanarTopology {

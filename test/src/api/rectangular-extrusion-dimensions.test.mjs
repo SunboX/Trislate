@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildFiniteExtrusionFixture } from '../helpers/finite-extrusion-fixture.mjs'
 
 /** Asserts that one public mesh vertex coincides with the analytic STEP point. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { TorusSplineBounds } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/spline-bounds.mjs'
+import { TorusSplineBounds } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
 
 /**
  * Creates a cubic 2D curve with a C1 interior knot for curve bounding box calculation.

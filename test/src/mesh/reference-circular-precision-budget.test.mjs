@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/face-frontier.mjs'
+import { sampleCylinderFaceFrontier } from '../../../src/mesh/sampler/cylinder/multiwire-frontier.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { buildCircularCapStep } from '../helpers/circular-cap-fixture.mjs'
 import { linkCurveEntities } from '../helpers/curve-entities.mjs'

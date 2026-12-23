@@ -1,28 +1,74 @@
-import { BsplineWireShifts } from '../bspline/wires/shifts.mjs'
 import { RetainedOwnerPcurve } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
-import { WorkingExtrusionGeometry } from './working-geometry.mjs'
-import { BsplineWireOrientation } from '../bspline/face-orientation.mjs'
-import { BsplineRangeScale } from '../bspline/refinement/range-scale.mjs'
+import { EllipseSampleParameters, CircleSampleParameters, EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
-import { BsplineSurfaceExtrema } from '../../../brep/surfaces/bspline/extrema/surface-extrema.mjs'
 import { RuledEdgeSampling } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
-import { BsplineRailSampling, resolveStoredPcurveCurveEndpoints } from '../bspline/rails/sampling-core.mjs'
-import { ExtrusionPolygonBoundary } from './boundaries/complex-polygon/complex-polygon-boundary.mjs'
-import { EdgePointAccess } from '../sampling/overrides/edge-point-access.mjs'
-import { WorkingUv } from '../geometry/working-uv.mjs'
-import { BsplinePcurveWalk } from '../bspline/projected-pcurves/projection-walk.mjs'
+import { AnalyticPcurveInterpolation } from '../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
-import { PlanarGeometry } from '../planar/geometry-utils.mjs'
-import { buildInterpolatedProjectedLinearExtrusionCurveOnSurface } from '../bspline/projected-pcurves/extrusion-pcurve.mjs'
-import { allocateSurfaceFrontier } from '../triangulation/surface-frontier-allocation.mjs'
-import { resolveTransferredLineDirection } from '../../../brep/transfer/line-direction.mjs'
-import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../bspline/refinement/index.mjs'
-import { buildPlanarBsplinePcurveSamplingSettings } from '../planar/bspline-pcurve-sampling.mjs'
-import { resolveBsplineEdgeParameterOverride } from '../sampling/overrides/bspline-parameter.mjs'
-import { EdgeSampleChainUtils } from '../sampling/edge-sample-chain-utils.mjs'
-import { sampleAnalyticExtrusionEdge } from './analytic-edges.mjs'
-import { collectTriangulationNodes } from '../triangulation/triangulation-commit.mjs'
-import { projectBsplineEdgePcurve } from '../bspline/rails/edge-pcurve.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/wire-domain.mjs'
+import { BsplineWireShifts } from '../bspline/wires/shifts.mjs'
+import { WorkingExtrusionGeometry } from './working-geometry.mjs'
+import { BsplineWireOrientation } from '../bspline/owner-seams.mjs'
+import { BsplineRangeScale } from '../bspline/refinement/range-scale.mjs'
+import { BsplineSurfaceExtrema } from '../../../brep/surfaces/bspline/extrema/surface-extrema.mjs'
+import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
+import { resolveStoredPcurveCurveEndpoints, projectBsplineEdgePcurve } from '../bspline/rails/rail-pcurves.mjs'
+import { ExtrusionPolygonBoundary } from './boundaries/complex-polygon.mjs'
+import { EdgePointAccess, resolveBsplineEdgeParameterOverride } from '../sampling/overrides/edge-point-access.mjs'
+import { WorkingUv } from '../geometry/working-point.mjs'
+import { BsplinePcurveWalk } from '../bspline/projected-pcurves/projection-walk.mjs'
+import { PlanarGeometry, buildPlanarBsplinePcurveSamplingSettings } from '../planar/geometry-utils.mjs'
+import { buildInterpolatedProjectedLinearExtrusionCurveOnSurface } from '../bspline/projected-pcurves/extrusion-projection.mjs'
+import { allocateSurfaceFrontier } from '../triangulation/mutable-triangle-edge-index.mjs'
+import { resolveTransferredLineDirection } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../bspline/refinement/refinement-control-loop.mjs'
+import { collectTriangulationNodes } from '../triangulation/frontier.mjs'
+
+/**
+ * Evaluates an analytic extrusion pcurve at the shared 3D polygon's retained parameters.
+ * @param {object} edge Circle or ellipse boundary occurrence.
+ * @param {object} surface Hosting extrusion.
+ * @param {object} settings Meshing and projection settings.
+ * @param {object} [options={}] Endpoint projection-cache seeds and optional transfer-only endpoint sampling.
+ * @returns {object[]} Parameterized source-unit samples, or an empty list when unsupported.
+ */
+export function sampleAnalyticExtrusionEdge(edge, surface, settings, options = {}) {
+    const curve = AnalyticGeometry.describeCurve(edge.curve)
+    if (!['circle', 'ellipse'].includes(curve?.type)) {
+        return []
+    }
+    const domain = resolvePeriodicAnalyticEdgeDomain(edge, curve, settings)
+    let pcurve = domain ? RetainedOwnerPcurve.resolveOwnerPcurve(edge, settings, surface) : null
+    if (domain && !pcurve) {
+        pcurve = AnalyticPcurveInterpolation.buildInterpolatedAnalyticPcurve(curve, surface, ...domain, {
+            ...settings,
+            ...options,
+            modelPrecision: settings.repairPrecision ?? settings.modelPrecision,
+            endpointProjectionSeeds:
+                edge.curveMatchesEdgeOrientation === false ? options.endpointProjectionSeeds?.toReversed() : options.endpointProjectionSeeds
+        })
+    }
+    if (options.endpointsOnly) {
+        if (!domain || !pcurve) {
+            return []
+        }
+        const parameters = edge.curveMatchesEdgeOrientation === false ? domain.toReversed() : domain
+        return parameters.map((parameter, index) => ({
+            position: index ? edge.end : edge.start,
+            parameter,
+            pcurve,
+            uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
+        }))
+    }
+    return RuledEdgeSampling.sampleEdgePoints(edge, surface, settings).map((position) => {
+        const parameter = curve.type === 'ellipse'
+            ? EllipseSampleParameters.getRetainedParameter(position, curve) : CircleSampleParameters.getRetainedParameter(position, curve)
+        return {
+            position, parameter, pcurve,
+            uv: pcurve && parameter !== null ? ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
+                : AnalyticGeometry.projectToSurface(surface, position)
+        }
+    })
+}
 
 /** Builds dense sample strips for supported linear extrusions. */
 export class DenseExtrusionStrips {

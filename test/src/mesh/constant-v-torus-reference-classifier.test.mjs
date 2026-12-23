@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { buildPeriodicLatitudeBandFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import { buildStepFaceSubsetFixture } from '../helpers/step-face-subset-fixture.mjs'

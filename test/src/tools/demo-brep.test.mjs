@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
 import { brepModels } from '../../../tools/demo/brep.mjs'
 
 /**

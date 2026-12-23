@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { MeshSplineOccurrences } from '../../../src/mesh/sampler/wires/spline-occurrences.mjs'
+import { MeshSplineOccurrences } from '../../../src/mesh/sampler/wires/mesh-repair-tolerance-map.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /**

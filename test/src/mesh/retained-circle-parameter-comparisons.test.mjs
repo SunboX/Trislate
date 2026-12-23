@@ -1,4 +1,4 @@
-import { CircleSampleParameters } from '../../../src/mesh/sampler/sampling/circular-sample-parameters.mjs'
+import { CircleSampleParameters } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

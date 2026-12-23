@@ -1,4 +1,4 @@
-import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-gauss-solver.mjs'
+import { solveTwoByTwoGauss } from '../../../src/brep/surfaces/bspline/extrema/extrema-function-set-root.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 

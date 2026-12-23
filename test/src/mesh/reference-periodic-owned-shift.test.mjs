@@ -1,9 +1,8 @@
 import { StraightPcurve } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
-import { CylinderBoundaryPcurves } from '../../../src/mesh/sampler/cylinder/boundary-pcurve-endpoints.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { CylinderBoundaryPcurves, replayGeneratedCylinderWirePcurves } from '../../../src/mesh/sampler/cylinder/boundary-pcurves.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { replayGeneratedCylinderWirePcurves } from '../../../src/mesh/sampler/cylinder/generated-cylinder-wire-pcurves.mjs'
 
 for (const scale of [1, 1 / 25.4, 1 / 304.8]) {
     test(`privately owned shift passes retain independent coefficients and exact working UVs at ${scale}`, () => {

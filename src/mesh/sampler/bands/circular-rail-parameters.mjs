@@ -1,11 +1,11 @@
-import { InverseTrigonometry } from '../../../brep/surfaces/analytic/numeric/inverse-trigonometry.mjs'
-import { TransferredEdgeRange } from '../../../brep/transfer/transferred-edge-parameter-range.mjs'
+import { InverseTrigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { AnalyticCurveTessellation } from '../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
 import { EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
 import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/analytic-edge-domain.mjs'
-import { StepMeshingScope } from '../../../brep/transfer/private-step-meshing-scope.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/wire-domain.mjs'
+import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 
 /** Resolves circular edge ranges, rail sampling budgets, and related arc calculations. */
 export class CircularRailSampling {

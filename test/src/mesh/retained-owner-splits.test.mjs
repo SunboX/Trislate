@@ -4,11 +4,11 @@ import { parseStep } from '../../../src/step/parser.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { PcurveRailSampling } from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-sampling.mjs'
 import { TangentialDeflection } from '../../../src/mesh/sampler/bspline/rails/tangential-deflection.mjs'
 import { StraightPcurve } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
-import { buildRetainedPcurveEvaluation } from '../../../src/mesh/sampler/pcurves/retained-pcurve-evaluation.mjs'
+import { buildRetainedPcurveEvaluation } from '../../../src/mesh/sampler/pcurves/owner-pcurves.mjs'
 
 test('private B-spline owners share one split polygon only for the same healed intervals and edge budget', (context) => {
     const text = `ISO-10303-21;HEADER;ENDSEC;DATA;

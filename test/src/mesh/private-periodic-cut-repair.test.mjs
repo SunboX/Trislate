@@ -8,14 +8,14 @@ import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { TorusFacePcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
 import {
     resolveToroidalCircleOwnerCuts,
     resolveToroidalCircleOwnerCutSamples
-} from '../../../src/mesh/sampler/torus/trimmed-faces/circle-owner-cuts.mjs'
+} from '../../../src/mesh/sampler/torus/trimmed-faces/periodic-latitude-band.mjs'
 import { PeriodicSeam } from '../../../src/mesh/sampler/periodic/missing-seam.mjs'
-import { selectToroidalMissingSeam } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam-selection.mjs'
+import { selectToroidalMissingSeam } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
 import { buildPeriodicNotchedTorusFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'

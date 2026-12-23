@@ -4,10 +4,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import {
-    DenseRankEdgeCandidateQueue,
-    IndexedEdgeCandidateQueue
-} from '../../../src/mesh/sampler/triangulation/indexed-edge-candidate-queue.mjs'
+import { DenseRankEdgeCandidateQueue, IndexedEdgeCandidateQueue } from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -208,7 +205,7 @@ test('dense rank queue preserves ascending order across large sparse rank gaps',
 })
 
 test('dense rank queue indexes occupied rank words instead of scanning empty slots', async () => {
-    const source = await readFile(path.join(repoRoot, 'src/mesh/sampler/triangulation/indexed-edge-candidate-queue.mjs'), 'utf8')
+    const source = await readFile(path.join(repoRoot, 'src/mesh/sampler/triangulation/frontier.mjs'), 'utf8')
 
     assert.match(source, /#occupiedWords/)
     assert.match(source, /#occupiedWordSummaries/)

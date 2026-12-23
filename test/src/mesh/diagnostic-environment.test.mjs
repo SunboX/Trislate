@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hasDiagnosticFlag } from '../../../src/runtime/diagnostic-environment.mjs'
+import { hasDiagnosticFlag } from '../../../src/runtime/data-utils.mjs'
 
 test('projection diagnostics read only matching enumerable flags and observe changes between calls', () => {
     const flags = Object.create({ DEBUG_INHERITED: '1' })

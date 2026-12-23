@@ -6,7 +6,7 @@ import { BsplineSurfaceWire } from '../../../src/mesh/sampler/ruled-surfaces/bou
 import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 import { StepUnits } from '../../../src/assembly/semantic-builder/units.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { buildMeshingSettings } from '../helpers/meshing-settings.mjs'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { NumberRows } from '../../../src/runtime/number-rows.mjs'
+import { NumberRows } from '../../../src/runtime/data-utils.mjs'
 
 test('only lists without any other value are rows', () => {
     for (const row of [[], [0], [NaN, -0, 1.5]]) {

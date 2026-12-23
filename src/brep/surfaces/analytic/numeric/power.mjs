@@ -1,11 +1,11 @@
+import { naturalExponential } from './elementary-functions.mjs'
+import { CENTERS, LOG_TWO, START } from './power-centers.mjs'
+
 // Power correction coefficients and compatible rounding sequence from Arm's
 // musl pow_data.c and pow.c, as used in version 0.0.89.
 // Copyright (c) 2018, Arm Limited.
 // SPDX-License-Identifier: MIT
 // See LICENSES/MIT.txt.
-
-import { naturalExponential } from './binary-exponential.mjs'
-import { CENTERS, LOG_TWO, START } from './power-centers.mjs'
 
 /** Real powers used when extracting roots of the cubic in ellipse extremum isolation. */
 export class RealPower {

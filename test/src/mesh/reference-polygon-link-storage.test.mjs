@@ -1,8 +1,8 @@
-import { ReplayFrontierCuts } from '../../../src/mesh/sampler/bspline/polygons/replay-polygon-frontier-cuts.mjs'
-import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/simple-polygon-predicates.mjs'
+import { ReplayFrontierCuts } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
+import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs'
+import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 
 for (const deletedId of [1, 2, 3]) {
     test(`a collected polygon keeps indexed link ${deletedId} after cleanup removes its domain membership`, () => {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { shouldRestartProjectedBsplineSurfaceWalkAtC0Knot } from '../../../src/mesh/sampler/bspline/projected-pcurves/continuation.mjs'
+import {
+    shouldRestartProjectedBsplineSurfaceWalkAtC0Knot
+} from '../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs'
 
 /**
  * Reference form of the C0-knot restart rule: one record per axis, interior multiplicities sliced

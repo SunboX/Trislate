@@ -11,7 +11,7 @@ import { createRequire } from 'node:module'
 import { createClosedBsplineTrimFixture } from '../helpers/closed-bspline-trim-fixture.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../../src/mesh/sampler/sampling/edge-endpoint-deflection.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../../../src/mesh/sampler/sampling/edge-settings.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

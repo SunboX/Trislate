@@ -1,15 +1,12 @@
 import { ElementDomain } from './element-domain.mjs'
-import { ReplayFrontierCuts } from './replay-polygon-frontier-cuts.mjs'
-import { ReplayTriangleGeometry } from './replay-triangle-utils.mjs'
-import { ReplayStateExport } from './replay-state-export.mjs'
+import { ReplayFrontierCuts } from './sample.mjs'
+import { ReplayTriangleGeometry, ReplayLinkIndex } from './boundary-constraint-edges.mjs'
+import { ReplayStateExport } from './node-incidence.mjs'
 import { ReplayTriangles } from './cavity-state.mjs'
-import { ReplayLinkIndex } from './replay-state-link-index.mjs'
 import { ReplayLinks } from './link-replay.mjs'
-import { CavityEdges } from './cavity-edge-workspace.mjs'
-import { IntegerDataMap, integerDataMapEntries } from './integer-data-map.mjs'
-import { PackedMap } from './packed-map.mjs'
-import { insertReplayStateInternalEdges } from './replay-internal-edge-insertion.mjs'
-import { GenerationMarks } from '../../triangulation/generation-marks.mjs'
+import { CavityEdges, IntegerDataMap, integerDataMapEntries } from './cavity-edge-workspace.mjs'
+import { PackedMap, insertReplayStateInternalEdges } from './packed-tables.mjs'
+import { GenerationMarks } from '../../triangulation/triangle-refinement.mjs'
 
 /** Reconstructs the local polygon and connectivity around a replay insertion cavity. */
 export class ReplayCavity {

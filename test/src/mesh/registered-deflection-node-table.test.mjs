@@ -3,10 +3,10 @@ import { ScaledConstraintTriangulation } from '../../../src/mesh/sampler/bspline
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildConicTrimmedBsplineFixture } from '../helpers/conic-trimmed-bspline-fixture.mjs'
 import { buildMultiwireBsplineFixture } from '../helpers/multiwire-bspline-fixture.mjs'
-import { createRegisteredControlNodeTable } from '../../../src/mesh/sampler/bspline/refinement/registered-control-node-table.mjs'
+import { createRegisteredControlNodeTable } from '../../../src/mesh/sampler/bspline/refinement/refinement-control-loop.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const boundaries = [

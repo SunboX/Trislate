@@ -1,6 +1,5 @@
-import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
-import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/replay-triangle-utils.mjs'
 import { DelaunayTriangles } from '../../../src/mesh/sampler/bspline/polygons/triangle-cleanup.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'

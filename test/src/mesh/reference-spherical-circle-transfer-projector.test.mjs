@@ -1,21 +1,21 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { SphericalCircleOwnerCuts } from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-owner-cuts.mjs'
+import { SphericalCircleOwnerCuts } from '../../../src/mesh/sampler/sphere/patches/boundaries/periodic-seams.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { EdgePointAccess } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
-import { SphericalCircleProjection } from '../../../src/mesh/sampler/sphere/patches/boundaries/projected-circle-pcurves.mjs'
+import {
+    SphericalCircleProjection,
+    createSphericalCircleTransferProjector
+} from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-transfer.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
-import {
-    createSphericalCircleTransferProjector
-} from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-transfer-projector.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

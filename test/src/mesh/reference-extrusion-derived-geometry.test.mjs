@@ -1,14 +1,14 @@
 import { WorkingExtrusionGeometry } from '../../../src/mesh/sampler/extrusion/working-geometry.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { withExtremaWorkspaceCache } from '../../../src/brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
 import { BsplineSurfaceExtrema } from '../../../src/brep/surfaces/bspline/extrema/surface-extrema.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { PcurveProjectionWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolation-band-matrix.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 /**
  * Creates asymmetric polynomial support geometry without retaining a source model.

@@ -2,7 +2,7 @@ import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-an
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 

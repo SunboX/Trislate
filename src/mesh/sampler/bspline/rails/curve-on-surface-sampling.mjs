@@ -1,23 +1,49 @@
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { TorusBsplineOwners } from '../../torus/trimmed-faces/bspline-owners.mjs'
-import { TransferredEdgeRange } from '../../../../brep/transfer/transferred-edge-parameter-range.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { TorusBsplineOwners } from '../../torus/trimmed-faces/periodic-latitude-band.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
 import { BsplineSampleParameters } from '../sample-parameters.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineSurfaceProjection } from '../../../../brep/surfaces/bspline/projection/surface-projection.mjs'
-import { WorkingTangentialCurve } from './working-tangential-curve-evaluation.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { WorkingTangentialCurve } from './working-tangential-curve.mjs'
+import { WorkingPoint, WorkingUv } from '../../geometry/working-point.mjs'
 import { RailCurveDerivatives } from './curve-derivative-state.mjs'
 import { TangentialDeflection } from './tangential-deflection.mjs'
 import { PcurveEvaluation } from './curve-on-surface-evaluation.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
-import { PeriodicUv } from '../../periodic/uv-coordinates.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-endpoint-deflection.mjs'
-import { resolveFaceRepairSettings } from '../../wires/face-topology-repair-precision.mjs'
-import { orderMeshingPcurveOwners } from '../../wires/meshing-owner-order.mjs'
-import { resolveBsplineSurfaceIsoEdgeUvResolver } from './curve-on-surface-iso-projection.mjs'
-export { resolveBsplineSurfaceIsoEdgeUvResolver } from './curve-on-surface-iso-projection.mjs'
+import { PeriodicUv } from '../../periodic/wire-domain.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
+import { resolveFaceRepairSettings, orderMeshingPcurveOwners } from '../../wires/shape-tolerances.mjs'
+
+/**
+ * Retains the stored pcurve evaluator for B-spline edge polygons.
+ *
+ * Evaluate the pcurve adaptor at the shared
+ * polygon parameter. A nearly isoparametric pcurve must keep its own endpoint
+ * projections and parameter domain; inferring another line from independently
+ * inverted 3D endpoints changes both the classifier range and interior grid.
+ * Projection and line fitting representation selection happen before sampling.
+ *
+ * @param {object} edge Rail edge descriptor.
+ * @param {object} curve B-spline curve descriptor.
+ * @param {object} surface Hosting surface descriptor.
+ * @param {number[]} parameters Retained polygon parameters.
+ * @param {{pcurve?: object, evaluateUv?: Function}|null} [evaluation=null] Stored pcurve evaluator.
+ * @returns {(((parameter: number) => number[]) & {preservesProjectionResiduals?: boolean})|null} Retained evaluator or null when unavailable.
+ */
+export function resolveBsplineSurfaceIsoEdgeUvResolver(edge, curve, surface, parameters, evaluation = null) {
+    if (surface?.type !== 'bspline_surface' || !evaluation?.pcurve || typeof evaluation.evaluateUv !== 'function') {
+        return null
+    }
+    /**
+     * Computes resolver for curve on surface iso projection.
+     * @param {number} parameter Parameter on the input curve, in its own parameterization.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    const resolver = (parameter) => evaluation.evaluateUv(parameter)
+    resolver.preservesProjectionResiduals = true
+    return resolver
+}
 
 /** Discretizes lifted curves in their retained traversal and parameter order. */
 export class PcurveRailSampling {

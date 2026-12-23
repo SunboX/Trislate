@@ -15,7 +15,7 @@ The elementary function rewrite in `a53892af` returned a new record containing t
 of the residual for every angle. Sampling a curve or surface repeatedly paid that cost even when the
 angle already lay in the central octant.
 
-[Trigonometry](../../src/brep/surfaces/analytic/numeric/trigonometry.mjs) now evaluates that octant
+[Trigonometry](../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs) now evaluates that octant
 directly. For ordinary angles the reducer returns the signed quarter-turn count and writes the two
 residuals into private binary64 storage. The caller reads both before writing to a caller-owned array.
 Angles close to an axis keep the extra cancellation checks, and very large angles still use fixed-point

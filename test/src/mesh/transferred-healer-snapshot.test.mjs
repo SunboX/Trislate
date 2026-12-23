@@ -3,9 +3,9 @@ import { buildPeriodicBsplineInnerWiresFixture } from '../helpers/periodic-bspli
 import { buildBsplineExtrusionWireFixture } from '../helpers/bspline-extrusion-wire-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { EdgeSegmentOverrides } from '../../../src/mesh/sampler/sampling/overrides/segment.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { EdgeSegmentOverrides } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import { inspectMeshRepairComponent } from '../../../src/mesh/sampler/wires/mesh-repair-snapshot.mjs'
 
 // Read-only metadata that the transferred copy may share with the shape.

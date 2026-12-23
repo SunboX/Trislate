@@ -117,7 +117,7 @@ test('the token boundary retains the last consumed offset after the final physic
 })
 
 test('linked argument ownership stays with the original storage across copies and repeated registration', async () => {
-    const { hasLinkedStepArguments, retainLinkedStepArguments } = await import('../../../src/step/linked-entity-ownership.mjs')
+    const { hasLinkedStepArguments, retainLinkedStepArguments } = await import('../../../src/step/linker.mjs')
     const frozen = Object.freeze([1, 2])
     const keys = Reflect.ownKeys(frozen)
     assert.equal(retainLinkedStepArguments(frozen), frozen)

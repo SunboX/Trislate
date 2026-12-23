@@ -4,8 +4,8 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { createPlanarCurveExtremaFunction } from '../../../src/brep/planar/geometry/curve-extrema-function.mjs'
-import { projectPlanarCurveParameter } from '../../../src/brep/intersections/curve-intersection-projection.mjs'
+import { createPlanarCurveExtremaFunction } from '../../../src/brep/planar/geometry/conic-geometry.mjs'
+import { projectPlanarCurveParameter } from '../../../src/brep/intersections/curve-polygons.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

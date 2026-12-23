@@ -1,29 +1,200 @@
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { hasCallbackSetting } from '../../sampling/callback-settings.mjs'
-import { StraightPcurve } from '../../bspline/projected-pcurves/straight-pcurve.mjs'
-import { CircularOwnerSplits } from '../../pcurves/circular-owner-surface-splits.mjs'
-import { PeriodicCircleSeam } from '../../periodic/circular-periodic-seam-sampling.mjs'
-import { DegenerateMeshingEdge } from '../../wires/meshing-edge-degeneration.mjs'
-import { TransferredEdgeRange } from '../../../../brep/transfer/transferred-edge-parameter-range.mjs'
-import { RuledBoundarySampling } from './loop-and-edge-sampling.mjs'
 import { AnalyticCurveTessellation } from './analytic-curve-tessellation.mjs'
-import { CircleSampleParameters } from '../../sampling/circular-sample-parameters.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
 import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
 import { EdgePointAccess } from '../../sampling/overrides/edge-point-access.mjs'
-import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
-import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
-import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
+import {
+    SharedEdgeSampling,
+    sampleNonperiodicConicWithTangentialDeflection,
+    sampleAnalyticLineOwnerPoints
+} from '../../sampling/projected-line-samples.mjs'
+import { EdgeSamplingSettings, hasCallbackSetting, resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
+import {
+    samplePeriodicMissingSeamEllipseEdge,
+    PeriodicCircleSeam,
+    retainTransferredCircularPolygon
+} from '../../periodic/seam-edge-sampling.mjs'
+import { BsplineSurfaceWire, sampleLineCurveOnSurfaceEdgePoints } from './bspline-surface-wire.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-endpoint-deflection.mjs'
-import { refineEllipseEdgeSamplesByOwnerSurfaces } from '../../pcurves/ellipse-owner-surface-splits.mjs'
-import { sampleNonperiodicConicWithTangentialDeflection } from '../../sampling/nonperiodic-conic-edge.mjs'
+import { sampleTransferredPlanarWire } from '../../planar/transferred-tolerances.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { StraightPcurve } from '../../bspline/projected-pcurves/straight-pcurve.mjs'
+import { CircularOwnerSplits, refineEllipseEdgeSamplesByOwnerSurfaces } from '../../pcurves/owner-pcurves.mjs'
+import { DegenerateMeshingEdge } from '../../wires/shape-tolerances.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
+import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
+import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
+import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { findClosestBsplineParameter } from '../../bspline/segment-sampling.mjs'
-import { sampleLineCurveOnSurfaceEdgePoints } from './curve-on-surface-edge-sampling.mjs'
-import { sampleAnalyticLineOwnerPoints } from '../../sampling/analytic-line-owner-sampling.mjs'
-import { retainTransferredCircularPolygon } from '../../periodic/circular-working-polygon.mjs'
+
+/** Samples ordered ruled boundary loops and their initial edge points. */
+export class RuledBoundarySampling {
+    /**
+     * Samples an ordered boundary loop into a 3D point sequence.
+     *
+     * @param {object} bound Face bound descriptor.
+     * @param {object|null} surface Analytic surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @returns {number[][]} Loop points in world space.
+     * @internal
+     */
+    static sampleLoopPoints(bound, surface, settings) {
+        if (surface?.type === 'torus') {
+            const torusLoop = RuledWireLoops.sampleToroidalLoopPoints(bound, surface, settings)
+            if (torusLoop.length >= 3) {
+                return torusLoop
+            }
+        }
+
+        // 3D edge sampling keeps the physical vertex at each end
+        // and samples the edge curve adaptor interval for every interior node.
+        return RuledWireLoops.sampleBoundaryEdgeLoopPoints(bound?.edges ?? [], surface, settings)
+    }
+
+    /**
+     * Samples a single topological edge into a point sequence.
+     *
+     * @param {object} edge Edge descriptor.
+     * @param {object} surface Analytic surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @param {{settings: object, owners: {preparedOwners: WeakMap}}|null} [edgeWalk=null] Shared circle preparations at this wire's edge budget.
+     * @returns {number[][]} Sampled 3D points in edge traversal order.
+     * @internal
+     */
+    static sampleInitialEdgePoints(edge, surface, settings, edgeWalk = null) {
+        const analyticPoints = RuledEdgeSampling.sampleAnalyticEdgePoints(edge, surface, settings, edgeWalk)
+        if (analyticPoints !== null) {
+            return analyticPoints
+        }
+
+        if (edge.curveType === 'ELLIPSE') {
+            const ellipse = AnalyticGeometry.describeCurve(edge.curve)
+            if (ellipse?.type !== 'ellipse') {
+                return []
+            }
+
+            const ownerSeamSplitPoints = samplePeriodicMissingSeamEllipseEdge(edge, ellipse, settings)
+            if (ownerSeamSplitPoints) {
+                return ownerSeamSplitPoints
+            }
+
+            return AnalyticCurveTessellation.sampleEllipseWithTangentialDeflection(edge, ellipse, EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings))
+        }
+
+        if (edge.curveType === 'B_SPLINE_CURVE_WITH_KNOTS') {
+            const curve = AnalyticGeometry.describeCurve(edge.curve)
+            if (curve?.type !== 'bspline_curve') {
+                return []
+            }
+
+            if (RuledEdgeSampling.isLinearTwoPoleBsplineCurve(curve)) {
+                return [edge.start, edge.end]
+            }
+
+            if (edge.sourceKind === 'curve_bounded_surface') {
+                return RuledEdgeSampling.sampleCurveBoundedSurfaceBsplineEdgePoints(edge, curve, settings)
+            }
+
+            const edgePolygon = EdgePointAccess.resolveEdgePointOverride(edge, settings)
+            const edgeOverride = RuledEdgeSampling.canReuseBsplineSurfaceEdgeOverride(edge, surface, settings) ? edgePolygon : null
+            if (edgeOverride) {
+                return edgeOverride
+            }
+
+            const sharedPlaneCylinderPoints = SharedEdgeSampling.sampleSharedPlaneCylinderBsplineClassifierEdgePoints(edge, surface, settings)
+            if (sharedPlaneCylinderPoints.length >= 2) {
+                return sharedPlaneCylinderPoints
+            }
+
+            // Curve tessellation uses the transferred edge and pcurve deflection,
+            // independently of support-family or wire-edge counts.
+            return BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgePoints(edge, surface, settings)
+        }
+
+        return []
+    }
+
+}
+
+/** Samples wire loops on ruled support, including toroidal boundaries. */
+export class RuledWireLoops {
+    /**
+     * Samples a transferred wire or its retained edge chains in boundary traversal order.
+     * @param {object} bound Source face bound.
+     * @param {object} surface Supporting surface.
+     * @param {object} settings Meshing and owner context.
+     * @returns {object[]} Samples carrying 3D positions and surface parameters.
+     */
+    static sampleLoop(bound, surface, settings) {
+        const transferredWire = sampleTransferredPlanarWire(bound, surface, settings)
+        if (transferredWire) {
+            return transferredWire
+        }
+        const bsplineWireReplay = BsplineSurfaceWire.sampleWireReplay(bound, surface, settings)
+        if (bsplineWireReplay) {
+            return bsplineWireReplay.classifierLoop
+        }
+
+        return RuledBoundarySampling.sampleLoopPoints(bound, surface, settings).map((point) => ({
+            position: point,
+            uv: AnalyticGeometry.projectToSurface(surface, point)
+        }))
+    }
+
+    /**
+     * Samples a toroidal wire from its transferred edge polygons in topological traversal order.
+     *
+     * @param {object} bound Face bound descriptor.
+     * @param {object} surface Toroidal surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @returns {number[][]} Loop points in world space.
+     * @internal
+     */
+    static sampleToroidalLoopPoints(bound, surface, settings) {
+        // Edge discretization creates one polygon for the transferred circular interval. Every
+        // torus owner consumes that same oriented polygon; choosing its complementary diametric
+        // half from projected area can reverse wire validation's periodic direction during seam healing.
+        const samples = []
+        for (const edge of bound?.edges ?? []) {
+            for (const point of RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)) {
+                if (samples.length === 0 || !PlanarGeometry.pointsEqual(samples.at(-1), point)) {
+                    samples.push(point)
+                }
+            }
+        }
+        if (samples.length > 1 && PlanarGeometry.pointsEqual(samples[0], samples.at(-1))) {
+            samples.pop()
+        }
+        return samples
+    }
+
+    /**
+     * Accumulates edge polygons in boundary order with shared endpoints retained once.
+     * @param {object[]} boundEdges Ordered boundary edges.
+     * @param {object|null} surface Supporting surface descriptor.
+     * @param {object} settings Meshing and owner context.
+     * @returns {number[][]} Boundary points with consecutive shared endpoints merged.
+     */
+    static sampleBoundaryEdgeLoopPoints(boundEdges, surface, settings) {
+        const samples = []
+        for (const edge of boundEdges) {
+            const points = RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+            for (const point of points) {
+                if (samples.length > 0 && PlanarGeometry.pointsEqual(samples[samples.length - 1], point)) {
+                    continue
+                }
+                samples.push(point)
+            }
+        }
+
+        if (samples.length > 1 && PlanarGeometry.pointsEqual(samples[0], samples[samples.length - 1])) {
+            samples.pop()
+        }
+
+        return samples
+    }
+}
 
 /** Samples the edges of ruled faces in the active meshing context. */
 export class RuledEdgeSampling {

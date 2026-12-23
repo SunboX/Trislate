@@ -1,5 +1,5 @@
-import { TorusRangeReplay } from './trimmed-faces/range-replay.mjs'
-import { createUvNodeRegistry } from '../triangulation/uv-node-registry.mjs'
+import { TorusRangeReplay } from './trimmed-faces/periodic-latitude-band.mjs'
+import { createUvNodeRegistry } from '../triangulation/mutable-triangle-edge-index.mjs'
 
 /**
  * Registers toroidal frontier nodes in surface parameter subdivision's scaled UV basis.

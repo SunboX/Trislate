@@ -1,17 +1,15 @@
-import { hasDiagnosticFlag } from '../runtime/diagnostic-environment.mjs'
+import { hasDiagnosticFlag } from '../runtime/data-utils.mjs'
 import { WorkingSurfaceBounds } from './bounds/working.mjs'
 import { PlanarTopology } from '../brep/topology/index.mjs'
-import { CompositeWireVertices } from '../brep/topology/wires/composite-wire-vertices.mjs'
-import { AuxiliaryRepresentationBounds } from './bounds/auxiliary-representation.mjs'
+import { CompositeWireVertices } from '../brep/topology/wires/wire-vertices.mjs'
+import { AuxiliaryRepresentationBounds } from './bounds/placed-topology.mjs'
 import { PlanarToleranceCache } from './sampler/planar/transferred-tolerances.mjs'
-import { ValidatedCylinderFace } from './sampler/cylinder/validated-cylinder-face.mjs'
+import { ValidatedCylinderFace, prepareCylinderAdjacentWireTolerances } from './sampler/cylinder/validated-face.mjs'
 import { SurfaceSampler } from './sampler/core.mjs'
 import { OccurrenceMeshingSettings } from './settings/occurrence-settings.mjs'
 import { OccurrenceMeshJobs } from './jobs/node-jobs.mjs'
-import { withMeshEvaluationScope } from './mesh-evaluation-scope.mjs'
-import { prepareCylinderAdjacentWireTolerances } from './sampler/cylinder/adjacent-wire-tolerances.mjs'
-import { LengthUnitUtils } from './settings/length-unit-utils.mjs'
-import { validateStepMeshingParameters } from './settings/step-meshing-parameters.mjs'
+import { withMeshEvaluationScope } from './evaluation-scopes.mjs'
+import { LengthUnitUtils, validateStepMeshingParameters } from './settings/length-unit-utils.mjs'
 
 /** Builds STEP mesh lookups through the serial or parallel pipeline. */
 export class StepMeshBuilder {

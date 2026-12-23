@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { WirePcurveSnapshot } from '../../../src/mesh/sampler/pcurves/wire-pcurve-snapshot.mjs'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { WirePcurveSnapshot } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 
 /**
  * Builds a wire with one line and one rational spline pcurve.

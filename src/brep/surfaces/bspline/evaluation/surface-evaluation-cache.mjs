@@ -1,12 +1,9 @@
-import { SurfacePointAdaptorContext } from '../adaptors/surface-point-adaptor-context.mjs'
+import { SurfacePointAdaptorContext } from '../adaptors/surface-adaptor.mjs'
 import { StepGeometryScope } from '../../analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../transfer/private-step-meshing-scope.mjs'
-import { BsplineEvaluationTrace } from './evaluation-trace-context.mjs'
-import { BsplineSurfaceBasisCache } from './surface-evaluation-basis-cache.mjs'
-import { BsplineSurfacePolynomial } from './surface-evaluation-polynomials.mjs'
+import { StepMeshingScope } from '../../../transfer/step-meshing-scope.mjs'
+import { BsplineEvaluationTrace, BsplineSurfacePolynomial } from './surface-evaluation-polynomials.mjs'
+import { BsplineSurfaceBasisCache, LocalSurfaceDerivatives, SurfaceCacheDerivativeTrace } from './surface-evaluation-basis-cache.mjs'
 import { resolveBsplineSurfaceEvaluationContext } from './surface-evaluation-context.mjs'
-import { LocalSurfaceDerivatives } from './surface-local-derivative-state.mjs'
-import { SurfaceCacheDerivativeTrace } from './surface-cache-derivative-trace.mjs'
 
 /** Evaluates cached B-spline points and derivatives on specified polynomial spans. */
 export class CachedSurfaceEvaluation {

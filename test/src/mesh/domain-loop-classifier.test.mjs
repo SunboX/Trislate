@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DomainLoopClassifier } from '../../../src/mesh/sampler/bspline/refinement/domain-loop-classifier.mjs'
+import { DomainLoopClassifier } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
 import { PlanarGeometry } from '../../../src/mesh/sampler/planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 

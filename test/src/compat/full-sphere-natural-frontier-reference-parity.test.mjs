@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceMesh } from '../../../tools/lib/reference-parity.mjs'
 import { buildRepeatedStepInstanceFixture } from '../helpers/repeated-step-instance-fixture.mjs'
 import { buildStepFaceSubsetFixture } from '../helpers/step-face-subset-fixture.mjs'

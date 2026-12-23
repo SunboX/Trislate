@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { buildPlanarBsplinePcurve } from '../../../src/mesh/sampler/planar/curve-pcurve.mjs'
+import { buildPlanarBsplinePcurve } from '../../../src/brep/planar/geometry/pcurves.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(REFERENCE_DIAGNOSTIC_MODULE)({

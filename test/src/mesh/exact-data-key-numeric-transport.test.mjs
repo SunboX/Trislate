@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey, createExactDataTupleKey } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey, createExactDataTupleKey } from '../../../src/runtime/data-utils.mjs'
 
 /** Reads a binary64 value without rounding its significand or changing its exponent. */
 function fromBits(bits) {

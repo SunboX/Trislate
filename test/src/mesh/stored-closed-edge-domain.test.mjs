@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { StoredPcurveParameters } from '../../../src/mesh/sampler/pcurves/stored/parameters.mjs'
+import { StoredPcurveParameters } from '../../../src/mesh/sampler/pcurves/stored/geometry.mjs'
 import { transferFaces } from '../helpers/transferred-faces.mjs'
 import { WireCombinations } from '../helpers/wire-combinations.mjs'
 

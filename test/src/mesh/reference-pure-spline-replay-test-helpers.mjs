@@ -1,4 +1,4 @@
-import { TransferredEdgeRange } from '../../../src/brep/transfer/transferred-edge-parameter-range.mjs'
+import { TransferredEdgeRange } from '../../../src/brep/transfer/edge-ranges.mjs'
 import { SurfaceSampler } from '../../../src/mesh/sampler/core.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { TangentialDeflection } from '../../../src/mesh/sampler/bspline/rails/tangential-deflection.mjs'
@@ -6,8 +6,8 @@ import { PcurveEvaluation } from '../../../src/mesh/sampler/bspline/rails/curve-
 import { PcurveRailSampling } from '../../../src/mesh/sampler/bspline/rails/curve-on-surface-sampling.mjs'
 import assert from 'node:assert/strict'
 
-import { ReadStepFile } from '../../../src/index.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../../src/mesh/sampler/sampling/edge-endpoint-deflection.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../../../src/mesh/sampler/sampling/edge-settings.mjs'
 
 /**
  * Captures retained UV triangulations during an ordinary public STEP import.

@@ -1,4 +1,4 @@
-import { CylinderClassifierFace } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/constrained-cylinder-classifier-face.mjs'
+import { CylinderClassifierFace } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/bspline-surface-wire.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'

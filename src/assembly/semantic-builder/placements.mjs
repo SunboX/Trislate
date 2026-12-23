@@ -1,7 +1,7 @@
 import { PlacementFrames, StepValues } from './shared-utils.mjs'
 import { Vector3 } from '../../brep/placement/vector3-utils.mjs'
 import { StepUnits } from './units.mjs'
-import { cartesianOperatorPlacement } from '../../brep/placement/cartesian-placement.mjs'
+import { cartesianOperatorPlacement } from '../../brep/placement/transforms.mjs'
 
 /** Reads geometric placement and instance transformation records from STEP. */
 export class StepPlacements {

@@ -4,8 +4,8 @@ import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import { resolveNonperiodicExtrusionPcurveBounds } from '../../../src/mesh/sampler/geometry/bounds/nonperiodic-extrusion-pcurve-bounds.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { resolveNonperiodicExtrusionPcurveBounds } from '../../../src/mesh/sampler/geometry/bounds/toroidal-and-extrusion-bounds.mjs'
 import { buildBsplineExtrusionWireFixture } from '../helpers/bspline-extrusion-wire-fixture.mjs'
 
 // Reference initial boundary representation bounds and meshing budgets, before triangulation, from independent

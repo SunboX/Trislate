@@ -1,9 +1,8 @@
-import { BoundaryConstraintEdges } from './boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayTriangleGeometry } from './boundary-constraint-edges.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { ReplayTriangleGeometry } from './replay-triangle-utils.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
-import { DenseRankEdgeCandidateQueue } from '../../triangulation/indexed-edge-candidate-queue.mjs'
+import { DenseRankEdgeCandidateQueue } from '../../triangulation/frontier.mjs'
 import { MutableTriangleEdgeIndex } from '../../triangulation/mutable-triangle-edge-index.mjs'
 
 /** Legalizes constrained triangulations and prepares their triangle output. */

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolveSingleCircleSphericalPoleSeamParameters } from '../../../src/mesh/sampler/sphere/patches/single-circle-caps.mjs'
+import {
+    resolveSphericalMeridianParameters as resolveSingleCircleSphericalPoleSeamParameters
+} from '../../../src/mesh/sampler/sphere/patches/boundaries/periodic-seams.mjs'
 
 test('single-circle spherical caps tessellate synthetic pole seams like reference meridian curves', () => {
     const parameters = resolveSingleCircleSphericalPoleSeamParameters(

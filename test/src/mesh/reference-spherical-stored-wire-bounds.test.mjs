@@ -1,13 +1,12 @@
 import { PlacedTopologyBounds } from '../../../src/mesh/bounds/placed-topology.mjs'
-import { SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/spherical-face-bounds.mjs'
-import { MeshingBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
+import { SphericalFaceBounds, MeshingBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildCircularSphericalTrimFixture } from '../helpers/circular-spherical-trim-fixture.mjs'
 import { REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

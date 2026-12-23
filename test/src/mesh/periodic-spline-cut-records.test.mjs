@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import { CylinderSplineCuts } from '../../../src/mesh/sampler/cylinder/periodic-spline-cuts.mjs'
-import { PeriodicCutPlacement } from '../../../src/mesh/sampler/periodic/cut-placement.mjs'
-import { SplineCutRecords } from '../../../src/mesh/sampler/periodic/spline-cut-records.mjs'
+import { PeriodicCutPlacement, SplineCutRecords } from '../../../src/mesh/sampler/periodic/seam-cuts.mjs'
 
 const PERIOD = 2 * Math.PI
 

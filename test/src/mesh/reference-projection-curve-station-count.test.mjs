@@ -1,4 +1,4 @@
-import { ProjectionCurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-curve-samples.mjs'
+import { ProjectionCurveSamples } from '../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs'
 import { BsplinePcurveWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-walk.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

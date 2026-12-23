@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/eligibility.mjs'
+import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 test('a foreign descriptor or observable support first sees the trimmed curve copied, then the ordinary surface dispatch', () => {
     StepGeometryScope.withScope(() => StepMeshingScope.withPrivateStepMeshingInputs(() => {

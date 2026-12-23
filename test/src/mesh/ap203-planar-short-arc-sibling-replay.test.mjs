@@ -6,7 +6,7 @@ import { assertReferenceRenderedFace, extractPublicFace } from '../helpers/refer
 import { samplePlanarBoundWire } from '../helpers/planar-wire-samples.mjs'
 import { createRequire } from 'node:module'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { getRootFaces } from './surface-sampler-test-helpers.mjs'
 import { buildLineRevolutionTrimFixture } from '../helpers/line-revolution-trim-fixture.mjs'
 import { buildSegmentedRing, resolvePlate } from '../helpers/planar-plate-fixtures.mjs'

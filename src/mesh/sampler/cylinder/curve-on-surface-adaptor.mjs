@@ -1,5 +1,5 @@
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
-import { LineRevolutionGeometry } from '../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
+import { LineRevolutionGeometry } from '../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
 

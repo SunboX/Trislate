@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildBoxFixture } from '../../helpers/box.mjs'
 
 // Each exchange file describes a one-metre span in its declared source unit.

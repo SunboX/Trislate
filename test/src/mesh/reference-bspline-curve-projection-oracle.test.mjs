@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { resolveTrimmedCurveParameterRange } from '../../../src/mesh/sampler/geometry/bounds/curve-parameters.mjs'
+import { resolveTrimmedCurveParameterRange } from '../../../src/mesh/sampler/geometry/bounds/meshing-geometry-bounding-gap.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referencePromise = createRequire(import.meta.url)(

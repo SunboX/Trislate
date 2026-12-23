@@ -361,7 +361,7 @@ test('stored pcurve projection prepares an opposed-bound predecessor before reso
 })
 
 test('stored projection endpoint seeds retain their transferred UV coordinates through cache copies', async () => {
-    const { WorkingUv } = await import('../../../src/mesh/sampler/geometry/working-uv.mjs')
+    const { WorkingUv } = await import('../../../src/mesh/sampler/geometry/working-point.mjs')
     const first = {
         id: 101,
         curve: createBsplineCurveEntity([

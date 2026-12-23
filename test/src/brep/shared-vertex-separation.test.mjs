@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { AdjacentPlanarWireHealing } from '../../../src/brep/planar/healing/adjacent-wire-healing.mjs'
-import { SharedVertexSeparation } from '../../../src/brep/planar/healing/shared-vertex-separation.mjs'
+import { AdjacentPlanarWireHealing, SharedVertexSeparation } from '../../../src/brep/planar/healing/adjacent-wire-healing.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 
 /**

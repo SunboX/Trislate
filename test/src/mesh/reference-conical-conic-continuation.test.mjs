@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { sampleAnalyticConeEdgeSamples } from '../../../src/mesh/sampler/cone/analytic-cone-edge-samples.mjs'
+import { sampleAnalyticConeEdgeSamples } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /** Suppresses optional reference projector diagnostics. */

@@ -1,5 +1,4 @@
-import { WorkingPoint } from '../geometry/working-point.mjs'
-import { CoordinateSnapshot } from '../geometry/coordinate-snapshot.mjs'
+import { WorkingPoint, CoordinateSnapshot } from '../geometry/working-point.mjs'
 
 /** Records and recovers parameters retained for B-spline edge nodes. */
 export class BsplineSampleParameters {

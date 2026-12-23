@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { transferPlanarSplitRange } from '../../../src/brep/planar/wires/split-range-transfer.mjs'
+import { transferPlanarSplitRange } from '../../../src/brep/planar/wires/wire-transfer.mjs'
 
 /** Builds the shared parameterization edge state captured from reference shifted-knot transfer. */
 function shiftedRangeEdge() {

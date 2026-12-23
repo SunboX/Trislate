@@ -4,7 +4,7 @@ import test from 'node:test'
 
 test('planar B-spline meshing derives active vertices from the edge walk and triangulator', async () => {
     const source = await fs.readFile(
-        new URL('../../../src/mesh/sampler/planar/loops/single-loop-entry.mjs', import.meta.url),
+        new URL('../../../src/mesh/sampler/planar/loops/loop-triangulation.mjs', import.meta.url),
         'utf8'
     )
     assert.doesNotMatch(
@@ -26,7 +26,7 @@ test('planar B-spline meshing derives active vertices from the edge walk and tri
 
 test('planar mesh-repair amplification does not select geometric fingerprints', async () => {
     const source = await fs.readFile(
-        new URL('../../../src/mesh/sampler/sampling/shared-edge-classifier-sampling.mjs', import.meta.url),
+        new URL('../../../src/mesh/sampler/sampling/projected-line-samples.mjs', import.meta.url),
         'utf8'
     )
     assert.doesNotMatch(

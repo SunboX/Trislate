@@ -1,32 +1,163 @@
-import { SphericalFaceBounds } from '../sampler/geometry/bounds/spherical-face-bounds.mjs'
-import { ExtrusionParameterTransfer } from '../../brep/surfaces/analytic/adaptors/linear-extrusion-units.mjs'
-import { BsplineCurveGrid } from '../../brep/surfaces/bspline/evaluation/curve-grid.mjs'
-import { BsplineFaceBounds } from '../sampler/geometry/bounds/bspline-face-bounds.mjs'
-import { CylinderSupportBounds } from '../sampler/geometry/bounds/cylinder-support-bounds.mjs'
+import { Hyperbola, Parabola } from '../../brep/surfaces/analytic/conics.mjs'
+import { PlacementTransform, AffineTransform, transformDirection } from '../../brep/placement/transforms.mjs'
+import {
+    CylinderSupportBounds,
+    BoundsMath,
+    CurveBounds,
+    resolveClampedBsplineSupport,
+    resolveConicalRangeSupportBounds
+} from '../sampler/geometry/bounds/curve-geometry-bounds.mjs'
+import { AnalyticGeometry } from '../../brep/surfaces/analytic/core.mjs'
+import { CircularRailSampling } from '../sampler/bands/circular-rail-parameters.mjs'
+import { resolveStepNonperiodicConicWorkingRange, resolveStepLineEdgeEndpoints } from '../../brep/transfer/edge-ranges.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../sampler/periodic/wire-domain.mjs'
+import { SphericalFaceBounds, BsplineFaceBounds } from '../sampler/geometry/bounds/bounds.mjs'
+import { ExtrusionParameterTransfer } from '../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
+import { BsplineCurveGrid } from '../../brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import { WorkingExtrusionGeometry } from '../sampler/extrusion/working-geometry.mjs'
 import { StraightPcurve } from '../sampler/bspline/projected-pcurves/straight-pcurve.mjs'
 import { EdgePointAccess } from '../sampler/sampling/overrides/edge-point-access.mjs'
-import { LineRevolutionGeometry } from '../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
-import { AnalyticGeometry } from '../../brep/surfaces/analytic/core.mjs'
-import { AffineTransform } from '../../brep/placement/transforms.mjs'
-import { TorusFaceBounds } from '../sampler/geometry/bounds/toroidal-face-bounds.mjs'
-import { BoundsMath } from '../sampler/geometry/bounds/bounds-utils.mjs'
-import { Trigonometry } from '../../brep/surfaces/analytic/numeric/trigonometry.mjs'
-import { isConicalApexVertex } from '../sampler/cone/degenerate-wire.mjs'
-import { createExactDataTupleKey } from '../../runtime/exact-data-key.mjs'
-
-import { resolveNonperiodicExtrusionPcurveBounds } from '../sampler/geometry/bounds/nonperiodic-extrusion-pcurve-bounds.mjs'
-import { transformDirection } from '../../brep/placement/direction-transform.mjs'
+import { LineRevolutionGeometry } from '../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import {
-    resolveCylinderWirePcurveBoundingUvs,
-    resolveCylinderFacePcurveBoundingUvs
-} from '../sampler/cylinder/wire-pcurve-bounds.mjs'
-import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/ruled-analytic-face-bounding-box.mjs'
-import { resolveConicalRangeSupportBounds } from '../sampler/geometry/bounds/conical-support-bounds.mjs'
-import { resolveWorkingPlanarBounds } from './working-planar.mjs'
-import { resolveAnalyticExtrusionPcurveBounds, resolvePeriodicBsplineExtrusionPcurveBounds } from '../sampler/geometry/bounds/analytic-extrusion-pcurve-bounds.mjs'
+    TorusFaceBounds,
+    resolveNonperiodicExtrusionPcurveBounds,
+    resolveAnalyticExtrusionPcurveBounds,
+    resolvePeriodicBsplineExtrusionPcurveBounds
+} from '../sampler/geometry/bounds/toroidal-and-extrusion-bounds.mjs'
+import { Trigonometry } from '../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import { isConicalApexVertex } from '../sampler/cone/wire-pcurves.mjs'
+import { createExactDataTupleKey } from '../../runtime/data-utils.mjs'
+import { resolveCylinderWirePcurveBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
+import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
 import { buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
 import { resolvePlanarBsplineBounds } from '../../brep/planar/geometry/bspline-bounds.mjs'
+
+/**
+ * Bounds a planar face using its retained edge curves. Transfer each curve into working units,
+ * apply the occurrence placement, then evaluate the extrema of the placed geometry.
+ * @param {object} face Transferred planar topology.
+ * @param {number} scale Source-to-length factor.
+ * @param {number[][]} matrix Placement with working translation.
+ * @param {object} [options={}] Projection precision and transfer caches.
+ * @returns {{min:number[],max:number[]}|null} Complete raw box, or unsupported curve scope.
+ */
+function resolveWorkingPlanarBounds(face, scale, matrix, options = {}) {
+    const edges = face.bounds.flatMap((bound) => bound.edges)
+    if (!edges.length) {
+        if (face.bounds.some((bound) => bound.loopType === 'vertex')) {
+            return null
+        }
+        const surface = AnalyticGeometry.describeSurface(face.surface?.entity)
+        if (surface?.type !== 'plane') {
+            return null
+        }
+        const origin = AffineTransform.point(surface.origin.map((coordinate) => coordinate * scale), matrix)
+        const normal = transformDirection(surface.zAxis, matrix)
+        // Test parallelism against machine epsilon when bounding an infinite plane.
+        let parallelAxis = -1
+        for (let axis = 0; axis < 3; axis += 1) {
+            const cosine = normal[axis]
+            const sine = Math.sqrt(normal[(axis + 1) % 3] ** 2 + normal[(axis + 2) % 3] ** 2)
+            const angle =
+                cosine > -0.70710678118655 && cosine < 0.70710678118655
+                    ? Math.acos(cosine)
+                    : cosine < 0
+                      ? Math.PI - Math.asin(sine)
+                      : Math.asin(sine)
+            if (angle <= Number.EPSILON || Math.PI - angle <= Number.EPSILON) {
+                parallelAxis = axis
+                break
+            }
+        }
+        return {
+            ...(parallelAxis === -1 ? { computedZeroGap: true } : {}),
+            min: origin.map((value, axis) => (axis === parallelAxis ? value : -1e100)),
+            max: origin.map((value, axis) => (axis === parallelAxis ? value : 1e100))
+        }
+    }
+    const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+    /**
+     * Transfers and places one geometric point before bounding it.
+     * @param {number[]} point Point used for this evaluation or geometric test.
+     * @returns {number[]} Value.
+     */
+    const place = (point) =>
+        PlacementTransform.transformPlacedPoint(
+            point.map((value) => value * scale),
+            matrix
+        )
+    for (const edge of edges) {
+        const curve = AnalyticGeometry.describeCurve(edge.curve)
+        if (curve?.type === 'line' || (edge.sourceCurveType === 'POLY_LOOP' && edge.curveType === 'LINE')) {
+            const endpoints = resolveStepLineEdgeEndpoints(
+                edge,
+                curve,
+                { workingLengthScale: scale, workingGeometryOutput: true },
+                matrix
+            )
+            if (!endpoints) {
+                return null
+            }
+            for (const point of endpoints) {
+                BoundsMath.accumulatePoint(point, box.min, box.max)
+            }
+        } else if (curve?.type === 'circle' || curve?.type === 'ellipse') {
+            const settings = { lengthUnitScale: scale }
+            const range = curve.type === 'circle' ? CircularRailSampling.resolveTransferredEdgeRange(edge, curve, settings) : null
+            const domain = range
+                ? [range.startParameter, range.endParameter]
+                : resolvePeriodicAnalyticEdgeDomain(edge, curve, settings)
+            if (!domain) {
+                return null
+            }
+            const accumulate = curve.type === 'circle' ? CylinderSupportBounds.accumulateCircleBounds : CylinderSupportBounds.accumulateEllipseBounds
+            const radiusScale = Math.abs(matrix.uniformScale ?? 1)
+            accumulate(
+                {
+                    ...curve,
+                    origin: place(curve.origin),
+                    ...(curve.type === 'circle'
+                        ? { radius: curve.radius * scale * radiusScale }
+                        : { majorRadius: curve.majorRadius * scale * radiusScale, minorRadius: curve.minorRadius * scale * radiusScale }),
+                    xAxis: transformDirection(curve.xAxis, matrix),
+                    yAxis: transformDirection(curve.yAxis, matrix)
+                },
+                Math.min(...domain),
+                Math.max(...domain),
+                box
+            )
+        } else if (curve?.type === 'hyperbola' || curve?.type === 'parabola') {
+            // The edge stores its trim independently of the placement. Bound the placed conic over that interval.
+            const [first, last] = resolveStepNonperiodicConicWorkingRange(edge, curve, scale)
+            const radiusScale = Math.abs(matrix.uniformScale ?? 1)
+            const placed = {
+                ...curve,
+                origin: place(curve.origin),
+                xAxis: transformDirection(curve.xAxis, matrix),
+                yAxis: transformDirection(curve.yAxis, matrix),
+                ...(curve.type === 'parabola'
+                    ? { focalLength: curve.focalLength * scale * radiusScale }
+                    : { majorRadius: curve.majorRadius * scale * radiusScale, minorRadius: curve.minorRadius * scale * radiusScale })
+            }
+            const points = curve.type === 'parabola' ? Parabola.boundingPoints(placed, first, last) : Hyperbola.boundingPoints(placed, first, last)
+            for (const point of points) {
+                BoundsMath.accumulatePoint(point, box.min, box.max)
+            }
+        } else if (curve?.type === 'bspline_curve') {
+            const placedCurve = { ...curve, controlPoints: curve.controlPoints.map(place) }
+            const support = resolveClampedBsplineSupport(edge, curve, placedCurve, scale, options) ??
+                CurveBounds.resolveBsplineEdgeBounds({ ...edge, start: place(edge.start), end: place(edge.end) }, placedCurve)
+            if (!support) {
+                return null
+            }
+            BoundsMath.accumulatePoint(support.min, box.min, box.max)
+            BoundsMath.accumulatePoint(support.max, box.min, box.max)
+        } else {
+            return null
+        }
+    }
+    return box
+}
 
 /** Scopes cached working-space bounds for transferred support. */
 export class WorkingSurfaceBounds {

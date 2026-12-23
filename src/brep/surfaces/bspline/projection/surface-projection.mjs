@@ -1,15 +1,13 @@
 import { CachedSurfaceEvaluation } from '../evaluation/surface-evaluation-cache.mjs'
 import { BsplineCurve } from '../curves/curve-and-descriptors.mjs'
 import { BsplineSurfaceExtrema } from '../extrema/surface-extrema.mjs'
-import { BsplineSurface } from '../evaluation/surface-evaluation.mjs'
+import { BsplineSurface, evaluatePreparedBsplineSurfaceGridPoints } from '../evaluation/surface-evaluation.mjs'
 import { BsplineIsoProjection } from './surface-iso-curve-projection.mjs'
-import { BsplineProjectionResolution } from './surface-projection-resolution.mjs'
+import { BsplineProjectionResolution, BsplineSurfaceNewton } from './surface-projection-resolution.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
 import { CurveGeometry, GeometryMath } from '../../analytic/vector-utils.mjs'
-import { isBsplineSurfaceC0 } from '../domain/surface-continuity.mjs'
+import { isBsplineSurfaceC0 } from '../surface-domain.mjs'
 import { resolveBsplineSurfaceEvaluationContext, withBsplineSurfaceEvaluationContext } from '../evaluation/surface-evaluation-context.mjs'
-import { evaluatePreparedBsplineSurfaceGridPoints } from '../evaluation/prepared-bspline-surface-grid.mjs'
-import { BsplineSurfaceNewton } from './surface-newton.mjs'
 
 /** Projects points and curves onto B-spline surfaces by refining candidate distance minima. */
 export class BsplineSurfaceProjection {

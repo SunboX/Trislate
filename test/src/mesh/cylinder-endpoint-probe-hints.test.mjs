@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AnalyticSurfacePosition } from '../../../src/brep/surfaces/analytic/position.mjs'
-import { EndpointProbeHints } from '../../../src/mesh/sampler/cylinder/endpoint-probe-hints.mjs'
-import { CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/generated-endpoint-pcurve.mjs'
+import { AnalyticSurfacePosition } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
+import { EndpointProbeHints, CylinderEndpointPcurve } from '../../../src/mesh/sampler/cylinder/edge-pcurves.mjs'
 
 const SQUARE_COINCIDENCE_TOLERANCE = 1e-7 * 1e-7
 const CYLINDER = { type: 'cylinder', origin: [0.3, -1.2, 0.7], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 2.5 }

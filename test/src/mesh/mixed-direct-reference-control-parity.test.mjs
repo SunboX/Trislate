@@ -2,7 +2,9 @@ import { BsplineRefinementCandidates } from '../../../src/mesh/sampler/bspline/r
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../../src/mesh/sampler/bspline/refinement/index.mjs'
+import {
+    refineConstrainedBsplinePolygonInteriorUvsByDeflection
+} from '../../../src/mesh/sampler/bspline/refinement/refinement-control-loop.mjs'
 
 test('reference range control exhausts geometric saddle refinement beyond a perimeter-derived node cap', () => {
     const surface = {

@@ -1,37 +1,40 @@
-import { ValidatedCylinderFace } from '../../../mesh/sampler/cylinder/validated-cylinder-face.mjs'
+import { ValidatedCylinderFace } from '../../../mesh/sampler/cylinder/validated-face.mjs'
 import { BsplineWireShifts } from '../../../mesh/sampler/bspline/wires/shifts.mjs'
-import { BsplineOwnerTolerance } from '../../../mesh/sampler/bspline/owner-tolerance.mjs'
+import { BsplineOwnerTolerance, BsplineWireOrientation } from '../../../mesh/sampler/bspline/owner-seams.mjs'
 import { PcurveWireHealing } from '../../../mesh/sampler/pcurves/wire-healing.mjs'
 import { AdjacentPlanarWireHealing } from '../healing/adjacent-wire-healing.mjs'
-import { TorusBsplineOwners } from '../../../mesh/sampler/torus/trimmed-faces/bspline-owners.mjs'
+import { TorusBsplineOwners } from '../../../mesh/sampler/torus/trimmed-faces/periodic-latitude-band.mjs'
 import { isToroidalWireReversed } from '../../../mesh/sampler/torus/trimmed-faces/natural-boundary.mjs'
 import { RetainedOwnerPcurve } from '../../pcurves/retained-owner-pcurve.mjs'
 import { SphericalWirePcurves } from '../../../mesh/sampler/sphere/patches/wire-pcurves.mjs'
 import { BsplineWireTolerances } from '../../../mesh/sampler/bspline/wires/tolerances.mjs'
 import { ConeRange } from '../../../mesh/sampler/bands/conical/cone-range.mjs'
-import { BsplineWireOrientation } from '../../../mesh/sampler/bspline/face-orientation.mjs'
 import { DenseExtrusionStrips } from '../../../mesh/sampler/extrusion/dense-strips.mjs'
-import { StepMeshingScope } from '../../transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
 import { EdgePointAccess } from '../../../mesh/sampler/sampling/overrides/edge-point-access.mjs'
-import { PeriodicReplacementRange } from '../../../mesh/sampler/periodic/replacement-range.mjs'
-import { publishCylindricalShellReplacements } from '../../cylinders/shell-replacements.mjs'
-import { composeCylindricalRailRoots } from '../../cylinders/cylindrical-rail-roots.mjs'
-import { healCurvedAdjacentWireTolerances } from '../../topology/wires/curved-adjacent-wire-healing.mjs'
-import { replayAnalyticVertexToleranceCopies } from '../../topology/wires/analytic-vertex-tolerance-copies.mjs'
+import { PeriodicReplacementRange } from '../../../mesh/sampler/periodic/seam-edge-sampling.mjs'
+import { publishCylindricalShellReplacements } from '../../cylinders/patch-cuts.mjs'
+import { composeCylindricalRailRoots } from '../../cylinders/rail-roots.mjs'
+import {
+    healCurvedAdjacentWireTolerances,
+    replayAnalyticVertexToleranceCopies,
+    transferBsplineFaceWires
+} from '../../topology/wires/edge-curves.mjs'
 import { transferParametricEdge } from '../../transfer/parametric-edge-transfer.mjs'
-import { transferPlanarFaceWires } from './wire-transfer.mjs'
-import { transferBsplineFaceWires } from '../../topology/wires/bspline-wire-transfer.mjs'
-import { transferConicalFaceWires } from '../../topology/wires/conical-wire-transfer.mjs'
-import { resolveFaceRepairSettings } from '../../../mesh/sampler/wires/face-topology-repair-precision.mjs'
-import { snapshotLackingPcurveTolerances } from '../../../mesh/sampler/pcurves/lacking-pcurve-tolerances.mjs'
+import { transferPlanarFaceWires, transferPlanarDegenerateEdges } from './wire-transfer.mjs'
+import {
+    transferConicalFaceWires,
+    resolvePeriodOpenWireOrientations,
+    buildPeriodicConicalApexBound,
+    splitSphericalSingularEdges
+} from '../../topology/wires/singular-wire-transfer.mjs'
+import { resolveFaceRepairSettings } from '../../../mesh/sampler/wires/shape-tolerances.mjs'
+import { snapshotLackingPcurveTolerances } from '../../../mesh/sampler/pcurves/wire-pcurves.mjs'
 import { buildStoredPcurveEvaluation } from '../../../mesh/sampler/pcurves/stored/boundary.mjs'
-import { resolveFaceWireOrientations } from '../../topology/faces/face-wire-orientation.mjs'
-import { resolvePeriodicShellEdgeOrientations } from '../../topology/shells/periodic-shell-edge-orientations.mjs'
+import { resolveFaceWireOrientations } from '../../topology/faces/face-bounds.mjs'
+import { resolvePeriodicShellEdgeOrientations } from '../../topology/shells.mjs'
 import { insertDegeneratedSurfaceWireEdges } from '../../../mesh/sampler/wires/degenerated-surface-wire-edges.mjs'
-import { resolvePeriodOpenWireOrientations, buildPeriodicConicalApexBound } from '../../topology/wires/period-open-wire-orientation.mjs'
-import { transferPlanarDegenerateEdges } from './degenerate-transfer.mjs'
-import { splitSphericalSingularEdges } from '../../topology/spherical-singularity-transfer.mjs'
 
 /** Publishes planar wire orientations and transferred vertex tolerance updates. */
 export class PlanarWirePublication {

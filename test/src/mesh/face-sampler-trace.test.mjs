@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { FaceSamplerTrace } from '../../../src/mesh/sampler/diagnostics.mjs'
+import { FaceSamplerTrace } from '../../../src/mesh/sampler/core.mjs'
 
 test('input and output traces use the active face selector at the time of each event', (context) => {
     const previous = process.env.TRACE_CAD_FACE_SAMPLER_IDS

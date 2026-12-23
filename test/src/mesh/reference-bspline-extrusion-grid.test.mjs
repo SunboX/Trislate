@@ -1,11 +1,11 @@
-import { BsplineCurveGrid } from '../../../src/brep/surfaces/bspline/evaluation/curve-grid.mjs'
+import { BsplineCurveGrid } from '../../../src/brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
     evaluateBsplineExtrusionAdaptorPoint,
     evaluateBsplineExtrusionAdaptorDerivativeState
-} from '../../../src/brep/surfaces/bspline/adaptors/extrusion-adaptor.mjs'
+} from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 
 // Captured by sampling the same points with grid and single-point evaluators in the
 // reference kernel. The source inputs are independent synthetic curves.

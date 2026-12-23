@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ElementDomain } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
-import { PackedKeys } from '../../../src/mesh/sampler/bspline/polygons/packed-keys.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
+import { PackedKeys, PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 
 /**
  * Deterministic 32-bit linear congruential generator.

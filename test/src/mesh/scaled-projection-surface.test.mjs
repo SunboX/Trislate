@@ -6,9 +6,9 @@ import {
     resolveExtremaWorkspace,
     withExtremaWorkspaceCache
 } from '../../../src/brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { BsplinePcurveWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-walk.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 /**
  * Retains a new support as a read-only STEP descriptor for the active transfer.

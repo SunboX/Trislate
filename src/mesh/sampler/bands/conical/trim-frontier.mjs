@@ -1,22 +1,68 @@
-import { resolveFrontierDirections } from '../../triangulation/frontier-material-orientation.mjs'
+import { resolveFrontierDirections, collectTriangulationNodes } from '../../triangulation/frontier.mjs'
 import { AnalyticWireReplay } from '../../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
 import { ConeRange } from './cone-range.mjs'
-import { PeriodicCircleSeam } from '../../periodic/circular-periodic-seam-sampling.mjs'
-import { TransferredEdgeRange } from '../../../../brep/transfer/transferred-edge-parameter-range.mjs'
-import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
+import { PeriodicCircleSeam } from '../../periodic/seam-edge-sampling.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
 import { CircularRailSampling } from '../circular-rail-parameters.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-endpoint-deflection.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { WorkingPoint, WorkingUv, adjustSurfaceRange } from '../../geometry/working-point.mjs'
+import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { AnalyticBandPolygon } from '../analytic-band-polygon-utils.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { AnalyticBandPolygon, sampleRevolutionTrimFrontier } from '../revolution-frontier.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
-import { collectTriangulationNodes } from '../../triangulation/triangulation-commit.mjs'
-import { sampleRevolutionTrimFrontier } from '../revolution-trim-frontier.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
-import { adjustSurfaceRange } from '../../geometry/surface-range-adjustment.mjs'
+
+/** Resolves the cone range subdivision and produces its interior UVs. */
+export class ConeRangeSplitter {
+    /**
+     * Resolves the physical face metric used by range triangulation for cone UVs.
+     *
+     * The cone classifier evaluates Delaunay predicates in a metric where U is circumferential
+     * length at the reference radius and V is slant length. Raw UV space makes shallow cone bands look
+     * too thin and can change the diagonal selected for cocircular samples.
+     *
+     * @param {object} surface Conical surface descriptor.
+     * @param {{lengthUnitScale?: number}} settings Meshing settings.
+     * @param {number[][]} boundaryUvs Boundary UV coordinates.
+     * @returns {{rangeU: number[], rangeV: number[], deltaU: number, deltaV: number}|null} Geometry scale, or `null`.
+     * @internal
+     */
+    static resolveOpenConicalBandGeometryScale(surface, settings, boundaryUvs) {
+        const lengthUnitScale = Number(settings?.lengthUnitScale) || 1
+        const cosine = Math.abs(Math.cos(Number(surface?.semiAngle)))
+        const tangent = Math.tan(Number(surface?.semiAngle) || 0)
+        const uValues = boundaryUvs.map((uv) => uv[0]).filter(Number.isFinite)
+        const vValues = boundaryUvs.map((uv) => uv[1]).filter(Number.isFinite)
+        if (cosine <= 1e-12 || uValues.length === 0 || vValues.length === 0) {
+            return null
+        }
+
+        const rangeU = [Math.min(...uValues), Math.max(...uValues)]
+        const rangeV = [Math.min(...vValues), Math.max(...vValues)]
+        const uSpan = rangeU[1] - rangeU[0]
+        const vSpan = rangeV[1] - rangeV[0]
+        if (uSpan <= 1e-12 || vSpan <= 1e-12) {
+            return null
+        }
+
+        const vMid = (rangeV[0] + rangeV[1]) / 2
+        const radii = [rangeV[0], vMid, rangeV[1]].map((v) => Math.abs((Number(surface?.radius) || 0) + v * tangent))
+        const uChordStep = 2 * Math.sin(uSpan / 40)
+        const lengthU = (20 * uChordStep * radii.reduce((sum, radius) => sum + radius, 0)) / 3
+        const lengthV = vSpan / cosine
+        if (lengthU <= 1e-12 || lengthV <= 1e-12) {
+            return null
+        }
+
+        return {
+            rangeU,
+            rangeV,
+            deltaU: uSpan / (lengthU * lengthUnitScale),
+            deltaV: vSpan / (lengthV * lengthUnitScale)
+        }
+    }
+}
 
 /**
  * Samples a conical trim from its registered pcurves and range-splitter nodes.
@@ -217,4 +263,73 @@ export function sampleConicalTrimFrontier(face, surface, settings) {
         (position, index) => replay.frontierLoop[index]?.position ?? position.map((value) => value / scale)
     )
     return sample
+}
+
+/** Samples the conical apex frontier using the working subdivision settings. */
+export class ConicalApexFrontier {
+    /**
+     * Preserves working deflection scalars and occurrence translations.
+     * @param {object} settings Source-coordinate meshing settings.
+     * @param {number} scale Source-to-length conversion.
+     * @returns {object} Settings for an already transferred cone and circular curve.
+     */
+    static resolveWorkingSettings(settings, scale) {
+        const linearDeflection =
+            Number(settings.workingDeflectionSource) === Number(settings.linearDeflection)
+                ? settings.workingLinearDeflection
+                : settings.linearDeflection * scale
+        const minimumCurveLength =
+            Number(settings.workingMinimumCurveLengthSource) === Number(settings.minimumCurveLength)
+                ? settings.workingMinimumCurveLength
+                : settings.minimumCurveLength * scale
+        return {
+            ...settings,
+            lengthUnitScale: 1,
+            linearDeflection,
+            minimumCurveLength,
+            modelPrecision: Number(settings.modelPrecision) * scale,
+            repairPrecision: Number(settings.repairPrecision) * scale,
+            supportTransform:
+                settings.workingSurfaceTransform ??
+                settings.supportTransform?.map((row, axis) =>
+                    row.map((value, column) => (column === 3 && axis < 3 ? value * scale : value))
+                )
+        }
+    }
+
+    /**
+     * Reports the near-zero cone case whose circular wire cannot acquire a singular apex edge.
+     * Periodic degeneracy repair requires an opening exceeding linear tolerance.
+     * This empty result is authoritative; the general conical samplers would fill the unmeshed wire.
+     * @param {object} face STEP face descriptor.
+     * @param {object|null} surface Transferred surface descriptor.
+     * @returns {boolean} Whether the mesher skips this face with an apex and a circular edge.
+     */
+    static shouldSkipApexFrontier(face, surface) {
+        if (surface?.type !== 'cone' || Math.abs(surface.semiAngle) > 1e-7 || face?.bounds?.length !== 2) {
+            return false
+        }
+        return (
+            face.bounds.some((bound) => bound.loopType === 'vertex') &&
+            face.bounds.some(
+                (bound) =>
+                    bound.edges?.length === 1 &&
+                    bound.edges[0].curveType === 'CIRCLE' &&
+                    ConicalApexFrontier.#distance(bound.edges[0].start, bound.edges[0].end) <= 1e-9
+            )
+        )
+    }
+
+    /**
+     * Computes a Euclidean point distance.
+     * @param {unknown[]} first First sequence in the calculation.
+     * @param {unknown[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #distance(first, second) {
+        const x = first[0] - second[0]
+        const y = first[1] - second[1]
+        const z = first[2] - second[2]
+        return Math.sqrt(x * x + y * y + z * z)
+    }
 }

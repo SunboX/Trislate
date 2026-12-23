@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CircleCellMap } from '../../../src/mesh/sampler/bspline/polygons/circle-cell-map.mjs'
+import { CircleCellMap } from '../../../src/mesh/sampler/bspline/polygons/circle-cells.mjs'
 
 test('integer cell lookup retains canonical Map mutations, ordering and shared lists', () => {
     const first = [3, 7]

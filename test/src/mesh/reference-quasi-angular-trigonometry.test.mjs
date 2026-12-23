@@ -1,5 +1,5 @@
-import { CircularArcApproximation } from '../../../src/mesh/sampler/torus/trimmed-faces/circular-curve-on-surface-approximation.mjs'
-import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { CircularArcApproximation } from '../../../src/mesh/sampler/torus/trimmed-faces/missing-seam.mjs'
+import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

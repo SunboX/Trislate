@@ -1,19 +1,19 @@
-import { CircularCurveParameters } from '../../../src/brep/curves/circular-point-parameter.mjs'
+import { CircularCurveParameters } from '../../../src/brep/curves/curve-projection.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 import { BsplineSurfaceProjection } from '../../../src/brep/surfaces/bspline/projection/surface-projection.mjs'
-import {
-    AnalyticPcurveProjection,
-    resolvePeriodicAnalyticEdgeDomain,
-    resolveProjectedAnalyticBoundaryIsoEndpoints
-} from '../../../src/mesh/sampler/pcurves/projected-analytic-curve-on-bspline-surface.mjs'
-import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/eligibility.mjs'
+import { AnalyticPcurveProjection } from '../../../src/mesh/sampler/pcurves/projected-analytic-curve-on-bspline-surface.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../../src/mesh/sampler/periodic/wire-domain.mjs'
+import { resolveProjectedAnalyticBoundaryIsoEndpoints } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
+import { ProjectedCurveOnSurface } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { unwrapProjectedPeriodicAnalyticPcurveUvs } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
-import { normalizeClosedProjectionWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/closed-projection-walk.mjs'
+import {
+    unwrapProjectedPeriodicAnalyticPcurveUvs,
+    normalizeClosedProjectionWalk
+} from '../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs'
 
 /**
  * Stores one raw projected walk on a U-closed support whose midpoints project onto the shorter branch.

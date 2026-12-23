@@ -14,7 +14,7 @@ For diagnostics, pass `recordFrontierCleanup: true` to the reference reader's `R
 
 ## Reading deleted links during polygon cleanup
 
-A polygon captures its signed link IDs before cleanup. Removing a link clears its active membership and node adjacency and queues its ID for reuse. A surviving triangle may still need that slot. In [the indexed link map](../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs), iteration and `has` report live links, while `get` can read a deleted slot until its ID is reused.
+A polygon captures its signed link IDs before cleanup. Removing a link clears its active membership and node adjacency and queues its ID for reuse. A surviving triangle may still need that slot. In [the indexed link map](../../src/mesh/sampler/bspline/polygons/packed-tables.mjs), iteration and `has` report live links, while `get` can read a deleted slot until its ID is reused.
 
 Triangle insertion receives the polygon's original first edge and the two replacement edges allocated during decomposition. Recreating all three from vertex pairs could allocate a deleted boundary link again and change the next polygon traversal.
 
@@ -32,6 +32,6 @@ B-spline allocation now keeps physical-edge order, shared node identity and the 
 
 ## Orienting multiple wires during transfer
 
-[Face orientation](../../src/mesh/sampler/bspline/face-orientation.mjs) classifies each wire against the other wires and a point at infinity. It records any necessary reversal while processing the face, before later faces modify shared edge ranges. Traversal applies that decision before copying endpoints and registering nodes.
+[Face orientation](../../src/mesh/sampler/bspline/owner-seams.mjs) classifies each wire against the other wires and a point at infinity. It records any necessary reversal while processing the face, before later faces modify shared edge ranges. Traversal applies that decision before copying endpoints and registering nodes.
 
 The diagnostic trace showed why timing matters. A valid reversed test face required all three wires to change direction. The face with the empty result already classified as an outer bound during transfer, although its later sampled boundary ran clockwise. A final signed-area check cannot distinguish these histories. [Multiple-wire tests](../../test/src/mesh/reference-bspline-face-orientation.test.mjs) cover curved and flat supports, rigid rotation, reversed orientation and several meshing settings.

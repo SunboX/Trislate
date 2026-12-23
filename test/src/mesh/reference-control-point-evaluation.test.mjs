@@ -1,6 +1,6 @@
-import { ControlSurfaceEvaluation } from '../../../src/mesh/sampler/bspline/refinement/control-surface.mjs'
+import { ControlSurfaceEvaluation } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { evaluateBsplineRegularNormal } from '../../../src/brep/surfaces/bspline/evaluation/normal.mjs'
+import { evaluateBsplineRegularNormal } from '../../../src/brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
 import assert from 'node:assert/strict'

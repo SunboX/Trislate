@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AnalyticSurfacePosition } from '../../../src/brep/surfaces/analytic/position.mjs'
-import { resolveCylinderBoundaryIsoEndpointUvs } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/cylinder-boundary-iso.mjs'
+import { AnalyticSurfacePosition } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
+import {
+    resolveCylinderBoundaryIsoEndpointUvs
+} from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/analytic-boundary-iso.mjs'
 
 /**
  * Reference form of the seam-generator endpoint test, written with per-axis array mapping.

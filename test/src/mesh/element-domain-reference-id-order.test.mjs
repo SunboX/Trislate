@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ElementDomain } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
-import { IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/integer-data-map.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
+import { IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/cavity-edge-workspace.mjs'
+import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 
 /**
  * Builds deterministic signed links for an element ID; every link is a nonzero 32-bit integer.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
-import { InterpolatedPcurveCopy } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolated-pcurve-copy.mjs'
-import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { InterpolatedPcurveCopy } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
+import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 
 test('private B-spline projection snapshots preserve line, chord and interpolated curve coefficients and endpoint state', () => {
     const surface = {

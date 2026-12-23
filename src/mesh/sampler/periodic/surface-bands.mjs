@@ -1,12 +1,58 @@
-import { RuledWireLoops } from '../ruled-surfaces/boundaries/wire-loop-sampling.mjs'
+import { RuledWireLoops } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
-import { SurfaceBandStitching } from '../bands/fallback-band-stitching.mjs'
+import { SurfaceBandStitching } from '../bands/fallback-bands.mjs'
 import { PeriodicSeam } from './missing-seam.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
-import { PeriodicUv } from './uv-coordinates.mjs'
-import { reverseTriangleWinding, compactIndexedSample } from './band-indexed-sample.mjs'
+import { PeriodicUv } from './wire-domain.mjs'
 import { sampleBsplineTrimControlReplay } from '../bspline/trim-control-replay.mjs'
+
+/**
+ * Reverses triangle winding in-place.
+ *
+ * @param {number[]} indices Triangle indices.
+ * @private
+ * @returns {void}
+ */
+export function reverseTriangleWinding(indices) {
+    for (let index = 0; index < indices.length; index += 3) {
+        const second = indices[index + 1]
+        indices[index + 1] = indices[index + 2]
+        indices[index + 2] = second
+    }
+}
+
+/**
+ * Compacts an indexed sample by removing unused grid vertices.
+ *
+ * @param {number[][]} positions Source positions.
+ * @param {number[][]} normals Source normals.
+ * @param {number[]} indices Source indices.
+ * @returns {{positions: number[][], normals: number[][], indices: number[]}} Compacted sample.
+ * @private
+ */
+function compactIndexedSample(positions, normals, indices) {
+    const remap = new Map()
+    const compactPositions = []
+    const compactNormals = []
+    const compactIndices = []
+    for (const index of indices) {
+        let compactIndex = remap.get(index)
+        if (compactIndex === undefined) {
+            compactIndex = compactPositions.length
+            remap.set(index, compactIndex)
+            compactPositions.push(positions[index])
+            compactNormals.push(normals[index])
+        }
+        compactIndices.push(compactIndex)
+    }
+
+    return {
+        positions: compactPositions,
+        normals: compactNormals,
+        indices: compactIndices
+    }
+}
 
 /** Samples trimmed periodic bands and aligns their common boundary rails. */
 export class PeriodicSurfaceBands {

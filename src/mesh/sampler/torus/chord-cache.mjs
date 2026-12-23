@@ -1,7 +1,7 @@
-import { PcurveCopyFactory } from '../bspline/projected-pcurves/pcurve-copy-factory.mjs'
+import { PcurveCopyFactory } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { StepGeometryScope } from '../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { createExactDataTupleKey } from '../../../runtime/exact-data-key.mjs'
-import { PcurveGeometryKeys } from '../bspline/projected-pcurves/cache/pcurve-geometry-keys.mjs'
+import { createExactDataTupleKey } from '../../../runtime/data-utils.mjs'
+import { ExactOperationGeometryKeys as PcurveGeometryKeys } from '../../../brep/surfaces/analytic/exact-operation-geometry-keys.mjs'
 import { PcurveRetentionCache } from '../bspline/projected-pcurves/cache/pcurve-retention.mjs'
 
 /** Resolves toroidal chord data and records opt-in probe diagnostics. */

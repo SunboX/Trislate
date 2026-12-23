@@ -1,7 +1,7 @@
 import { buildJoinedBand, traceGeneratedMesh } from './generated-trim-geometry.mjs'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { BsplineSurfaceWire } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/bspline-surface-wire.mjs'
-import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bspline-face-bounds.mjs'
+import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { BsplineRangeScale } from '../../../src/mesh/sampler/bspline/refinement/range-scale.mjs'
 import { ScaledConstraintTriangulation } from '../../../src/mesh/sampler/bspline/refinement/scaled-constrained-triangulation.mjs'

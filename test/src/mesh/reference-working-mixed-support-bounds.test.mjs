@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import { WorkingSurfaceBounds } from '../../../src/mesh/bounds/working.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { buildStepFaceSubsetFixture } from '../helpers/step-face-subset-fixture.mjs'
 import { REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'

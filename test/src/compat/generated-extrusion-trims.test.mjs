@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareGeneratedSurface } from './surface-mesh-comparison.mjs'
 import { buildBsplineExtrusionWireFixture } from '../helpers/bspline-extrusion-wire-fixture.mjs'
 import { buildFiniteExtrusionFixture } from '../helpers/finite-extrusion-fixture.mjs'

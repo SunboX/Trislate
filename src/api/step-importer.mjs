@@ -1,17 +1,18 @@
 import { StepEntityLinker } from '../step/linker.mjs'
 import { ImportResultWriter } from '../serialize/result-writer.mjs'
-import { StandaloneLineWriter } from '../serialize/standalone-lines.mjs'
+import { StandaloneLineWriter } from '../serialize/triangulation-export.mjs'
 import { StepMeshBuilder, conversionFactorBetweenUnits } from '../mesh/mesh-builder.mjs'
-import { StepMeshingScope } from '../brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../brep/transfer/step-meshing-scope.mjs'
 import { SemanticDocumentBuilder } from '../assembly/semantic-builder/core.mjs'
 import { parseStep } from '../step/parser.mjs'
 import { MeshJobDispatch } from '../mesh/jobs/browser-runner.mjs'
-import { readStepMeshingParameters, StepMeshingParameterError } from '../mesh/settings/step-meshing-parameters.mjs'
+import { readStepMeshingParameters, StepMeshingParameterError } from '../mesh/settings/length-unit-utils.mjs'
+
+/** @import { StepReadOptions } from './types.mjs' */
 
 // Mesh attributes whose emitted components must all be finite.
 const CHECKED_MESH_ATTRIBUTES = ['position', 'normal', 'surfaceNormal']
 
-/** @import { StepReadOptions } from './types.mjs' */
 
 /**
  * Compatibility wrapper that implements the public importer instance API.

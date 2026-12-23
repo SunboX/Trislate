@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadIgesFile } from '../../../src/index.mjs'
+import { ReadIgesFile } from '../../../src/iges/reader.mjs'
 import { buildIgesFixture, buildIgesTetrahedron } from '../../helpers/iges.mjs'
 
 /**

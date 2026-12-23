@@ -1,7 +1,7 @@
 import { TriangleRefinement } from '../../../src/mesh/sampler/triangulation/triangle-refinement.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CandidateUvKeys } from '../../../src/mesh/sampler/bspline/refinement/control-uv-membership.mjs'
+import { CandidateUvKeys } from '../../../src/mesh/sampler/bspline/refinement/control-node-insertion.mjs'
 
 test('candidate membership keeps exact decimal ties, signed zeros, large values and unused-node rules', () => {
     const positions = [

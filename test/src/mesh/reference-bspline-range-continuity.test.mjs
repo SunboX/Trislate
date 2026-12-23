@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { hasSingleBsplineContinuityInterval } from '../../../src/mesh/sampler/bspline/grids/range-continuity.mjs'
+import { hasSingleBsplineContinuityInterval } from '../../../src/mesh/sampler/bspline/grids/trimmed-grid-controls.mjs'
 
 test('reference interval continuity distinguishes C3, CN, periodic curves and trims within one span', () => {
     const knots = [0, 0, 0, 0, 0, 0, 0.25, 0.75, 1, 1, 1, 1, 1, 1]

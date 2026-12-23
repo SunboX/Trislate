@@ -1,9 +1,9 @@
-import { FallbackBandRings } from '../../../bands/fallback-band-rings-and-counts.mjs'
-import { RuledWireLoops } from '../wire-loop-sampling.mjs'
+import { FallbackBandRings } from '../../../bands/fallback-bands.mjs'
+import { RuledWireLoops } from '../edge-point-sampling.mjs'
 import { AnalyticGeometry } from '../../../../../brep/surfaces/analytic/core.mjs'
 import { PlanarGeometry } from '../../../planar/geometry-utils.mjs'
 import { TriangleRefinement } from '../../../triangulation/triangle-refinement.mjs'
-import { sampleCylinderFaceFrontier } from '../../../cylinder/face-frontier.mjs'
+import { sampleCylinderFaceFrontier } from '../../../cylinder/multiwire-frontier.mjs'
 
 /** Selects and samples structured patches on ruled surfaces. */
 export class RuledFaceSampling {

@@ -1,8 +1,17 @@
-import { ExtrusionParameterTransfer } from '../../../brep/surfaces/analytic/adaptors/linear-extrusion-units.mjs'
+import { ExtrusionParameterTransfer } from '../../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
 import { StepGeometryScope } from '../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { WorkingUv } from '../geometry/working-uv.mjs'
-import { WorkingPoint } from '../geometry/working-point.mjs'
-import { resolveTransferredLineDirection } from '../../../brep/transfer/line-direction.mjs'
+import { WorkingUv, WorkingPoint } from '../geometry/working-point.mjs'
+import { resolveTransferredLineDirection } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { RetainedOwnerPcurve } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
+import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
+import { EdgePointAccess } from '../sampling/overrides/edge-point-access.mjs'
+import { PcurveEvaluation } from '../bspline/rails/curve-on-surface-evaluation.mjs'
+import { WorkingTangentialCurve } from '../bspline/rails/working-tangential-curve.mjs'
+import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
+import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
+import { resolveTrimmedCurveParameterRange } from '../geometry/bounds/meshing-geometry-bounding-gap.mjs'
+import { measureSharedParameterPcurveTolerance } from '../pcurves/shared-parameters.mjs'
+import { BsplineGridFilter } from '../bspline/grids/trimmed-grid-controls.mjs'
 
 /** Places extrusion support and its pcurves in working coordinates. */
 export class WorkingExtrusionGeometry {
@@ -115,4 +124,83 @@ export class WorkingExtrusionGeometry {
             )
         }
     }
+}
+
+/**
+ * Measures a transferred extrusion trim against its stored, same-range pcurve.
+ * Edge validation samples both adaptors on the physical 3D curve's working interval.
+ * @param {object} edge Owner-local trim edge.
+ * @param {object} surface Extrusion support in source coordinates.
+ * @param {object} options Transfer precision, owner face and unit context.
+ * @returns {number|null} Tolerance in source units, or null for an unsupported pcurve.
+ */
+export function resolveExtrusionOwnerTolerance(edge, surface, options) {
+    const curve = AnalyticGeometry.describeCurve(edge?.curve)
+    if (surface?.type !== 'linear_extrusion' || !curve) {
+        return null
+    }
+    const scale = Number(options.workingLengthScale ?? options.lengthUnitScale ?? 1)
+    const settings = { ...options, lengthUnitScale: scale }
+    let pcurve = RetainedOwnerPcurve.resolveOwnerPcurve(edge, settings, surface)
+    let workingCurve
+    let domain
+    if (pcurve) {
+        // Validate the stored curve pair even when a straight 3D curve projects
+        // to a curved 2D curve on the extrusion.
+        const transfer = transferParametricEdge(edge, settings, curve)
+        workingCurve = transfer.curve
+        domain = transfer.range
+    } else {
+        if (curve.type !== 'bspline_curve') {
+            return null
+        }
+        settings.edgeOwnerSamplingInputs ??= EdgePointAccess.buildEdgeOwnerSamplingInputs([settings.owningFace].filter(Boolean))
+        const evaluation = PcurveEvaluation.resolveOwnerEvaluation(edge, curve, surface, {
+            ...settings,
+            endpointProjectionSeeds: BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(edge, settings, surface),
+            reverseProjectionWalk: BsplineRailSampling.shouldReverseStoredPcurveProjectionWalk(edge, settings, surface)
+        })
+        if (!evaluation?.pcurve) {
+            return null
+        }
+        pcurve = evaluation.pcurve
+        domain = resolveTrimmedCurveParameterRange(edge, curve, settings)
+        workingCurve = WorkingTangentialCurve.buildOrderedCurve(curve, scale)
+    }
+    const { workingSurface } = WorkingExtrusionGeometry.buildExtrusion(surface, [], settings)
+    const workingPcurve = pcurve.workingUnitPcurve ?? pcurve
+    const tolerance = measureSharedParameterPcurveTolerance(workingCurve, workingSurface, workingPcurve, { domain })
+    return tolerance === null ? null : tolerance / scale
+}
+
+/**
+ * Applies the coupled analytical filters and emits their Cartesian product in generation order.
+ *
+ * @param {object} surface Working extrusion.
+ * @param {number[]} uParams Mutable initial U interval parameters.
+ * @param {number[]} vParams Mutable initial V interval parameters.
+ * @param {object} settings Working meshing settings.
+ * @returns {number[][]} Candidate interior surface nodes.
+ */
+export function collectLinearExtrusionSurfaceNodes(surface, uParams, vParams, settings) {
+    const options = { preservePrecision: true }
+    const uFilter = BsplineGridFilter.runTrimmedBsplineAnalyticalFilter(surface, 1, vParams, uParams, settings, {
+        ...options, skipBoundaryFixedParams: true
+    })
+    const vFilter = BsplineGridFilter.runTrimmedBsplineAnalyticalFilter(surface, 0, uParams, vParams, settings, {
+        ...options, skipBoundaryFixedParams: false
+    })
+    const retainedU = BsplineGridFilter.filterTrimmedBsplineControlParams(uParams,
+        BsplineGridFilter.subtractParameterKeySets(uFilter.paramsToRemove, uFilter.controlParamsForbiddenToRemove, vFilter.fixedParamsForbiddenToRemove), options)
+    const retainedV = BsplineGridFilter.filterTrimmedBsplineControlParams(vParams,
+        BsplineGridFilter.subtractParameterKeySets(vFilter.paramsToRemove, vFilter.controlParamsForbiddenToRemove, uFilter.fixedParamsForbiddenToRemove), options)
+    const seeds = []
+    for (const u of retainedU) {
+        for (const v of retainedV) {
+            // NURBS parameter subdivision generates the complete product. Node insertion
+            // classifies each raw UV against its oriented wire before registering it.
+            seeds.push([u, v])
+        }
+    }
+    return seeds
 }

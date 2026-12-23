@@ -1,5 +1,5 @@
-import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
-import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/replay-triangle-utils.mjs'
+import { BsplineEvaluationTrace } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import { ReplayTriangleGeometry } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

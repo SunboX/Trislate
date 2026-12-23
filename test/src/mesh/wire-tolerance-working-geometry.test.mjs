@@ -3,11 +3,11 @@ import test from 'node:test'
 
 import { BsplineWireTolerances } from '../../../src/mesh/sampler/bspline/wires/tolerances.mjs'
 import { BsplinePcurveWalk } from '../../../src/mesh/sampler/bspline/projected-pcurves/projection-walk.mjs'
-import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameter-validation.mjs'
-import { createValidationSurfaceContext } from '../../../src/mesh/validation-adaptor-scope.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameters.mjs'
+import { createValidationSurfaceContext } from '../../../src/mesh/evaluation-scopes.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 const CUBIC_KNOTS = [0, 0, 0, 0, 1, 1, 1, 1]
 

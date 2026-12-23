@@ -1,11 +1,11 @@
-import { BsplineEvaluationTrace } from '../surfaces/bspline/evaluation/evaluation-trace-context.mjs'
-import { CurveExtremaRoots } from '../curves/curve-extrema-roots.mjs'
-import { StepMeshingScope } from './private-step-meshing-scope.mjs'
+import { BsplineEvaluationTrace } from '../surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import { CurveExtremaRoots } from '../curves/curve-projection.mjs'
+import { StepMeshingScope } from './step-meshing-scope.mjs'
 import { StepGeometryScope } from '../surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { BsplineCurve } from '../surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineCurveProjection } from '../surfaces/bspline/projection/curve-projection.mjs'
 import { Vector3 } from '../placement/vector3-utils.mjs'
-import { resolveLinearBsplineCurveExtremum } from '../surfaces/bspline/extrema/linear-bspline-curve-extrema.mjs'
+import { resolveLinearBsplineCurveExtremum } from '../surfaces/bspline/extrema/extrema-function-set-root.mjs'
 
 /** Translates STEP edge parameters using curve evaluation and orientation. */
 export class StepEdgeParameters {

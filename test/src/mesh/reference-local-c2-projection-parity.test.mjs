@@ -2,7 +2,7 @@ import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-an
 import { BsplineCurveProjection } from '../../../src/brep/surfaces/bspline/projection/curve-projection.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { solveScalarFunctionRoot } from '../../../src/brep/numeric/scalar-function-root.mjs'
+import { solveScalarFunctionRoot } from '../../../src/brep/numeric/scalar-roots.mjs'
 
 test('local spline projection stops when a neighboring C2 interval cursor is exhausted', () => {
     // This deterministic set is compared with local curve distance search in the reference

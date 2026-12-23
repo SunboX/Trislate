@@ -1,4 +1,4 @@
-import { isTriangulatedItem } from './faces/tessellated-topology.mjs'
+import { isTriangulatedItem } from './faces/face-bounds.mjs'
 
 /** Indexes and resolves face colors for shared and isolated topology. */
 export class FaceColors {

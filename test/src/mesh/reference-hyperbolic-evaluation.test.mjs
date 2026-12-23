@@ -1,5 +1,5 @@
-import { Hyperbola } from '../../../src/brep/surfaces/analytic/conics/hyperbola.mjs'
-import { Exponential } from '../../../src/brep/surfaces/analytic/numeric/exponential.mjs'
+import { Hyperbola } from '../../../src/brep/surfaces/analytic/conics.mjs'
+import { Exponential } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

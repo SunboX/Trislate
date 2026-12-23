@@ -37,6 +37,17 @@ run `npm run generate:model-manifest` to refresh file names and sizes.
 See the [performance tools](performance-tooling.md) for profiling and the
 [verification archive](plans/evidence/README.md) for historical results.
 
+## Size of a module
+
+A browser requests, checks and links every module separately, once per worker. In Chrome this takes about 0.1 ms
+per module even when the file is cached. A module therefore holds a complete subject and not a single helper.
+
+- Put a new helper into the module that owns the operation, or into a neighbor with the same subject.
+- Start another module when the existing one would exceed 1,000 lines, or when it serves a different subject.
+- Import a value from the module that defines it. A module that only passes on the exports of others costs a request and adds nothing.
+- Keep generated tables and modules with their own license notice in separate files.
+- Keep the paths that applications load by address: `src/index.mjs`, `src/api/`, `src/browser/` and `src/mesh/jobs/mesh-worker.mjs`.
+
 ## JavaScript importer
 
 | I’m looking for | Start here |
@@ -72,8 +83,8 @@ the module that starts it.
 
 The [general face mesher](../src/mesh/sampler/general/face-mesher.mjs) covers curved faces that no specialized
 sampler knows. It unrolls the wires into the [parameter plane](../src/mesh/sampler/general/surface-chart.mjs),
-finds the [regions between them](../src/mesh/sampler/general/trimmed-regions.mjs) and divides the
-[triangles of each region](../src/mesh/sampler/general/region-mesh.mjs) until they follow the surface.
+finds the [regions between them](../src/mesh/sampler/general/trimmed-regions.mjs) and divides the triangles
+of each region until they follow the surface.
 The [boundary check](../src/mesh/sampler/general/boundary-check.mjs) compares the open sides of a finished mesh with the
 wires of its face. When a specialized sampler missed a part of the face, the general mesher replaces its mesh.
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
@@ -91,8 +102,8 @@ Use the class name for context and keep method names focused on the operation, a
 `BsplineCurve.evaluatePoint()`. Read the class declaration for its public operations and the private implementation
 in the same file. Import standalone operations from the module that implements them.
 
-Stateful classes own the lifecycle of a [VRML scene scope](../src/vrml/mesh-builder.mjs),
-[polygon cleanup](../src/mesh/sampler/bspline/polygons/replay-polygon-interior-cleanup.mjs),
+Stateful classes own the lifecycle of a [VRML scene scope](../src/vrml/parser.mjs),
+[polygon cleanup](../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs),
 or [worker dispatch](../src/mesh/jobs/browser-runner.mjs). Their JSDoc record definitions live in
 the feature's `types.mjs`, such as [STEP exchange types](../src/step/types.mjs) and
 [replay mesh types](../src/mesh/sampler/bspline/polygons/types.mjs). Worker messages and public
@@ -101,11 +112,11 @@ geometry results use plain records with the existing array shapes.
 ## Exchange readers
 
 [`ReadFile`](../src/api/read-file.mjs) routes `igs` and `iges` to the [IGES reader](../src/iges/reader.mjs)
-and `brep` to the [ASCII BREP reader](../src/brep/exchange/reader.mjs). Both build
-[linked topology](../src/brep/exchange/mesh.mjs) directly in memory. The shared mesher and result
-writer handle deflection, face ranges, surface normals and placed vertex arrays.
+and `brep` to the [ASCII BREP reader](../src/brep/exchange/reader.mjs). Both readers build linked topology
+directly in memory. The shared mesher and result writer handle deflection, face ranges, surface normals
+and placed vertex arrays.
 
-The [IGES parser](../src/iges/parser.mjs) pairs directory entries with their parameter records.
+The IGES reader pairs directory entries with their parameter records.
 Length-prefixed strings can span records and contain delimiters. Each manifold solid links
 shells, faces, loops, edge lists and vertex lists by directory pointers. The reader keeps
 vertex identity separate from coordinate equality and checks that every shell edge has two uses.
@@ -113,8 +124,8 @@ The [IGES tests](../test/src/api/iges-importer.test.mjs) check colors, transform
 slanted sides, tetrahedra, signed volumes, units and malformed inputs.
 
 The [BREP parser](../src/brep/exchange/parser.mjs) reads numbered geometry tables and resolves
-reverse-numbered shape references. It composes signed powers of [locations](../src/brep/exchange/locations.mjs)
-in file order. A definition contributes local geometry once, while every occurrence contributes
+reverse-numbered shape references. It composes signed powers of locations in file order.
+A definition contributes local geometry once, while every occurrence contributes
 to the bounds used for relative deflection. Serialized curve limits pass through to the sampler
 so rounded angular endpoints survive even when two vertices coincide. The
 [BREP tests](../test/src/api/brep-importer.test.mjs) compare full arrays for repeated cylinders,
@@ -136,13 +147,13 @@ records the retained Arm and Sun coefficients, generated tables and accuracy che
 - [Real powers](../src/brep/surfaces/analytic/numeric/power.mjs) use a [second grid](../tools/math/power.mjs)
   whose reciprocals have eight significant bits. Multiplying the leading 26 bits of the exponent
   and logarithm gives an exact product. The residual is added after exponential range reduction.
-- The [exponential](../src/brep/surfaces/analytic/numeric/binary-exponential.mjs) reduces its
+- The [exponential](../src/brep/surfaces/analytic/numeric/elementary-functions.mjs) reduces its
   argument to the nearest multiple of ln(2)/128. The [generator](../tools/math/exponential.mjs)
-  takes seven square roots of two to obtain the spacing of the scale factors. The
-  [hyperbolic functions](../src/brep/surfaces/analytic/numeric/exponential.mjs) use a separate
-  approximation of the exponential increment to avoid cancellation near zero.
-- [Circular functions](../src/brep/surfaces/analytic/numeric/trigonometry.mjs) share the same
-  reduction by quarter turns. For very large arguments the [reducer](../src/brep/surfaces/analytic/numeric/large-angle-reduction.mjs)
+  takes seven square roots of two to obtain the spacing of the scale factors. The hyperbolic
+  functions in the same module use a separate approximation of the exponential increment to avoid
+  cancellation near zero.
+- [Circular functions](../src/brep/surfaces/analytic/numeric/elementary-functions.mjs) share the same
+  reduction by quarter turns. For very large arguments a reducer
   computes π and its reciprocal in fixed point on first use. The [split angles](../tools/math/trigonometry.mjs)
   and [arctangent rotations](../tools/math/arctangent.mjs) are computed offline.
 - The [circular coefficients](../src/brep/surfaces/analytic/numeric/circular-coefficients.mjs)

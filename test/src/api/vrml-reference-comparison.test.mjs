@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { ReadVrmlFile } from '../../../src/index.mjs'
+import { ReadVrmlFile } from '../../../src/api/vrml-importer.mjs'
 import { createVrmlFixture } from '../../helpers/vrml-fixture.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

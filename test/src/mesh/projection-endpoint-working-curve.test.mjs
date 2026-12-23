@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/projection-curve-endpoints.mjs'
+import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 /**
  * Builds a deterministic pseudo-random generator.

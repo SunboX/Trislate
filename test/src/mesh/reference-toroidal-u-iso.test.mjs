@@ -1,5 +1,4 @@
-import { TorusIsoCircle } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/iso-circle.mjs'
-import { TorusSeamCurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/seam-curve.mjs'
+import { TorusIsoCircle, TorusSeamCurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'

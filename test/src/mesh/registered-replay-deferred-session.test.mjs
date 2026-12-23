@@ -1,10 +1,12 @@
 import { ControlNodeInsertion } from '../../../src/mesh/sampler/bspline/refinement/control-node-insertion.mjs'
-import { ScaledConstraintTriangulation } from '../../../src/mesh/sampler/bspline/refinement/scaled-constrained-triangulation.mjs'
+import {
+    ScaledConstraintTriangulation,
+    createRegisteredReplayInsertionSession
+} from '../../../src/mesh/sampler/bspline/refinement/scaled-constrained-triangulation.mjs'
 import { BsplineRangeScale } from '../../../src/mesh/sampler/bspline/refinement/range-scale.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRegisteredReplayInsertionSession } from '../../../src/mesh/sampler/bspline/refinement/registered-replay-insertion-session.mjs'
-import { allocateInteriorNodeIndices } from '../../../src/mesh/sampler/bspline/polygons/interior-node-allocation.mjs'
+import { allocateInteriorNodeIndices } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 
 /** Registers a complete range batch, then materializes the ordinary first insertion branch. */
 function preparedDomain(boundary, candidates, scale, options) {

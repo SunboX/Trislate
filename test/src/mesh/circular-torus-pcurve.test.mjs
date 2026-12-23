@@ -1,5 +1,5 @@
 import { geometryKind } from '../helpers/diagnostic-output.mjs'
-import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/circular-pcurve.mjs'
+import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

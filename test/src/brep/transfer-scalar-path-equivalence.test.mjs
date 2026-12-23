@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolveStepLineEdgeEndpoints } from '../../../src/brep/transfer/line-edge-endpoints.mjs'
-import { TransferredEdgeRange } from '../../../src/brep/transfer/transferred-edge-parameter-range.mjs'
+import { resolveStepLineEdgeEndpoints, TransferredEdgeRange } from '../../../src/brep/transfer/edge-ranges.mjs'
 import { transferParametricEdge } from '../../../src/brep/transfer/parametric-edge-transfer.mjs'
 import { StepEdgeParameters } from '../../../src/brep/transfer/edge-parameter.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope, resolveTransferredLineDirection } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { PlacementTransform } from '../../../src/brep/placement/placement-transform.mjs'
-import { transformDirection } from '../../../src/brep/placement/direction-transform.mjs'
-import { resolveTransferredLineDirection } from '../../../src/brep/transfer/line-direction.mjs'
+import { PlacementTransform, transformDirection } from '../../../src/brep/placement/transforms.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 
 /**

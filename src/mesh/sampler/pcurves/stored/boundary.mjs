@@ -1,19 +1,393 @@
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { StepGeometryScope } from '../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { InterpolatedPcurveCopy } from '../../bspline/projected-pcurves/interpolated-pcurve-copy.mjs'
-import { CylinderStoredPcurve } from '../../cylinder/stored-pcurve.mjs'
-import { StoredPcurveParameters } from './parameters.mjs'
-import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { StoredPcurveGeometry } from './geometry.mjs'
+import { PcurveEvaluation } from '../../bspline/rails/curve-on-surface-evaluation.mjs'
+import { AnalyticPcurveProjection } from '../projected-analytic-curve-on-bspline-surface.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
+import { WorkingTangentialCurve } from '../../bspline/rails/working-tangential-curve.mjs'
 import { PcurveCache } from '../../bspline/projected-pcurves/cache/pcurve.mjs'
+import { resolveTrimmedCurveParameterRange } from '../../geometry/bounds/meshing-geometry-bounding-gap.mjs'
+import { measureSharedParameterPcurveTolerance, trimMatchingDomainPcurve } from '../shared-parameters.mjs'
+import { withBsplineSurfaceEvaluationContext } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
+import { LiftedBsplinePcurve } from '../../../../brep/pcurves/lifted-pcurves.mjs'
+import { StoredPcurveParameters, StoredPcurveGeometry } from './geometry.mjs'
+import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { transferParametricEdge } from '../../../../brep/transfer/parametric-edge-transfer.mjs'
+import { resolveOrderedWorkingBsplineSurface } from '../../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { buildRetainedPcurveEvaluation } from '../owner-pcurves.mjs'
+import { NumericOrder } from '../../../../runtime/data-utils.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { StepGeometryScope } from '../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
+import { InterpolatedPcurveCopy } from '../../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
+import { CylinderStoredPcurve } from '../../cylinder/edge-pcurves.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
-import { isStoredPcurvePreferred } from './selection.mjs'
-import { checkStoredPcurveTransfer } from './validation.mjs'
-import { buildStoredLinePcurveEvaluation } from './line-pcurve.mjs'
-import { transferParametricEdge } from '../../../../brep/transfer/parametric-edge-transfer.mjs'
-import { measureSharedParameterPcurveTolerance } from '../shared-parameter-validation.mjs'
-import { trimMatchingDomainPcurve } from '../matching-domains.mjs'
+
+/**
+ * Applies the initial STEP pcurve checks in pcurve validation.
+ *
+ * Validate the transferred curve parameters in increasing order. A reversed 2D curve is discarded,
+ * even when reversing it would put its endpoints close to the 3D curve. Shape fixing subsequently
+ * projects a new pcurve. The surface-span check uses the unrestricted support bounds.
+ *
+ * @param {object} surface Owner support surface.
+ * @param {number[][]} uvs Pcurve endpoints in increasing parameter order.
+ * @param {number[][]} surfacePoints Lifted pcurve endpoints in that order.
+ * @param {number[][]} curvePoints 3D endpoints in increasing source parameter order.
+ * @param {{modelPrecision?: number}} settings STEP transfer precision in document units.
+ * @returns {boolean} Whether the importer retains the pcurve for same-parameter validation.
+ */
+export function checkStoredPcurveTransfer(surface, uvs, surfacePoints, curvePoints, settings) {
+    const periodicU = ['cylinder', 'cone', 'sphere', 'torus'].includes(surface.type)
+    const domains = [
+        periodicU ? [0, Math.PI * 2] : surface.uDomain,
+        surface.type === 'sphere' ? [-Math.PI / 2, Math.PI / 2] : surface.type === 'torus' ? [0, Math.PI * 2] : surface.vDomain
+    ]
+    for (let axis = 0; axis < 2; axis += 1) {
+        const domain = domains[axis]
+        if (domain && Math.abs(uvs[0][axis] - uvs[1][axis]) / 8 > domain[1] / 6 - domain[0] / 6) {
+            return false
+        }
+    }
+    const precision = Number(settings?.modelPrecision) || 1e-3
+    return surfacePoints.every((point, index) =>
+        Math.hypot(...point.map((value, axis) => value - curvePoints[index][axis])) <= precision
+    )
+}
+
+/**
+ * Applies pcurve validation's trial of a generated replacement.
+ * The threshold is min(1, 2 * read precision), independent of later shared edge
+ * tolerances. Missing pcurve construction wins only when its measured tolerance is smaller.
+ * @param {object} edge Owner-local supplied edge.
+ * @param {object} curve Source 3D curve descriptor.
+ * @param {object} surface Source B-spline support.
+ * @param {object} settings Working units, read precision and projection continuation.
+ * @param {object} original edge range alignment supplied pcurve in working parameters.
+ * @param {object|null} [check=null] Private trial for a freshly segmented supplied representation.
+ * @param {{measurement: {first: number, last: number, scale: number, tolerance: number|null}|null}|null} [transfer=null]
+ *     Private record for this exact supplied 2D curve, updated with its most recent edge validation measurement.
+ * @returns {boolean} Whether the importer retains the supplied representation.
+ */
+function isStoredPcurvePreferred(edge, curve, surface, settings, original, check = null, transfer = null) {
+    const scale = Number(settings.workingLengthScale ?? settings.lengthUnitScale ?? 1)
+    const precision = Number(settings.modelPrecision) > 0 ? Number(settings.modelPrecision) : 1e-7 / scale
+    const domain =
+        curve.type === 'line'
+            ? AnalyticPcurveProjection.resolveLineEdgeDomain(edge, curve, settings)
+            : ['circle', 'ellipse'].includes(curve.type)
+              ? resolvePeriodicAnalyticEdgeDomain(edge, curve, settings)
+              : resolveTrimmedCurveParameterRange(edge, curve, settings)
+    // Edge validation uses the basis interval, which can differ from the oriented 3D curve range used
+    // for edge range alignment. A replacement trial still needs the current owner's projection seeds.
+    const saved = transfer?.measurement
+    const repeated =
+        saved &&
+        domain?.length === 2 &&
+        Object.is(saved.first, domain[0]) &&
+        Object.is(saved.last, domain[1]) &&
+        Object.is(saved.scale, scale)
+    const threshold = Math.min(1, 2 * precision * scale)
+    if (repeated && (saved.tolerance === null || saved.tolerance <= threshold)) {
+        return true
+    }
+    const workingCurve =
+        curve.type === 'bspline_curve'
+            ? WorkingTangentialCurve.buildOrderedCurve(curve, scale)
+            : AnalyticPcurveProjection.buildWorkingAnalyticCurve(curve, scale)
+    const workingSurface =
+        scale === 1
+            ? surface
+            : {
+                  ...surface,
+                  controlPoints: surface.controlPoints.map((row) => row.map((point) => point.map((value) => value * scale)))
+              }
+    return withBsplineSurfaceEvaluationContext(workingSurface, () => {
+        const tolerance = repeated
+            ? saved.tolerance
+            : PcurveCache.measureTransferredStoredPcurve(check, curve, surface, domain, scale, () =>
+                  measureSharedParameterPcurveTolerance(workingCurve, workingSurface, original, { domain })
+              )
+        if (transfer && !repeated && domain?.length === 2) {
+            transfer.measurement = { first: domain[0], last: domain[1], scale, tolerance }
+        }
+        if (tolerance === null || tolerance <= threshold) {
+            return true
+        }
+        const projectionSettings = {
+            ...settings,
+            repairPrecision: precision,
+            workingRepairPrecision: precision * scale
+        }
+        const generated =
+            curve.type === 'bspline_curve'
+                ? PcurveEvaluation.resolveOwnerEvaluation({ ...edge, pcurve: null }, curve, surface, projectionSettings)?.pcurve
+                : AnalyticPcurveProjection.buildCurvePcurve(curve, surface, domain, projectionSettings)
+        if (!generated) {
+            return true
+        }
+        const generatedTolerance = measureSharedParameterPcurveTolerance(workingCurve, workingSurface, generated, { domain })
+        // Pcurve validation compares topological tolerance on two temporary edges. Deviations below
+        // Linear tolerance in working units tie, so the original supplied 2D curve is retained.
+        return generatedTolerance === null || Math.max(1e-7, generatedTolerance) >= Math.max(1e-7, tolerance)
+    })
+}
+
+/**
+ * Unclamped surface point evaluation options shared by every evaluation in this module. The surface
+ * evaluators only read `clampUv`, so one frozen record replaces a per-call literal.
+ * @type {Readonly<{clampUv: false}>}
+ */
+const UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
+
+/**
+ * Reparameterizes a stored pcurve by distance along the 3D line in working units.
+ * The 3D line uses only the direction of the STEP VECTOR. Project its
+ * endpoints before curve range alignment converts a differently parameterized
+ * 2D line to a degree-one B-spline. Its geometry remains in the surface's UV.
+ * @param {object} edge Source line occurrence.
+ * @param {object} surface B-spline support in source units.
+ * @param {object} settings Unit and transfer precision.
+ * @returns {object|null} Retained pcurve, domain and source-coordinate evaluator.
+ */
+export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
+    let pcurve = StoredPcurveGeometry.describePcurve2d(edge.pcurve?.curve)
+    if (!pcurve || !['line', 'bspline_curve'].includes(pcurve.type)) {
+        return null
+    }
+    if (pcurve.type === 'line') {
+        const direction = lineDirection2d(edge.pcurve.curve)
+        if (!direction) {
+            return null
+        }
+        pcurve = { ...pcurve, direction }
+    }
+    const scale = Number(settings.lengthUnitScale) || 1
+    const transfer = transferParametricEdge(edge, settings)
+    const range = transfer.range
+    if (range[0] === range[1]) {
+        return null
+    }
+    const workingSurface = resolveOrderedWorkingBsplineSurface(surface, scale)
+    const workingEdge = {
+        ...edge,
+        start: edge.start.map((value) => value * scale),
+        end: edge.end.map((value) => value * scale)
+    }
+    const workingSettings = {
+        ...settings,
+        lengthUnitScale: 1,
+        modelPrecision: (Number(settings.modelPrecision) || 1e-3) * scale
+    }
+    const curveDomain = edge.curveMatchesEdgeOrientation === false ? range.toReversed() : range.slice()
+    let originalLine = pcurve.type === 'line' ? pcurve : null
+    if (pcurve.type === 'line') {
+        // Curve on a surface's initial edge interval belongs to 3D curve. A bounded
+        // linear representation is equivalent on that complete search range.
+        const endpointsAgree = pcurve.domain.every((parameter, index) => {
+            const point = AnalyticGeometry.evaluateSurface(workingSurface, StoredPcurveGeometry.evaluatePcurve2d(pcurve, parameter), UNCLAMPED_SURFACE_VALUE).position
+            const target = transfer.value3d(range[index])
+            return Math.hypot(...point.map((value, axis) => value - target[axis])) <= workingSettings.modelPrecision
+        })
+        const lower = endpointsAgree ? pcurve.domain[0] : Math.min(range[0], pcurve.domain[0])
+        const upper = endpointsAgree ? pcurve.domain[1] : Math.max(range[1], pcurve.domain[1])
+        const searchDomain =
+            edge.pcurve.curve.name === 'LINE' ? (lineSurfaceSearchDomain(pcurve, workingSurface) ?? [lower, upper]) : pcurve.domain
+        pcurve = {
+            type: 'bspline_curve',
+            degree: 1,
+            controlPoints: searchDomain.map((parameter) => [...StoredPcurveGeometry.evaluatePcurve2d(pcurve, parameter), 0]),
+            knotVector: [searchDomain[0], searchDomain[0], searchDomain[1], searchDomain[1]],
+            domain: searchDomain
+        }
+    }
+    const rawDomain = StoredPcurveParameters.resolvePcurveDomainInEdgeOrder(workingEdge, workingSurface, pcurve, workingSettings)
+    if (!rawDomain) {
+        return null
+    }
+    const rawLine = originalLine && edge.pcurve.curve.name === 'LINE'
+    const projectLine = rawLine ? LiftedBsplinePcurve.createLiftedLinePcurveProjector({ ...originalLine, domain: pcurve.domain }, workingSurface, workingSettings.modelPrecision) : null
+    const projected = projectLine ? curveDomain.map((parameter) => projectLine(transfer.value3d(parameter))?.parameter) : null
+    let limits = projected?.every(Number.isFinite)
+        ? projected
+        : StoredPcurveParameters.resolveMatchingDomainPcurveDomain(workingEdge, workingSurface, pcurve, transfer.curve, rawDomain, curveDomain, workingSettings)
+    if (rawLine && (originalLine.direction[0] === 0 || originalLine.direction[1] === 0)) {
+        const axis = originalLine.direction[1] === 0 ? 'uDomain' : 'vDomain'
+        const period = workingSurface[axis][1] - workingSurface[axis][0]
+        /**
+         * Computes normal for line pcurve.
+         * @param {number} v V coordinate in the surface parameter space.
+         * @returns {number} Value produced by the current operation.
+         */
+        const normal = (v) => {
+            const d = v - period * 0.5,
+                abs = Math.abs(d)
+            return abs <= period * 0.5 ? v : v + (d > 0 ? -period : period) * Math.floor(abs / period + 0.5)
+        }
+        let [first, last] = curveDomain[0] <= curveDomain[1] ? limits : limits.toReversed()
+        const end0 = AnalyticGeometry.evaluateSurface(workingSurface, StoredPcurveGeometry.evaluatePcurve2d(pcurve, pcurve.domain[0])).position
+        const end1 = AnalyticGeometry.evaluateSurface(workingSurface, StoredPcurveGeometry.evaluatePcurve2d(pcurve, pcurve.domain[1])).position
+        if (Math.hypot(...end0.map((v, i) => v - end1[i])) < 1e-7) {
+            if (Math.abs(first - pcurve.domain[0]) < 1e-9 && Math.abs(last - pcurve.domain[0]) < 1e-9) {
+                last = pcurve.domain[1]
+            } else if (Math.abs(first - pcurve.domain[1]) < 1e-9 && Math.abs(last - pcurve.domain[1]) < 1e-9) {
+                first = pcurve.domain[0]
+            }
+        }
+        first = normal(first)
+        last = normal(last)
+        const mid = transfer.value3d((range[0] + range[1]) / 2)
+        const midP = projectLine ? projectLine(mid) : LiftedBsplinePcurve.projectPcurve(pcurve, workingSurface, mid, workingSettings.modelPrecision)
+        if (midP) {
+            const middle = normal(midP.parameter)
+            if (first >= last) {
+                if (last > middle) {
+                    first -= period
+                } else if (!(first > middle)) {
+                    last += period
+                }
+            } else {
+                if (first > middle) {
+                    last -= period
+                } else if (last < middle) {
+                    first += period
+                }
+            }
+        }
+        limits = curveDomain[0] <= curveDomain[1] ? [first, last] : [last, first]
+    }
+    if (rawLine && (limits[1] - limits[0]) * (curveDomain[1] - curveDomain[0]) < 0) {
+        originalLine = { ...originalLine, direction: originalLine.direction.map((value) => -value) }
+        const domain = [-pcurve.domain[1], -pcurve.domain[0]]
+        pcurve = {
+            type: 'bspline_curve',
+            degree: 1,
+            controlPoints: domain.map((parameter) => [...StoredPcurveGeometry.evaluatePcurve2d(originalLine, parameter), 0]),
+            knotVector: [domain[0], domain[0], domain[1], domain[1]],
+            domain
+        }
+        limits = limits.map((value) => -value)
+    }
+    if ((limits[1] - limits[0]) * (curveDomain[1] - curveDomain[0]) < 0) {
+        return null
+    }
+    const uvs = limits.map((parameter) => StoredPcurveGeometry.evaluatePcurve2d(rawLine ? originalLine : pcurve, parameter))
+    if (
+        !checkStoredPcurveTransfer(
+            workingSurface,
+            uvs,
+            uvs.map((uv) => AnalyticGeometry.evaluateSurface(workingSurface, uv, UNCLAMPED_SURFACE_VALUE).position),
+            curveDomain.map(transfer.value3d),
+            workingSettings
+        )
+    ) {
+        return null
+    }
+    const sortedLimits = NumericOrder.ascending(limits)
+    let retained
+    if (originalLine && Math.abs(sortedLimits[1] - sortedLimits[0] - range[1] + range[0]) <= 1e-9) {
+        const shift = sortedLimits.every((value, index) => Math.abs(value - range[index]) <= 1e-9) ? 0 : sortedLimits[0] - range[0]
+        retained = {
+            ...originalLine,
+            domain: range.slice(),
+            origin: originalLine.origin.map((value, axis) => value + shift * originalLine.direction[axis])
+        }
+    } else {
+        retained = trimMatchingDomainPcurve(pcurve, sortedLimits, range, 1e-9)
+    }
+    const evaluation = buildRetainedPcurveEvaluation(retained)
+    if (!evaluation) {
+        return null
+    }
+    if (!isStoredPcurvePreferred(workingEdge, transfer.curve, workingSurface, workingSettings, retained)) {
+        return null
+    }
+    return {
+        ...evaluation,
+        domain: range,
+        /**
+         * Evaluates point.
+         * @param {number} parameter Parameter on the input curve, in its own parameterization.
+         * @returns {number[]} XYZ position at the requested parameter.
+         */
+        evaluatePoint: (parameter) => transfer.value3d(parameter).map((value) => value / scale)
+    }
+}
+
+/**
+ * Applies pcurve projection setup's finite surface bounds for an unbounded 2D line.
+ * @param {object} line Input line supplying `origin`, `direction`.
+ * @param {object} surface Support surface descriptor for this operation with `uDomain`, `vDomain`.
+ * @returns {number[]|null} Value, or null when unavailable.
+ */
+function lineSurfaceSearchDomain(line, surface) {
+    if (
+        ![...(surface.uDomain ?? []), ...(surface.vDomain ?? [])].every(Number.isFinite) ||
+        surface.uDomain?.length !== 2 ||
+        surface.vDomain?.length !== 2
+    ) {
+        return null
+    }
+    const [x, y] = line.origin
+    const [dx, dy] = line.direction
+    const [uf, ul] = surface.uDomain
+    const [vf, vl] = surface.vDomain
+    let first, last
+    if (dy === 0) {
+        first = (uf - x) / dx
+        last = (ul - x) / dx
+    } else if (dx === 0) {
+        first = (vf - y) / dy
+        last = (vl - y) / dy
+    } else {
+        const xFirst = (uf - x) / dx,
+            xLast = (ul - x) / dx
+        const yFirst = (vf - y) / dy,
+            yLast = (vl - y) / dy
+        if (dx * dy > 0) {
+            first = Math.abs(xLast - xFirst) < Math.abs(xLast - yFirst) ? xFirst : yFirst
+            last = Math.abs(xFirst - xLast) < Math.abs(xFirst - yLast) ? xLast : yLast
+        } else {
+            first = Math.abs(xLast - xFirst) < Math.abs(xLast - yLast) ? xFirst : yLast
+            last = Math.abs(yLast - xLast) < Math.abs(yLast - yFirst) ? xLast : yFirst
+        }
+    }
+    return first < last ? [first, last] : [last, first]
+}
+
+/**
+ * Applies 2D direction normalization, 2D unit direction extraction and the final 2D unit direction line constructor.
+ * @param {object} entity Input entity supplying name, `linkedArgs`.
+ * @returns {number[]|null} Value, or null when unavailable.
+ */
+export function lineDirection2d(entity) {
+    const visited = new Set()
+    while (entity?.name === 'TRIMMED_CURVE') {
+        if (visited.has(entity)) {
+            return null
+        }
+        visited.add(entity)
+        entity = entity.linkedArgs?.[1]
+    }
+    const vector = entity?.name === 'VECTOR' ? entity : entity?.linkedArgs?.[2]
+    const ratios = vector?.linkedArgs?.[1]?.linkedArgs?.[1]
+    const magnitude = Number(vector?.linkedArgs?.[2])
+    if (!Array.isArray(ratios) || ratios.length < 2 || !ratios.slice(0, 2).every(Number.isFinite) || !Number.isFinite(magnitude)) {
+        return null
+    }
+    const length = Math.sqrt(ratios[0] * ratios[0] + ratios[1] * ratios[1])
+    if (!(length > 0)) {
+        return null
+    }
+    let direction = [ratios[0] / length, ratios[1] / length]
+    let squared = direction[0] * direction[0] + direction[1] * direction[1]
+    if (squared !== 1) {
+        direction = direction.map((value) => value / Math.sqrt(squared))
+    }
+    direction = direction.map((value) => value * magnitude)
+    squared = direction[0] * direction[0] + direction[1] * direction[1]
+    if (!(squared > 0)) {
+        return null
+    }
+    return squared === 1 ? direction : direction.map((value) => value / Math.sqrt(squared))
+}
 
 const SHARED_PARAMETER_CONTROL_SEGMENTS = 22
 

@@ -1,4 +1,4 @@
-import { SurfaceBandStitching } from '../../../src/mesh/sampler/bands/fallback-band-stitching.mjs'
+import { SurfaceBandStitching } from '../../../src/mesh/sampler/bands/fallback-bands.mjs'
 import { CircularRailSampling } from '../../../src/mesh/sampler/bands/circular-rail-parameters.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'

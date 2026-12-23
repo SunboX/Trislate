@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 
 /**
  * Restores signed zeros captured from the reference numerical oracle.

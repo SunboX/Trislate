@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computedCellIndex } from '../../../src/mesh/sampler/triangulation/cell-index.mjs'
-import { createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/uv-node-registry.mjs'
+import { computedCellIndex, createUvNodeRegistry } from '../../../src/mesh/sampler/triangulation/mutable-triangle-edge-index.mjs'
 
 /**
  * Deterministic 32-bit linear congruential generator.

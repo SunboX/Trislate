@@ -1,8 +1,8 @@
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 import { ExactOperationGeometryKeys } from '../../../src/brep/surfaces/analytic/exact-operation-geometry-keys.mjs'
 import { BsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 

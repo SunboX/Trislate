@@ -1,4 +1,4 @@
-import { BsplineKnotInsertion } from '../../../curves/bspline-knot-insertion.mjs'
+import { BsplineKnotInsertion } from '../../../curves/bspline-knots.mjs'
 import { BsplineAdaptorBoundary } from '../adaptors/adaptor-boundary-state.mjs'
 import { BsplineSurfacePolynomial } from '../evaluation/surface-evaluation-polynomials.mjs'
 

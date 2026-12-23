@@ -1,12 +1,12 @@
-import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/circular-pcurve.mjs'
+import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs'
 import { CylinderWirePcurveContext } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/projection-curve-endpoints.mjs'
-import { projectToroidalEndpointProbes } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/toroidal-endpoint-probes.mjs'
+import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
+import { projectToroidalEndpointProbes } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/analytic-boundary-iso.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

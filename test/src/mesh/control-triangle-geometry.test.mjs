@@ -1,10 +1,7 @@
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-    computeControlTriangleNormal,
-    squareControlChordDeflection
-} from '../../../src/mesh/sampler/bspline/refinement/control-triangle-geometry.mjs'
+import { computeControlTriangleNormal, squareControlChordDeflection } from '../../../src/mesh/sampler/bspline/refinement/candidate-walk.mjs'
 
 /** Retains the pre-optimization vector arithmetic as an independent operation-order oracle. */
 function vectorNormal(nodes, scale) {

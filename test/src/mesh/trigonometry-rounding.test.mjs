@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry } from '../../../src/brep/surfaces/analytic/numeric/elementary-functions.mjs'
 
 // Binary64 results from importer 0.0.89. A one-step difference at a shared
 // angular parameter can change geometric predicates in the tessellator.

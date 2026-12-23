@@ -1,13 +1,12 @@
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
-import { RepeatedWire } from '../../../src/mesh/sampler/periodic/repeated-wire.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { WorkingPoint, WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
+import { RepeatedWire } from '../../../src/mesh/sampler/periodic/wire-domain.mjs'
 import { buildPeriodicLatitudeBandFixture, buildPeriodicNotchedTorusFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
 

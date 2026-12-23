@@ -1,4 +1,4 @@
-import { AdaptorCurveProjection } from '../../../src/brep/curves/adaptor-curve-projection.mjs'
+import { AdaptorCurveProjection } from '../../../src/brep/curves/curve-projection.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineIsoProjection } from '../../../src/brep/surfaces/bspline/projection/surface-iso-curve-projection.mjs'
 import assert from 'node:assert/strict'

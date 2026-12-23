@@ -1,11 +1,11 @@
-import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/generated-endpoint-pcurve.mjs'
+import { ConeEndpointPcurve } from '../../../src/mesh/sampler/cone/wire-pcurves.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildLineRevolutionTrimFixture } from '../helpers/line-revolution-trim-fixture.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

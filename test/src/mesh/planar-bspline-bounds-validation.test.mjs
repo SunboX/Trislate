@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knot-insertion.mjs'
+import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knots.mjs'
 import { resolvePlanarBsplineBounds } from '../../../src/brep/planar/geometry/bspline-bounds.mjs'
 
 /**

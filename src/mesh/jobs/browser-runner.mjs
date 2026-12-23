@@ -1,8 +1,5 @@
-/**
- * @import { ParallelMeshOptions } from '../../api/types.mjs'
- * @import { DispatchOptions, MeshJob, MeshLaneLoss, MeshLaneReport, MeshLaneReportCallback } from './types.mjs'
- * @import { MeshProgressContext, MeshWorkerLane, RunMeshJob, WorkerPoolOptions } from './types.mjs'
- */
+/** @import { ParallelMeshOptions } from '../../api/types.mjs' */
+/** @import { DispatchOptions, MeshJob, MeshLaneLoss, MeshLaneReport, MeshLaneReportCallback, MeshProgressContext, MeshWorkerLane, RunMeshJob, WorkerPoolOptions } from './types.mjs' */
 
 /**
  * Owns job assignment, result collection, and worker cleanup for one import.

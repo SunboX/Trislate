@@ -1,4 +1,4 @@
-import { STEP_KEYWORDS, StepLexical } from './lexical.mjs'
+import { STEP_KEYWORDS, StepLexical } from './tokenizer.mjs'
 
 /** @import { StepEntity, StepEntityRecordToken, StepEntityReference, StepRecordReaderOptions } from './types.mjs' */
 

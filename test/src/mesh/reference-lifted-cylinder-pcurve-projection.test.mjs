@@ -1,4 +1,4 @@
-import { LiftedRuledPcurve } from '../../../src/brep/pcurves/lifted-ruled-pcurve-projection.mjs'
+import { LiftedRuledPcurve } from '../../../src/brep/pcurves/lifted-pcurves.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

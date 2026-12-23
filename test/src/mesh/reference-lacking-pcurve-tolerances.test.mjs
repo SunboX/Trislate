@@ -1,16 +1,13 @@
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import {
-    snapshotLackingPcurveTolerances,
-    withLackingPcurveTolerances
-} from '../../../src/mesh/sampler/pcurves/lacking-pcurve-tolerances.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { snapshotLackingPcurveTolerances, withLackingPcurveTolerances } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { buildExplicitConicalSeamFixture } from '../helpers/explicit-conical-seam-fixture.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'

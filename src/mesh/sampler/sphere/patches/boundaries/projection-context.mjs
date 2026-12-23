@@ -1,8 +1,7 @@
-import { InverseTrigonometry } from '../../../../../brep/surfaces/analytic/numeric/inverse-trigonometry.mjs'
+import { InverseTrigonometry, Trigonometry } from '../../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AnalyticGeometry } from '../../../../../brep/surfaces/analytic/core.mjs'
-import { Trigonometry } from '../../../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
 import { WorkingPoint } from '../../../geometry/working-point.mjs'
-import { CircularCurveParameters } from '../../../../../brep/curves/circular-point-parameter.mjs'
+import { CircularCurveParameters } from '../../../../../brep/curves/curve-projection.mjs'
 import { AnalyticPcurveProjection } from '../../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { Vector3 } from '../../../../../brep/placement/vector3-utils.mjs'
 

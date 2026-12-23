@@ -1,9 +1,9 @@
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 test('pcurve validation retains only the results for its own newly segmented representation', () => {
     let measurements = 0

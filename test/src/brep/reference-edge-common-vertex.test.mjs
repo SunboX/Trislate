@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { haveCommonEdgeVertex } from '../../../src/brep/topology/wires/edge-common-vertex.mjs'
+import { haveCommonEdgeVertex } from '../../../src/brep/topology/wires/edge-curves.mjs'
 
 test('physical children of a split edge retain their generated shared vertex', () => {
     const first = {

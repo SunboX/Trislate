@@ -1,7 +1,7 @@
 import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildOwnerAnalyticPcurve } from '../../../src/mesh/sampler/pcurves/owner-analytic-pcurve.mjs'
+import { buildOwnerAnalyticPcurve } from '../../../src/mesh/sampler/pcurves/analytic-pcurves.mjs'
 
 test('analytic pcurve projection keeps its pre-copy range without expanding a physical fragment', () => {
     const curve = {

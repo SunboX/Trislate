@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { resolvePeriodicLineCutParameters } from '../../../src/mesh/sampler/periodic/line-cuts.mjs'
+import { resolvePeriodicLineCutParameters } from '../../../src/mesh/sampler/periodic/seam-cuts.mjs'
 
 const captures = JSON.parse(readFileSync(new URL('../helpers/reference-line-seam-intersections.json', import.meta.url), 'utf8'))
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { intersectPlanarLineBspline } from '../../../src/brep/planar/healing/line-bspline-intersections.mjs'
+import { intersectPlanarLineBspline } from '../../../src/brep/planar/healing/edge-intersections.mjs'
 
 /** Constructs a polynomial parabola and a bounded line tangent at its midpoint. */
 function tangentInput(exponent) {

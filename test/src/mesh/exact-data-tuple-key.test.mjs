@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey, createExactDataTupleKey } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey, createExactDataTupleKey } from '../../../src/runtime/data-utils.mjs'
 
 test('private tuple encoding is byte-identical for exceptional scalars, sparse arrays and hidden fields', () => {
     const sparse = new Array(4)

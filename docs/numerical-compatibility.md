@@ -18,7 +18,7 @@ returned. The [project license](../LICENSE.md) remains GPL-3.0-or-later.
 | --- | --- | --- |
 | Natural logarithm | Arm's cell and near-one correction coefficients and evaluation order | [Logarithm](../src/brep/surfaces/analytic/numeric/logarithm.mjs) |
 | Real powers | Arm's six higher-order coefficients and the rounding of the split product | [Power](../src/brep/surfaces/analytic/numeric/power.mjs) |
-| Exponential | Arm's four polynomial coefficients and the choice of cell at a tie | [Scale and coefficients](../src/brep/surfaces/analytic/numeric/exponential-data.mjs) and [evaluation](../src/brep/surfaces/analytic/numeric/binary-exponential.mjs) |
+| Exponential | Arm's four polynomial coefficients and the choice of cell at a tie | [Scale and coefficients](../src/brep/surfaces/analytic/numeric/exponential-data.mjs) and [evaluation](../src/brep/surfaces/analytic/numeric/elementary-functions.mjs) |
 | Exponential minus one, hyperbolic sine and cosine | Sun's five correction terms, rescaled by exact powers of two | [Hyperbolic coefficient conversion](../tools/math/hyperbolic.mjs) |
 | Sine, cosine, tangent and inverse angles | Sun's polynomial and rational coefficients, including the tangent reflection boundary | [Circular coefficients and notices](../src/brep/surfaces/analytic/numeric/circular-coefficients.mjs) |
 
@@ -37,7 +37,7 @@ npm archive. No external math library is loaded at runtime.
 - The [exponential generator](../tools/math/exponential.mjs) takes seven square roots of two
   and builds the 128 scales and their errors. It also splits the reduction step.
 - The [angle](../tools/math/trigonometry.mjs) and [rotation](../tools/math/arctangent.mjs)
-  generators compute the split angles. The [large-angle reducer](../src/brep/surfaces/analytic/numeric/large-angle-reduction.mjs)
+  generators compute the split angles. The [large-angle reducer](../src/brep/surfaces/analytic/numeric/elementary-functions.mjs)
   derives the reciprocal of π on first use.
 
 Changing the order of addition, rounding the intermediate product too soon or using a different

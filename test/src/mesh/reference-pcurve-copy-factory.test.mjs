@@ -1,5 +1,5 @@
-import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { PcurveCopyFactory } from '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
@@ -84,13 +84,13 @@ test('curve copy plans preserve accessors and prototype properties without execu
 
 test('retained copy factories release the original curve and all original pole arrays', () => {
     const moduleUrl = new URL(
-        '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-copy-factory.mjs',
+        '../../../src/mesh/sampler/bspline/projected-pcurves/straight-pcurve.mjs',
         import.meta.url
     ).href
     const script = `
         import { PcurveCopyFactory } from ${JSON.stringify(moduleUrl)}
         import { setImmediate } from 'node:timers/promises'
-        import { WorkingUv } from ${JSON.stringify(new URL('../../../src/mesh/sampler/geometry/working-uv.mjs', import.meta.url).href)}
+        import { WorkingUv } from ${JSON.stringify(new URL('../../../src/mesh/sampler/geometry/working-point.mjs', import.meta.url).href)}
         /** Leaves the retained factory as the only possible owner of the original source. */
         function createProbe() {
             let source = {

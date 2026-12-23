@@ -5,7 +5,7 @@ import test from 'node:test'
 import { buildSlottedPlate, buildPerforatedPlate, buildSegmentedRing } from '../helpers/planar-plate-fixtures.mjs'
 import { buildPlanarArcFixture, buildPlanarSplineFixture } from '../helpers/reference-trim-variants-fixture.mjs'
 import { generatedIds, meshingReaders } from './reference-meshing-trace-parity.helpers.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 
 const { stock, diagnostic } = await meshingReaders()
 /**

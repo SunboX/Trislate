@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildPhysicalPlanarWire } from '../../../src/mesh/sampler/planar/loops/physical-wire.mjs'
+import { buildPhysicalPlanarWire } from '../../../src/mesh/sampler/planar/loops/analytic-wire.mjs'
 
 /** Emits a minimal linked analytic curve for the code-owned wire. */
 function circleEntity(radius) {

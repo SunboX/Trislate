@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { createExactDataTupleKey } from '../../../src/runtime/exact-data-key.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { createExactDataTupleKey } from '../../../src/runtime/data-utils.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../../../src/mesh/sampler/periodic/analytic-edge-domain.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../../src/mesh/sampler/periodic/wire-domain.mjs'
 
 test('placed healing uses the complete matrix key and re-reads external and later placements', () => {
     const matrix = AffineTransform.identity()

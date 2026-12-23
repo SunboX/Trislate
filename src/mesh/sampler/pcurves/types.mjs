@@ -16,7 +16,7 @@
  * @property {number} last Increasing interval end.
  * @property {number} scale Working units per source unit.
  * @property {number[]|null} trim Explicit working interval, when one was supplied.
- * @property {import('../cylinder/projection-records.mjs').CylinderProjectionRecords} records Fits for different precisions and endpoint hints.
+ * @property {import('../cylinder/edge-pcurves.mjs').CylinderProjectionRecords} records Fits for different precisions and endpoint hints.
  */
 
 /**

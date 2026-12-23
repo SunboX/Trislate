@@ -1,4 +1,4 @@
-import { findCurveExtremaRoots } from '../planar/geometry/extrema-roots.mjs'
+import { findCurveExtremaRoots } from '../planar/geometry/bspline-bounds.mjs'
 
 /**
  * Locates sampled near-zero intervals and isolated roots.

@@ -1,23 +1,112 @@
+import { BsplineSurfaceResolution } from './grids/surface-resolution.mjs'
+import { BsplineRangeScale } from './refinement/range-scale.mjs'
+import { createUvNodeRegistry } from '../triangulation/mutable-triangle-edge-index.mjs'
 import { PcurveRailSampling } from './rails/curve-on-surface-sampling.mjs'
 import { PlanarEdgeAmplification } from '../planar/edge-amplification.mjs'
-import { BsplineWireShifts } from './wires/shifts.mjs'
+import { BsplineWireShifts, fixBsplineWireIntersections, alignBsplineWireParameters } from './wires/shifts.mjs'
 import { PcurveWireHealing } from '../pcurves/wire-healing.mjs'
 import { RetainedOwnerPcurve } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
-import { TransferredEdgeRange } from '../../../brep/transfer/transferred-edge-parameter-range.mjs'
-import { BsplineWireOrientation } from './face-orientation.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
+import { BsplineWireOrientation } from './owner-seams.mjs'
 import { BsplineWireTolerances } from './wires/tolerances.mjs'
 import { WireHealingTolerances } from '../wires/mesh-repair-tolerance-map.mjs'
-import { StepMeshingScope } from '../../../brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { publishRaisedIncidentTolerances } from '../wires/raised-incident-tolerances.mjs'
-import { isOwnedPcurveSampler } from '../pcurves/sampler-ownership.mjs'
-import { buildRetainedPcurveEvaluation } from '../pcurves/retained-pcurve-evaluation.mjs'
-import { insertDegeneratedSurfaceWireEdges } from '../wires/degenerated-surface-wire-edges.mjs'
-import { fixBsplineWireIntersections } from './wires/intersections.mjs'
-import { withLackingPcurveTolerances } from '../pcurves/lacking-pcurve-tolerances.mjs'
-import { resolveFaceRepairSettings } from '../wires/face-topology-repair-precision.mjs'
-import { alignBsplineWireParameters } from './wires/parameter-alignment.mjs'
+import { publishRaisedIncidentTolerances, insertDegeneratedSurfaceWireEdges } from '../wires/degenerated-surface-wire-edges.mjs'
+import { isOwnedPcurveSampler, withLackingPcurveTolerances } from '../pcurves/wire-pcurves.mjs'
+import { buildRetainedPcurveEvaluation } from '../pcurves/owner-pcurves.mjs'
+import { resolveFaceRepairSettings } from '../wires/shape-tolerances.mjs'
 import { HealedWireHandoff } from './wires/healed-wire-handoff.mjs'
+import { CachedSurfaceEvaluation } from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
+import { WorkingPoint } from '../geometry/working-point.mjs'
+import { BsplineSurfaceBasisCache } from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-basis-cache.mjs'
+import {
+    BsplineSurfaceEvaluationContext,
+    resolveBsplineSurfaceEvaluationContext,
+    resolveSurfaceCacheSpans
+} from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
+import { resolveOrderedWorkingBsplineSurface } from '../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+
+/** Creates the B-spline node registry in the range and resolves its coordinate context. */
+export class BsplineNodeRegistry {
+    /**
+     * Creates the face-wide NURBS frontier registry in normalized UV coordinates.
+     * Surface parameter subdivision measures every classifier wire before mesh generation registers
+     * pcurve samples. Its tolerance uses the stored face tolerance, not incident vertex
+     * or edge maxima; those independently raise the face's deflection threshold.
+     * @param {object} surface Source-unit B-spline support.
+     * @param {number[][]} classifierUvs All healed classifier wires before UV-node merging.
+     * @param {object} [settings={}] Working-unit and occurrence settings.
+     * @returns {{register: function(number[]): number}|null} Node allocator, or invalid surface range.
+     */
+    static createNodeRegistry(surface, classifierUvs, settings = {}) {
+        const context = BsplineNodeRegistry.resolveRangeContext(surface, classifierUvs, settings)
+        return context && BsplineNodeRegistry.createNodeRegistryFromRange(context)
+    }
+
+    /**
+     * Allocates a face-wide vertex index using the adjusted range that also
+     * supplies classification and deflection control on this face.
+     * @param {{range: object, tolerances: number[]}} context Adjusted range.
+     * @returns {{register: function(number[]): number}} UV vertex registry.
+     */
+    static createNodeRegistryFromRange(context) {
+        const { range, tolerances } = context
+        const ranges = [range.rangeU, range.rangeV]
+        const deltas = [range.gridStepU, range.gridStepV]
+        // Multiply before dividing by the range delta to preserve rounding.
+        const registry = createUvNodeRegistry(tolerances[0] / deltas[0], tolerances[1] / deltas[1], {
+            cellSizeU: (14 * tolerances[0]) / deltas[0],
+            cellSizeV: (14 * tolerances[1]) / deltas[1]
+        })
+        return {
+            /**
+             * Retains the first node's UV and XYZ coordinates when a nearby vertex matches.
+             * @param {number[]} uv Point in the support surface’s UV parameter space.
+             * @returns {number} Value.
+             */
+            register(uv) {
+                return registry.register(uv.map((value, axis) => (value - ranges[axis][0]) / deltas[axis]))
+            }
+        }
+    }
+
+    /**
+     * Resolves the shared surface parameter subdivision context for node allocation and classification.
+     * @param {object} surface Source-unit B-spline support.
+     * @param {number[][]} classifierUvs Oriented pcurve samples before node merging.
+     * @param {object} [settings={}] Working-unit meshing settings.
+     * @returns {{range: object, tolerances: number[]}|null} Adjusted range and UV tolerances.
+     */
+    static resolveRangeContext(surface, classifierUvs, settings = {}) {
+        const range = BsplineRangeScale.buildSurfaceRangeScale(surface, classifierUvs, settings)
+        if (!range) {
+            return null
+        }
+        // Parameter range adjustment requires both measured working-space
+        // lengths to exceed parameter tolerance, independently of raw UV widths.
+        if (!(range.gridLengthU > 1e-9 && range.gridLengthV > 1e-9)) {
+            return null
+        }
+        const faceTolerance = Number(settings.faceTolerance) > 0 ? Number(settings.faceTolerance) : 1e-7
+        const scale = Number(settings.lengthUnitScale) > 0 ? Number(settings.lengthUnitScale) : 1
+        // Compute the surface resolution before scaling the parameter range.
+        // The vertex index and face classifier use the same pair of U/V tolerances.
+        if (surface.type === 'bspline_surface' && scale === range.workingUnitScale) {
+            return { range, tolerances: range.computedTolerances }
+        }
+        const workingSurface =
+            scale === 1
+                ? surface
+                : {
+                      ...surface,
+                      controlPoints: surface.controlPoints.map((row) => row.map((point) => point.map((value) => value * scale)))
+                  }
+        const ranges = [range.rangeU, range.rangeV]
+        const tolerances = BsplineSurfaceResolution.resolveRangeTolerances(workingSurface, ranges, faceTolerance)
+        return { range, tolerances }
+    }
+}
 
 /** Heals shared B-spline wires and publishes their transferred tolerances. */
 export class SharedBsplineWireHealing {
@@ -791,5 +880,77 @@ export class SharedBsplineWireHealing {
             }
         }
         return [...faces.values()].sort((first, last) => (first.faceTransferOrder ?? 0) - (last.faceTransferOrder ?? 0))
+    }
+}
+
+/**
+ * Owns the first XYZ associated with every registered surface node.
+ * Evaluate the surface before every insertion, including repeated registrations.
+ * Store only the first position of each node. Triangle collection can reorder
+ * the serialized coordinates without reevaluating them.
+ * @param {object} surface B-spline support in source coordinates.
+ * @param {number} scale Source-to-working length scale.
+ * @param {object[]} boundaryLoop Already allocated frontier UV/position samples.
+ * @returns {{register: function(number[], number[]=): void, read: function(number[]): number[]|undefined, readWorking: function(number[]): number[]|undefined}} Operation-owned node positions.
+ */
+export function createBsplineNodePositions(surface, scale, boundaryLoop) {
+    const workingSurface = resolveOrderedWorkingBsplineSurface(surface, scale)
+    // Retain polynomial coefficients independently of the adaptor's last span.
+    // Surface grid evaluation and transferred coordinates must not alter scalar point evaluation history.
+    const workingOptions = { evaluationContext: new BsplineSurfaceEvaluationContext() }
+    const positions = new Map()
+    /**
+     * Stores one point without replacing its first registered XYZ.
+     * @param {number[]} uv Point in the support surface’s UV parameter space.
+     * @param {number[]|null} position Position used by the operation.
+     * @param {number[]|null} workingPoint Working point used by the operation.
+     * @returns {void}
+     */
+    function retain(uv, position, workingPoint) {
+        let row = positions.get(uv[0])
+        if (!row) {
+            positions.set(uv[0], (row = new Map()))
+        }
+        if (!row.has(uv[1])) {
+            row.set(uv[1], { position, workingPoint })
+        }
+    }
+    for (const sample of boundaryLoop) {
+        retain(sample.uv, sample.position, WorkingPoint.read(sample.position, scale) ?? sample.position.map((value) => value * scale))
+    }
+    return {
+        /**
+         * Evaluates every registration before the UV inspector resolves/reuses its ID.
+         * @param {number[]} uv Point in the support surface’s UV parameter space.
+         * @param {number[]|undefined} [registeredUv] Registered UV used by the operation.
+         * @returns {void}
+         */
+        register(uv, registeredUv = uv) {
+            const [u, v] = BsplineSurfaceBasisCache.resolveEvaluationUv(surface, uv, false)
+            const entry = resolveBsplineSurfaceEvaluationContext(surface)?.resolveSurface(surface)
+            const [uSpan, vSpan] = entry?.resolveAdaptorSpans(u, v) ?? resolveSurfaceCacheSpans(surface, u, v, null)
+            const position = CachedSurfaceEvaluation.evaluateCachedPointAtSpans(surface, u, v, uSpan, vSpan)
+            const workingPoint =
+                workingSurface === surface
+                    ? position
+                    : CachedSurfaceEvaluation.evaluateCachedPointAtSpans(workingSurface, u, v, uSpan, vSpan, workingOptions)
+            retain(registeredUv, position, workingPoint)
+        },
+        /**
+         * Reads the retained first registration; no surface evaluation occurs here.
+         * @param {number[]} uv Point in the support surface’s UV parameter space.
+         * @returns {unknown} Value produced by the current operation.
+         */
+        read(uv) {
+            return positions.get(uv[0])?.get(uv[1])?.position
+        },
+        /**
+         * Reads the stored working XYZ in registration order, without reconstructing it.
+         * @param {number[]} uv Point in the support surface’s UV parameter space.
+         * @returns {unknown} Value produced by the current working.
+         */
+        readWorking(uv) {
+            return positions.get(uv[0])?.get(uv[1])?.workingPoint
+        }
     }
 }

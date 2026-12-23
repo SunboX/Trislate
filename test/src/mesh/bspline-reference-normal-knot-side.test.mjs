@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateBsplineRegularNormal } from '../../../src/brep/surfaces/bspline/evaluation/normal.mjs'
+import { evaluateBsplineRegularNormal } from '../../../src/brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 
 /** Describes two bilinear spans meeting at a C0 crease. */
 function buildCreasedSurface(scale = 1) {

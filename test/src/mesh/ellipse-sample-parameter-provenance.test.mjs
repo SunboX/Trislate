@@ -1,9 +1,8 @@
-import { EllipseSampleParameters } from '../../../src/mesh/sampler/sampling/ellipse-sample-parameters.mjs'
+import { EllipseSampleParameters, EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-chain-utils.mjs'
 
 test('ellipse source parameters survive wire ownership without an inverse XYZ projection', () => {
     const ellipse = {

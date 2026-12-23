@@ -3,7 +3,7 @@ import { buildSlottedPlate } from '../helpers/planar-plate-fixtures.mjs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

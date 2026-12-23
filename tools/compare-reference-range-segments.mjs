@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../src/index.mjs'
+import { ReadStepFile } from '../src/api/step-importer.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from './lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

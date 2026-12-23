@@ -2,11 +2,11 @@ import { buildPeriodicNotchedExtrusionFixture } from '../helpers/periodic-notche
 import { linkGeneratedStep } from './generated-trim-geometry.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
+import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import {
-    AnalyticPcurveInterpolation,
     buildInterpolatedProjectedLinearExtrusionCurveOnSurface
-} from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+} from '../../../src/mesh/sampler/bspline/projected-pcurves/extrusion-projection.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { ProjectedPcurveEvaluation } from '../../../src/mesh/sampler/bspline/projected-pcurves/iso-pcurve.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { evaluateBsplineSurfaceAdaptorDerivativeState } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor-state.mjs'
+import { evaluateBsplineSurfaceAdaptorDerivativeState } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

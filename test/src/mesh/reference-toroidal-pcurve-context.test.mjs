@@ -8,11 +8,14 @@ import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { PcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-interpolation.mjs'
 import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { AnalyticPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { resolveToroidalCircleOwnerCuts, resolveToroidalCircleOwnerCutSamples } from '../../../src/mesh/sampler/torus/trimmed-faces/circle-owner-cuts.mjs'
+import {
+    resolveToroidalCircleOwnerCuts,
+    resolveToroidalCircleOwnerCutSamples
+} from '../../../src/mesh/sampler/torus/trimmed-faces/periodic-latitude-band.mjs'
 import { buildPeriodicLatitudeBandFixture } from '../helpers/periodic-notched-torus-fixture.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

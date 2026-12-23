@@ -1,6 +1,224 @@
-import { ScalarMinimum } from '../../../numeric/scalar-root-minimum.mjs'
+import { BsplineCurve } from '../curves/curve-and-descriptors.mjs'
+import { Vector3 } from '../../../placement/vector3-utils.mjs'
+import { GeometryMath } from '../../analytic/vector-utils.mjs'
+import { ScalarMinimum } from '../../../numeric/scalar-roots.mjs'
 import { solveSvd } from '../../../numeric/svd.mjs'
-import { solveTwoByTwoGauss } from './extrema-gauss-solver.mjs'
+
+/**
+ * Applies global curve distance search's degree-one B-spline knot-interval search.
+ *
+ * The solver visits complete knot spans for piecewise linear curves, independently of the C2
+ * interval logic used for higher degrees. Its first-span and last-span adjustments are an
+ * if/else-if pair, so a single open span retains the natural upper knot after lower extension.
+ *
+ * @param {object} curve Degree-one B-spline curve.
+ * @param {number[]} point Projection point.
+ * @param {number[]} bounds Curve-adaptor interval, including any projection extension.
+ * @param {number} tolerance Curve parameter resolution.
+ * @param {(bounds: number[]) => number[]} findRoots Stationary-distance root finder.
+ * @param {(parameter: number) => object|null} evaluateRoot Curve root evaluator.
+ * @returns {{parameter: number, point: number[], residual: number, distance: number}|null} Closest minimum.
+ */
+export function resolveLinearBsplineCurveExtremum(curve, point, bounds, tolerance, findRoots, evaluateRoot) {
+    const knots = [...new Set(curve.knotVector)].filter((value) => value >= curve.domain[0] && value <= curve.domain[1])
+    if (knots.length < 2) {
+        return null
+    }
+    const [lower, upper] = bounds
+    const coincidenceToleranceSquared = 1e-7 * 1e-7
+    const knotTolerance = (upper - lower) * 1e-9
+    const period = curve.domain[1] - curve.domain[0]
+    let periodJump = 0
+    if (curve.periodic && period > 0) {
+        let periodShift = Math.trunc((lower - knots[0]) / period)
+        if (lower < knots[0] - knotTolerance) {
+            periodShift -= 1
+        }
+        periodJump = period * periodShift
+    }
+    let firstUsedKnot = 0
+    let lastUsedKnot = knots.length - 1
+    for (let index = 0; index < knots.length && lower >= knots[index] + periodJump - knotTolerance; index += 1) {
+        firstUsedKnot = index
+    }
+    for (let index = knots.length - 1; index >= 0 && upper <= knots[index] + periodJump + knotTolerance; index -= 1) {
+        lastUsedKnot = index
+    }
+    if (firstUsedKnot === lastUsedKnot) {
+        firstUsedKnot = 0
+        lastUsedKnot = 1
+    }
+
+    const minima = []
+    let nearestKnot = null
+    let previousEndDistance = Infinity
+    for (let index = firstUsedKnot; index < lastUsedKnot; index += 1) {
+        let first = knots[index] + periodJump
+        let last = knots[index + 1] + periodJump
+        if (index === firstUsedKnot) {
+            first = lower
+        } else if (index === lastUsedKnot - 1) {
+            last = upper
+        }
+        const firstPoint = BsplineCurve.evaluateDerivatives(curve, first, 0, { clampParameter: false })[0]
+        const lastPoint = BsplineCurve.evaluateDerivatives(curve, last, 0, { clampParameter: false })[0]
+        const firstOffset = Vector3.subtract(firstPoint, point)
+        const lastOffset = Vector3.subtract(lastPoint, point)
+        const reversedChord = Vector3.subtract(firstPoint, lastPoint)
+        const firstDerivative = Vector3.dot(reversedChord, firstOffset)
+        const lastDerivative = Vector3.dot(reversedChord, lastOffset)
+        const firstDistance = index === firstUsedKnot ? GeometryMath.pointDistanceSquared(point, firstPoint) : previousEndDistance
+        if (index !== firstUsedKnot && (!nearestKnot || firstDistance < nearestKnot.distance)) {
+            nearestKnot = { parameter: first, point: firstPoint, residual: 0, distance: firstDistance }
+        }
+        previousEndDistance = GeometryMath.pointDistanceSquared(point, lastPoint)
+        if (
+            !(Math.abs(firstDerivative) < 1e100) ||
+            !(Math.abs(lastDerivative) < 1e100) ||
+            !(firstDerivative * lastDerivative <= 0 || Math.min(firstDistance, previousEndDistance) < 100 * coincidenceToleranceSquared ||
+                2 * Math.min(Math.abs(firstDerivative), Math.abs(lastDerivative)) < 1e-7)
+        ) {
+            continue
+        }
+        for (let parameter of findRoots([first, last])) {
+            if (curve.periodic && period > 0) {
+                while (parameter < lower) {
+                    parameter += period
+                }
+                while (parameter > lower + period) {
+                    parameter -= period
+                }
+            }
+            const state = evaluateRoot(parameter)
+            if (state?.derivative > 0 && parameter >= lower - tolerance && parameter <= upper + tolerance) {
+                minima.push({ parameter, point: state.point, residual: state.residual, distance: GeometryMath.pointDistanceSquared(point, state.point) })
+            }
+        }
+    }
+    if (
+        nearestKnot &&
+        minima.every((entry) => nearestKnot.distance < entry.distance && Math.abs(entry.parameter - nearestKnot.parameter) > tolerance)
+    ) {
+        minima.push(nearestKnot)
+    }
+    return minima.reduce((best, entry) => !best || entry.distance < best.distance ? entry : best, null)
+}
+
+// Synchronous LU work storage of solveTwoByTwoGauss. The solver calls no callback and never
+// re-enters, every slot is written before it is read, and nothing of it is returned.
+const luFirstRow = [0, 0]
+const luSecondRow = [0, 0]
+const luRows = [luFirstRow, luSecondRow]
+const luRowScale = [0, 0]
+const luIndexes = [0, 0]
+
+/**
+ * Solves a two-by-two system with the scaled-pivot LU statement order.
+ * The decomposition runs in module-owned work storage; the inputs are only read.
+ *
+ * @param {number[][]} matrix Two-by-two coefficient matrix, row by row. Not modified or retained.
+ * @param {number[]} rightHandSide Two-component right-hand side. Not modified or retained.
+ * @returns {number[]|null} Newly allocated solution owned by the caller, or null for a singular pivot.
+ * @private
+ */
+export function solveTwoByTwoGauss(matrix, rightHandSide) {
+    const firstRow = matrix[0]
+    const secondRow = matrix[1]
+    if (firstRow.length !== 2 || secondRow.length !== 2) {
+        return solveCopiedTwoByTwoGauss([firstRow.slice(), secondRow.slice()], [0, 0], [0, 0], rightHandSide)
+    }
+    // The pivoting below swaps the two row slots, so both are rebound on every call.
+    luFirstRow[0] = firstRow[0]
+    luFirstRow[1] = firstRow[1]
+    luSecondRow[0] = secondRow[0]
+    luSecondRow[1] = secondRow[1]
+    luRows[0] = luFirstRow
+    luRows[1] = luSecondRow
+    return solveCopiedTwoByTwoGauss(luRows, luRowScale, luIndexes, rightHandSide)
+}
+
+/**
+ * Runs the scaled-pivot LU decomposition and the two substitutions on a private matrix copy.
+ *
+ * @param {number[][]} lu Private copy of the coefficient rows; decomposed and row-swapped in place.
+ * @param {number[]} rowScale Two-slot work array; receives the implicit row scales.
+ * @param {number[]} indexes Two-slot work array; receives the pivot row per column.
+ * @param {number[]} rightHandSide Two-component right-hand side. Not modified.
+ * @returns {number[]|null} Newly allocated solution, or null for a singular pivot.
+ */
+function solveCopiedTwoByTwoGauss(lu, rowScale, indexes, rightHandSide) {
+    rowScale[0] = 1 / Math.max(Math.abs(lu[0][0]), Math.abs(lu[0][1]))
+    rowScale[1] = 1 / Math.max(Math.abs(lu[1][0]), Math.abs(lu[1][1]))
+    if (!Number.isFinite(rowScale[0]) || !Number.isFinite(rowScale[1])) {
+        return null
+    }
+
+    indexes[0] = 0
+    indexes[1] = 0
+    for (let column = 0; column < 2; column += 1) {
+        for (let row = 0; row < column; row += 1) {
+            let sum = lu[row][column]
+            for (let inner = 0; inner < row; inner += 1) {
+                sum -= lu[row][inner] * lu[inner][column]
+            }
+            lu[row][column] = sum
+        }
+
+        let largest = 0
+        let pivotRow = column
+        for (let row = column; row < 2; row += 1) {
+            let sum = lu[row][column]
+            for (let inner = 0; inner < column; inner += 1) {
+                sum -= lu[row][inner] * lu[inner][column]
+            }
+            lu[row][column] = sum
+            const scaled = rowScale[row] * Math.abs(sum)
+            if (scaled < largest) {
+                continue
+            }
+            largest = scaled
+            pivotRow = row
+        }
+        if (column !== pivotRow) {
+            const row = lu[pivotRow]
+            lu[pivotRow] = lu[column]
+            lu[column] = row
+            rowScale[pivotRow] = rowScale[column]
+        }
+        indexes[column] = pivotRow
+        if (Math.abs(lu[column][column]) <= 1e-9) {
+            return null
+        }
+        if (column !== 1) {
+            const inversePivot = 1 / lu[column][column]
+            lu[1][column] *= inversePivot
+        }
+    }
+
+    const solution = rightHandSide.slice()
+    let firstNonzero = 0
+    for (let row = 0; row < 2; row += 1) {
+        const pivotRow = indexes[row]
+        let sum = solution[pivotRow]
+        solution[pivotRow] = solution[row]
+        if (firstNonzero !== 0) {
+            for (let column = firstNonzero - 1; column < row; column += 1) {
+                sum -= lu[row][column] * solution[column]
+            }
+        } else if (sum !== 0) {
+            firstNonzero = row + 1
+        }
+        solution[row] = sum
+    }
+    for (let row = 1; row >= 0; row -= 1) {
+        let sum = solution[row]
+        for (let column = row + 1; column < 2; column += 1) {
+            sum -= lu[row][column] * solution[column]
+        }
+        solution[row] = sum / lu[row][row]
+    }
+    return solution
+}
 
 /** Solves the surface extrema system with bounded iteration. */
 export class ExtremaFunctionSetRoot {

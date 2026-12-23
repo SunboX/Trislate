@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resolveCachedSurfacePointProjection } from '../../../src/mesh/sampler/geometry/surface-point-projection-cache.mjs'
+import { resolveCachedSurfacePointProjection } from '../../../src/mesh/sampler/geometry/uv-point-lookup.mjs'
 
 test('reuses an exact surface point projection without exposing the cached array', () => {
     const cache = new Map()

@@ -1,11 +1,11 @@
-import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knot-insertion.mjs'
+import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knots.mjs'
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { BsplineProjectionResolution } from '../../../src/brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
 import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { isBsplineSurfaceC0 } from '../../../src/brep/surfaces/bspline/domain/surface-continuity.mjs'
+import { isBsplineSurfaceC0 } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
 import {
     checkProjectedEndpointLine,
     checkProjectedEndpointLineSamples

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import {
     agreesWithRetainedRepairPrecision,
     getRetainedRepairPrecision,
     resolveFaceRepairSettings,
     resolveSavedRepairPrecision
-} from '../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs'
+} from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 

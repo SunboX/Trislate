@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs'
-import { PackedKeys } from '../../../src/mesh/sampler/bspline/polygons/packed-keys.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
+import { IndexedLinkMap, PackedKeys, PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
 
 /** @typedef {{id: number, firstNode: number, lastNode: number, frontier: boolean, triangleIds: number[], deleted?: boolean}} Link */
 

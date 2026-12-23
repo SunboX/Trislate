@@ -1,5 +1,5 @@
 import { AffineTransform } from '../../../src/brep/placement/transforms.mjs'
-import { computeStoredTriangulationNormals } from '../../../src/mesh/serialization/triangulation-normals.mjs'
+import { computeStoredTriangulationNormals } from '../../../src/mesh/serialization/group.mjs'
 
 /**
  * Exports the shading normals of one face the way the mesh writer does.

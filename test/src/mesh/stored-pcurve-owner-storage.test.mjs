@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createStorageCheck } from '../helpers/storage-check.mjs'
-import { StoredPcurveOwner } from '../../../src/mesh/sampler/bspline/rails/stored-pcurve-owner.mjs'
+import { StoredPcurveOwner } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
 
 /**
  * Builds an independent B-spline support with its poles as nested rows.

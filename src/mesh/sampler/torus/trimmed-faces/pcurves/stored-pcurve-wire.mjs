@@ -1,13 +1,10 @@
 import { TorusFacePcurveContext } from './face-pcurve-context.mjs'
 import { AnalyticWireReplay } from '../../../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
 import { TorusPcurveWire } from './periodic-pcurve-wire.mjs'
-import { TorusRangeReplay } from '../range-replay.mjs'
+import { TorusRangeReplay, buildToroidalPolygonSample } from '../periodic-latitude-band.mjs'
 import { PlanarGeometry } from '../../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../../bspline/polygons/sample.mjs'
-import { buildToroidalPolygonSample } from '../polygon-sample.mjs'
-import { resolveToroidalNaturalBoundary } from '../natural-boundary.mjs'
-import { buildToroidalNaturalWire } from '../natural-wire.mjs'
-import { TorusMultiwireFrontier } from '../multiwire-frontier.mjs'
+import { resolveToroidalNaturalBoundary, buildToroidalNaturalWire, TorusMultiwireFrontier } from '../natural-boundary.mjs'
 
 /** Samples and triangulates toroidal wires from retained pcurves. */
 export class TorusStoredWire {

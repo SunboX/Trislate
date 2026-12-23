@@ -1,13 +1,242 @@
-import { StepMeshingScope } from '../../../brep/transfer/private-step-meshing-scope.mjs'
-import { PcurveEndpoints } from './endpoint-utils.mjs'
-import { WirePcurveSupport } from './wire-support.mjs'
-import { BsplineBasis } from '../../../brep/surfaces/bspline/evaluation/basis-evaluation.mjs'
+import { cloneCurvePolygonPoint } from '../sampling/edge-sample-parameters.mjs'
+import { WorkingUv } from '../geometry/working-point.mjs'
+import { ConeRange } from '../bands/conical/cone-range.mjs'
+import { ParameterCorrespondence } from './parameter-alignment/correspondence.mjs'
+import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { BsplinePcurveWalk } from '../bspline/projected-pcurves/projection-walk.mjs'
 import { CurveGeometry, GeometryMath } from '../../../brep/surfaces/analytic/vector-utils.mjs'
-import { validateBentPcurve } from './bending-validation.mjs'
-import { resolveTransferredCurveVertexTolerance } from '../wires/transferred-vertex-tolerance.mjs'
-import { selectLackingPcurveFix } from './lacking-pcurve-fix.mjs'
-import { buildDegeneratedPcurveSamples } from './degenerated-pcurve.mjs'
+import { resolveTransferredLineDirection, StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { measureSharedParameterPcurveTolerance } from './shared-parameters.mjs'
+import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
+import { WirePcurveSupport, selectLackingPcurveFix, buildDegeneratedPcurveSamples } from './wire-pcurves.mjs'
+import { BsplineBasis } from '../../../brep/surfaces/bspline/evaluation/basis-evaluation.mjs'
+import { resolveTransferredCurveVertexTolerance } from '../wires/degenerated-surface-wire-edges.mjs'
+
+/** Shared sample cloning and stored B-spline pcurve endpoint lookup. */
+
+/** Resolves endpoint control targets, wire junction ownership, and B-spline domains. */
+export class PcurveEndpoints {
+    /**
+     * Clones one boundary sample while preserving source-pcurve evaluation metadata.
+     *
+     * @param {{position: number[], uv: number[], parameter?: number, pcurve?: object, averagedPcurveJunction?: boolean}} sample Boundary sample.
+     * @returns {{position: number[], uv: number[], parameter?: number, pcurve?: object, averagedPcurveJunction?: boolean}} Cloned sample.
+     * @internal
+     */
+    static cloneBoundaryChainSample(sample) {
+        return {
+            position: Array.isArray(sample?.position) ? cloneCurvePolygonPoint(sample.position) : sample?.position,
+            uv: Array.isArray(sample?.uv) ? WorkingUv.clone(sample.uv) : sample?.uv,
+            ...(Number.isFinite(sample?.parameter) ? { parameter: sample.parameter } : {}),
+            ...(sample?.pcurve ? { pcurve: sample.pcurve } : {}),
+            ...(sample?.averagedPcurveJunction === true ? { averagedPcurveJunction: true } : {})
+        }
+    }
+
+    /**
+     * Resolves the B-spline endpoint pole affected by one pcurve endpoint update.
+     *
+     * @param {object} pcurve Stored or generated pcurve descriptor.
+     * @param {number} endpointParameter Parameter at the moved endpoint.
+     * @returns {{curve: object, controlIndex: number}|null} B-spline curve and control-point index.
+     * @internal
+     */
+    static resolveEndpointControlTarget(pcurve, endpointParameter) {
+        if (pcurve?.type === 'segmented_bspline_curve') {
+            const segment = PcurveEndpoints.#resolvePcurveEndpointSegment(pcurve, endpointParameter)
+            return segment ? PcurveEndpoints.resolveEndpointControlTarget(segment.pcurve, endpointParameter) : null
+        }
+
+        if (pcurve?.type !== 'bspline_curve' || !Array.isArray(pcurve.controlPoints) || pcurve.controlPoints.length < 2) {
+            return null
+        }
+
+        const domain = PcurveEndpoints.resolveBsplineDomain(pcurve)
+        if (!domain) {
+            return null
+        }
+
+        const controlIndex =
+            Math.abs(endpointParameter - domain[0]) <= Math.abs(endpointParameter - domain[1]) ? 0 : pcurve.controlPoints.length - 1
+        return { curve: pcurve, controlIndex }
+    }
+
+    /**
+     * Resolves one B-spline pcurve's valid parameter domain.
+     *
+     * @param {object} curve B-spline pcurve descriptor.
+     * @returns {number[]|null} Ordered parameter domain.
+     * @internal
+     */
+    static resolveBsplineDomain(curve) {
+        const degree = Math.max(1, Math.min(Number(curve?.degree) || 1, (curve?.controlPoints?.length ?? 1) - 1))
+        const domain = Array.isArray(curve?.domain)
+            ? curve.domain
+            : Array.isArray(curve?.knotVector)
+              ? [curve.knotVector[degree], curve.knotVector[curve.knotVector.length - degree - 1]]
+              : null
+        if (!Array.isArray(domain) || domain.length < 2 || !Number.isFinite(domain[0]) || !Number.isFinite(domain[1])) {
+            return null
+        }
+
+        return domain[0] <= domain[1] ? [domain[0], domain[1]] : [domain[1], domain[0]]
+    }
+
+    /**
+     * Finds the B-spline segment that owns one segmented-pcurve endpoint.
+     *
+     * @param {{segments?: {startParameter: number, endParameter: number, pcurve: object}[]}} pcurve Segmented pcurve descriptor.
+     * @param {number} endpointParameter Endpoint parameter.
+     * @returns {{startParameter: number, endParameter: number, pcurve: object}|null} Matching segment.
+     * @private
+     */
+    static #resolvePcurveEndpointSegment(pcurve, endpointParameter) {
+        let bestSegment = null
+        let bestDistance = Infinity
+        for (const segment of pcurve?.segments ?? []) {
+            const distance = Math.min(
+                Math.abs(endpointParameter - (Number(segment?.startParameter) || 0)),
+                Math.abs(endpointParameter - (Number(segment?.endParameter) || 0))
+            )
+            if (distance < bestDistance) {
+                bestDistance = distance
+                bestSegment = segment
+            }
+        }
+
+        if (!bestSegment) {
+            return null
+        }
+
+        const domain = pcurve.domain ?? [bestSegment.startParameter, bestSegment.endParameter]
+        const span = Math.max(Math.abs((Number(domain?.[1]) || endpointParameter) - (Number(domain?.[0]) || endpointParameter)), 1)
+        return bestDistance <= Math.max(span * 1e-9, 1e-12) ? bestSegment : null
+    }
+}
+
+/**
+ * Validates the candidate endpoint-pole changes used by pcurve endpoint adjustment.
+ *
+ * The temporary edge keeps the same parameterization on both curves. Validation
+ * compares the two curves at 23 shared parameters and enlarges the maximum distance
+ * by 1.00001. A UV gap alone does not authorize bending either pcurve.
+ *
+ * @param {object} edge Original topological edge.
+ * @param {object[]} samples Its full oriented pcurve sample chain.
+ * @param {object} endpoint Sample at the candidate junction.
+ * @param {number[]} targetUv Proposed shared endpoint.
+ * @param {object} surface Owning surface.
+ * @param {object} settings Transfer units.
+ * @returns {number} Required source-unit tolerance, or Infinity for an unsupported representation.
+ */
+function validateBentPcurve(edge, samples, endpoint, targetUv, surface, settings) {
+    const pcurve = endpoint?.pcurve
+    const domain =
+        pcurve?.domain ??
+        (pcurve?.knotVector && [pcurve.knotVector[pcurve.degree], pcurve.knotVector[pcurve.knotVector.length - pcurve.degree - 1]])
+    if (!domain || domain.length !== 2 || !domain.every(Number.isFinite) || !(domain[1] > domain[0])) {
+        return Infinity
+    }
+    let controlPoints
+    let candidate
+    if (pcurve.type === 'line') {
+        controlPoints = domain.map((parameter) => CurveGeometry.evaluatePoint(pcurve, parameter))
+        candidate = {
+            type: 'bspline_curve',
+            degree: 1,
+            domain: domain.slice(),
+            knotVector: [domain[0], domain[0], domain[1], domain[1]],
+            weights: null,
+            controlPoints
+        }
+    } else if (pcurve.type === 'bspline_curve' && pcurve.controlPoints?.length >= 2) {
+        controlPoints = pcurve.controlPoints.map((point) => point.slice())
+        candidate = { ...pcurve, controlPoints }
+    } else {
+        return Infinity
+    }
+    // Previous accepted bends are visible in the sampled endpoint UVs. Keep the candidate's
+    // poles independent of the immutable stored-pcurve descriptor shared by those samples.
+    for (const sample of [samples[0], samples.at(-1)]) {
+        const poleIndex =
+            Math.abs(sample.parameter - domain[0]) <= 1e-9
+                ? 0
+                : Math.abs(sample.parameter - domain[1]) <= 1e-9
+                  ? controlPoints.length - 1
+                  : -1
+        if (poleIndex >= 0) {
+            controlPoints[poleIndex] = [...sample.uv, 0]
+        }
+    }
+    const endpointPole =
+        Math.abs(endpoint.parameter - domain[0]) <= 1e-9
+            ? 0
+            : Math.abs(endpoint.parameter - domain[1]) <= 1e-9
+              ? controlPoints.length - 1
+              : -1
+    if (endpointPole < 0) {
+        return Infinity
+    }
+    controlPoints[endpointPole] = [...targetUv, 0]
+    let curve = AnalyticGeometry.describeCurve(edge?.curve)
+    if (!curve) {
+        return Infinity
+    }
+    const scale = Math.max(Number(settings?.lengthUnitScale) || 1, 1e-18)
+    if (surface.type === 'cylinder') {
+        // Edge validation evaluates the transferred 3D curve and curve-on-surface
+        // adaptor in working units. Retain an iso-V line's original coefficient
+        // when converting it to a degree-one spline for pcurve endpoint adjustment.
+        const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+        const workingBasis = pcurve.workingUnitPcurve
+        const isLatitude = workingBasis?.type === 'line' && workingBasis.direction[1] === 0
+        const workingCandidate = {
+            ...candidate,
+            controlPoints: candidate.controlPoints.map(([u, v]) => [u, isLatitude && v === pcurve.origin[1] ? workingBasis.origin[1] : v * scale, 0])
+        }
+        const transfer = transferParametricEdge(edge, settings, curve)
+        const measured = measureSharedParameterPcurveTolerance(transfer.curve, workingSurface, workingCandidate, { domain })
+        return measured === null ? Infinity : Math.max(1e-7, measured) / scale
+    }
+    if (surface.type === 'cone') {
+        const transfer = transferParametricEdge(edge, settings)
+        const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+        let maximumSquared = 0
+        for (let index = 0; index <= 22; index += 1) {
+            const parameter = ((22 - index) * domain[0] + index * domain[1]) / 22
+            const point = transfer.value3d(parameter)
+            const lifted = ConeRange.evaluatePoint(workingSurface, ParameterCorrespondence.evaluateAdaptorCurvePoint(candidate, parameter))
+            const x = point[0] - lifted[0]
+            const y = point[1] - lifted[1]
+            const z = point[2] - lifted[2]
+            maximumSquared = Math.max(maximumSquared, x * x + y * y + z * z)
+        }
+        return Math.max(1e-7, Math.sqrt(maximumSquared) * 1.00001) / scale
+    }
+    const parameterScale = curve.type === 'line' ? scale : 1
+    if (curve.type === 'line') {
+        curve = { ...curve, direction: resolveTransferredLineDirection(curve, scale) }
+    }
+    if (curve.type === 'bspline_curve' && surface.type === 'bspline_surface') {
+        const working = BsplinePcurveWalk.resolveProjectedPcurveWorkingGeometry(curve, surface, settings)
+        const measured = measureSharedParameterPcurveTolerance(working.curve, working.surface, candidate, { domain })
+        return measured === null ? Infinity : Math.max(1e-7, measured) / scale
+    }
+    let maximumSquaredDistance = 0
+    for (let index = 0; index <= 22; index += 1) {
+        const parameter = ((22 - index) * domain[0] + index * domain[1]) / 22
+        const curvePoint = CurveGeometry.evaluatePoint(curve, parameter / parameterScale)
+        const surfacePoint = AnalyticGeometry.evaluateSurface(surface, BsplineCurve.evaluatePoint(candidate, parameter).slice(0, 2), {
+            clampUv: false
+        }).position
+        const x = curvePoint[0] - surfacePoint[0]
+        const y = curvePoint[1] - surfacePoint[1]
+        const z = curvePoint[2] - surfacePoint[2]
+        maximumSquaredDistance = Math.max(maximumSquaredDistance, x * x + y * y + z * z)
+    }
+    return Math.max(1e-7 / scale, Math.sqrt(maximumSquaredDistance) * 1.00001)
+}
 
 /** Repairs wire junctions and reconciles shared pcurve endpoints. */
 export class PcurveWireHealing {

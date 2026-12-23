@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { resolveBsplineSurfaceClosure } from '../../../src/brep/surfaces/bspline/domain/surface-closure.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../src/brep/surfaces/bspline/surface-domain.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /** Adds expanded evaluator knots to an arbitrary reference surface descriptor. */

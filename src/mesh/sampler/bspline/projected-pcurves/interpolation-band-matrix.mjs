@@ -1,26 +1,26 @@
 import { registerProjectionSurface, resolveUnseededProjection } from '../../../../brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
-import { BsplineRevolutionParameters } from '../../../../brep/surfaces/analytic/adaptors/bspline-revolution-parameters.mjs'
-import { ProjectionCurveSamples } from './projection-curve-samples.mjs'
+import {
+    BsplineRevolutionParameters,
+    ExtrusionIsoProjection,
+    projectPointOnAnalyticExtrusion
+} from '../../../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
+import { ProjectionCurveSamples, shouldRestartProjectedBsplineSurfaceWalkAtC0Knot } from './extrusion-projection.mjs'
 import { WorkingExtrusionGeometry } from '../../extrusion/working-geometry.mjs'
 import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
-import { ExtrusionIsoProjection } from '../../../../brep/surfaces/analytic/adaptors/analytic-extrusion-isos.mjs'
-import { WorkingTangentialCurve } from '../rails/working-tangential-curve-evaluation.mjs'
-import { CircularRevolutionParameters } from '../../../../brep/surfaces/analytic/adaptors/circular-revolution-parameters.mjs'
-import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { WorkingTangentialCurve } from '../rails/working-tangential-curve.mjs'
+import { CircularRevolutionParameters, LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
+import { WorkingUv } from '../../geometry/working-point.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineSurfaceProjection } from '../../../../brep/surfaces/bspline/projection/surface-projection.mjs'
 import { BsplineSurfaceExtrema } from '../../../../brep/surfaces/bspline/extrema/surface-extrema.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { GeometryMath } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { PeriodicUv } from '../../periodic/uv-coordinates.mjs'
-import { ProjectedCurveOnSurface } from './eligibility.mjs'
+import { PeriodicUv } from '../../periodic/wire-domain.mjs'
+import { ProjectedCurveOnSurface } from './approximation.mjs'
 import { IsoPcurve } from './iso-pcurve.mjs'
 import { ProjectionGeometry, SurfaceDerivatives } from './derivative-state.mjs'
-import { evaluateBsplineExtrusionAdaptorPoint } from '../../../../brep/surfaces/bspline/adaptors/extrusion-adaptor.mjs'
-import { projectPointOnAnalyticExtrusion } from '../../../../brep/surfaces/analytic/adaptors/analytic-extrusion-point-projection.mjs'
-import { shouldRestartProjectedBsplineSurfaceWalkAtC0Knot } from './continuation.mjs'
+import { evaluateBsplineExtrusionAdaptorPoint } from '../../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 
 /** Assembles, factors, and solves the pcurve interpolation system. */
 export class PcurveBandMatrix {

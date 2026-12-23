@@ -35,6 +35,7 @@
 
 - Follow `.prettierrc.json`: 4-space indent, single quotes, no semicolons, no trailing commas, `printWidth` 140.
 - Keep `.mjs` source files under 1000 lines when practical. Split modules or classes by responsibility before they become hard to navigate.
+- Every module in `src/` costs each browser worker a request and about 0.1 ms, even when it is cached. Add a helper to the module that owns its subject instead of creating a file for it. Do not add modules that only pass on exports. See [the size of a module](docs/source-layout.md#size-of-a-module).
 - Use curly braces and multiline bodies for every `if` and `else` branch and every `for`, `for…in`, `for…of`, `while`, and `do…while` loop, including single-statement bodies. Keep `else if` chains and put each branch body on its own lines. Format `switch`, `try`, `catch`, and `finally` blocks across multiple lines as well.
 - Document every named function and method, including constructors, private helpers, and local named functions. Use JSDoc for JavaScript and Doxygen-style comments for C++.
 - Explain the function's responsibility and contract. In JSDoc, name and type every parameter with `@param` and describe what the caller passes. Document optional values, defaults, and nullability. Use a concrete type or a shared typedef for record shapes when the fields matter to the contract.

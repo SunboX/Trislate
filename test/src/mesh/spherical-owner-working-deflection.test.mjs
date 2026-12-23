@@ -1,4 +1,4 @@
-import { CircularOwnerSplits } from '../../../src/mesh/sampler/pcurves/circular-owner-surface-splits.mjs'
+import { CircularOwnerSplits } from '../../../src/mesh/sampler/pcurves/owner-pcurves.mjs'
 import { SphericalWirePcurves } from '../../../src/mesh/sampler/sphere/patches/wire-pcurves.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import assert from 'node:assert/strict'
@@ -6,8 +6,8 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
-import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/face-topology-repair-precision.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { resolveFaceRepairSettings } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 import { buildSharedSphereCylinderFixture } from '../helpers/shared-sphere-cylinder-fixture.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

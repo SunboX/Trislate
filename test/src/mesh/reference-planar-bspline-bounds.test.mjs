@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { resolvePlanarBsplineBounds } from '../../../src/brep/planar/geometry/bspline-bounds.mjs'
-import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-classifier.mjs'
+import { createPlanarWireClassifier } from '../../../src/brep/planar/wires/wire-explorer.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const require = createRequire(import.meta.url)

@@ -1,7 +1,7 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 

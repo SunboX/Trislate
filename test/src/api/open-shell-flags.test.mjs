@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 
 /** Adds a closed tetrahedral shell alongside an open triangle in one surface model. */

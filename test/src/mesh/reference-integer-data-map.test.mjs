@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/integer-data-map.mjs'
+import { IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/cavity-edge-workspace.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 test('integer data-map preserves reference transient growth, duplicate binds, removals and rehash order', async () => {

@@ -1,6 +1,6 @@
-import { PlanarWireReversal } from '../../../../brep/planar/wires/wire-orientation-state.mjs'
-import { pcurveWireArea } from '../../../../brep/topology/wires/wire-area.mjs'
-import { PlanarAnalyticPcurve } from '../../../../brep/planar/geometry/analytic-pcurve.mjs'
+import { PlanarWireReversal } from '../../../../brep/planar/wires/wire-transfer.mjs'
+import { pcurveWireArea } from '../../../../brep/topology/wires/wire-vertices.mjs'
+import { PlanarAnalyticPcurve } from '../../../../brep/planar/geometry/pcurves.mjs'
 
 /**
  * Computes signed wire area from samples along the boundary curves.

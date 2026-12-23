@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { BsplineWireTolerances } from '../../../src/mesh/sampler/bspline/wires/tolerances.mjs'
-import { resolveTransferredCurveVertexTolerance } from '../../../src/mesh/sampler/wires/transferred-vertex-tolerance.mjs'
+import { resolveTransferredCurveVertexTolerance } from '../../../src/mesh/sampler/wires/degenerated-surface-wire-edges.mjs'
 
 /**
  * Creates a STEP line entity.

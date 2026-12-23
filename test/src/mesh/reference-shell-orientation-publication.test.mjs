@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { collectShellFaceGroups } from '../../../src/brep/topology/shells/shell-face-order.mjs'
+import { collectShellFaceGroups } from '../../../src/brep/topology/shells.mjs'
 
 /**
  * Builds a forward face with a single oriented wire for shell traversal.

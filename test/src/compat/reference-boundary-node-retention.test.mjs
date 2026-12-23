@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { assertReferenceRenderedFace, extractPublicFace } from '../helpers/reference-rendered-face-parity.mjs'
 import { buildOpenCylinderFixture } from '../helpers/open-cylinder-frontier.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'

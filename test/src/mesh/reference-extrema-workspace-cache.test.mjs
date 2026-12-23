@@ -2,16 +2,16 @@ import { BsplineSurfaceExtrema } from '../../../src/brep/surfaces/bspline/extrem
 import { BsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createExactDataKey } from '../../../src/runtime/exact-data-key.mjs'
+import { createExactDataKey } from '../../../src/runtime/data-utils.mjs'
 import {
     registerProjectionSurface,
     resolveExtremaWorkspace,
     resolveUnseededProjection,
     withExtremaWorkspaceCache
 } from '../../../src/brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 /** Creates independent geometry descriptors that share exact values, without sharing source arrays. */
 function surfaceFor(rational = false) {

@@ -1,15 +1,13 @@
-import { hasDiagnosticFlag } from '../../../../../runtime/diagnostic-environment.mjs'
-import { generatedWirePcurveCopies, PcurveCopyFactory } from '../pcurve-copy-factory.mjs'
-import { InterpolationFactorInputs } from './interpolation-factor-inputs.mjs'
-import { BsplineEvaluationTrace } from '../../../../../brep/surfaces/bspline/evaluation/evaluation-trace-context.mjs'
-import { EndpointCacheDependencies } from '../endpoints/cache-dependencies.mjs'
+import { hasDiagnosticFlag, createExactDataTupleKey } from '../../../../../runtime/data-utils.mjs'
+import { generatedWirePcurveCopies, PcurveCopyFactory } from '../straight-pcurve.mjs'
+import { InterpolationFactorInputs, PcurveRetentionCache } from './pcurve-retention.mjs'
+import { BsplineEvaluationTrace } from '../../../../../brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
+import { EndpointCacheDependencies } from '../endpoints/endpoint-cache.mjs'
 import { StepGeometryScope } from '../../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../../../brep/transfer/private-step-meshing-scope.mjs'
-import { createExactDataTupleKey } from '../../../../../runtime/exact-data-key.mjs'
-import { PcurveRetentionCache } from './pcurve-retention.mjs'
-import { PcurveGeometryKeys } from './pcurve-geometry-keys.mjs'
+import { StepMeshingScope } from '../../../../../brep/transfer/step-meshing-scope.mjs'
+import { ExactOperationGeometryKeys as PcurveGeometryKeys } from '../../../../../brep/surfaces/analytic/exact-operation-geometry-keys.mjs'
 import { LengthUnitUtils } from '../../../../settings/length-unit-utils.mjs'
-import { hasCallbackSetting } from '../../../sampling/callback-settings.mjs'
+import { hasCallbackSetting } from '../../../sampling/edge-settings.mjs'
 
 /** Manages operation-scoped storage for pcurve projections, fits, and transferred shapes. */
 export class PcurveCache {

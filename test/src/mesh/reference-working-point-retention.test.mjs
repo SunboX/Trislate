@@ -1,8 +1,10 @@
 import { BsplineSampleParameters } from '../../../src/mesh/sampler/bspline/sample-parameters.mjs'
-import { CircleSampleParameters } from '../../../src/mesh/sampler/sampling/circular-sample-parameters.mjs'
-import { EllipseSampleParameters } from '../../../src/mesh/sampler/sampling/ellipse-sample-parameters.mjs'
-import { cloneCurvePolygonPoint } from '../../../src/mesh/sampler/sampling/curve-polygon-point.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import {
+    CircleSampleParameters,
+    EllipseSampleParameters,
+    cloneCurvePolygonPoint
+} from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import { EdgePointAccess } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import assert from 'node:assert/strict'

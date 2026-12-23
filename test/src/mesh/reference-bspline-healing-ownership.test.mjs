@@ -1,6 +1,6 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { RetainedOwnerPcurve } from '../../../src/brep/pcurves/retained-owner-pcurve.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { WireHealingTolerances } from '../../../src/mesh/sampler/wires/mesh-repair-tolerance-map.mjs'
@@ -9,10 +9,7 @@ import test from 'node:test'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { inspectMeshRepairComponent } from '../../../src/mesh/sampler/wires/mesh-repair-snapshot.mjs'
 import { captureMeshRepairSnapshot } from '../helpers/mesh-repair-snapshot.mjs'
-import {
-    snapshotLackingPcurveTolerances,
-    withLackingPcurveTolerances
-} from '../../../src/mesh/sampler/pcurves/lacking-pcurve-tolerances.mjs'
+import { snapshotLackingPcurveTolerances, withLackingPcurveTolerances } from '../../../src/mesh/sampler/pcurves/wire-pcurves.mjs'
 
 /** Builds a supplied straight pcurve on a plane within the private import's descriptor lifetime. */
 function withTransferredSurface(operation) {

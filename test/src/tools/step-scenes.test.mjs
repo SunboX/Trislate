@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildVrmlScenes } from '../../helpers/vrml-scenes.mjs'
 import { ModelCorpus } from '../../../tools/lib/model-corpus.mjs'
 import { buildStepScenes } from '../../../tools/generate-step-scenes.mjs'

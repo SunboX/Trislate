@@ -1,4 +1,4 @@
-import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/trigonometry.mjs'
+import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AffineTransform } from '../../../../brep/placement/transforms.mjs'
 import { CircularRailSampling } from '../circular-rail-parameters.mjs'
 

@@ -1,5 +1,5 @@
 import { CachedSurfaceEvaluation } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
-import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bspline-face-bounds.mjs'
+import { BsplineFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineIsoProjection } from '../../../src/brep/surfaces/bspline/projection/surface-iso-curve-projection.mjs'
 import test from 'node:test'
@@ -243,7 +243,7 @@ test('B-spline surface basis caches use surface-fixed exact numeric keys', async
         'utf8'
     )
 
-    assert.match(source, /import\s+\{\s*FixedBsplineParameterCache\s*\}/)
+    assert.match(source, /import\s+\{[^}]*\bFixedBsplineParameterCache\b[^}]*\}/)
     assert.match(source, /new\s+FixedBsplineParameterCache\(BsplineSurfaceBasisCache\.#MAX_SURFACE_BASIS_CACHE_ENTRIES\)/)
     assert.doesNotMatch(source, /new\s+NumericBsplineParameterCache/)
     assert.doesNotMatch(source, /`\$\{span\}\|\$\{degree\}\|\$\{parameter\}`/)
@@ -272,7 +272,7 @@ test('B-spline owner-tolerance scans share one surface evaluation scope', async 
     const projectedEnd = source.indexOf('\n    }', projectedStart)
     const projectedSource = source.slice(projectedStart, projectedEnd)
 
-    assert.match(source, /import\s+\{\s*withBsplineSurfaceEvaluationContext\s*\}/)
+    assert.match(source, /import\s+\{[^}]*\bwithBsplineSurfaceEvaluationContext\b[^}]*\}/)
     assert.match(source, /BsplineSurfaceProjection\.projectCurveParameterToSurface/)
     assert.match(entrySource, /surface\.type === 'bspline_surface'/)
     assert.match(entrySource, /withBsplineSurfaceEvaluationContext\(surface,/)
@@ -344,7 +344,7 @@ test('B-spline projection batches the rectangular coarse point grid', async () =
     const coarseGridStart = projectionSource.indexOf('const { uParameters, vParameters, coarsePoints }')
     const coarseGridEnd = projectionSource.indexOf('const candidateSeeds', coarseGridStart)
 
-    assert.match(source, /import\s+\{\s*evaluatePreparedBsplineSurfaceGridPoints\s*\}/)
+    assert.match(source, /import\s+\{[^}]*\bevaluatePreparedBsplineSurfaceGridPoints\b[^}]*\}/)
     assert.match(contextSource, /resolvePointProjectionCoarseGrid\(uStart, uEnd, uSampleCount, vStart, vEnd, vSampleCount, buildGrid\)/)
     assert.match(projectionSource, /surfaceContext\.resolvePointProjectionCoarseGrid\(/)
     assert.match(projectionSource, /const\s+\{\s*uParameters,\s*vParameters,\s*coarsePoints\s*\}\s*=/)
@@ -460,7 +460,7 @@ test('reference iso searches share exact prepared geometry across distinct point
 })
 
 test('B-spline reference Newton reuses the exact cached seed point once', async () => {
-    const source = await readFile(path.join(repoRoot, 'src/brep/surfaces/bspline/projection/surface-newton.mjs'), 'utf8')
+    const source = await readFile(path.join(repoRoot, 'src/brep/surfaces/bspline/projection/surface-projection-resolution.mjs'), 'utf8')
     const refineStart = source.indexOf('static refine(')
     const refineEnd = source.indexOf('static #finish(', refineStart)
     const refineSource = source.slice(refineStart, refineEnd)

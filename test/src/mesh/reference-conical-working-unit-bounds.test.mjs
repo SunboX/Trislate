@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { resolveConicalRangeSupportBounds } from '../../../src/mesh/sampler/geometry/bounds/conical-support-bounds.mjs'
+import { resolveConicalRangeSupportBounds } from '../../../src/mesh/sampler/geometry/bounds/curve-geometry-bounds.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referenceReady = createRequire(import.meta.url)(REFERENCE_DIAGNOSTIC_MODULE)({

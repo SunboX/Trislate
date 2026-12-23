@@ -1,4 +1,4 @@
-import { InterpolationFactorInputs } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/interpolation-factor-inputs.mjs'
+import { InterpolationFactorInputs } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
 import { PcurveBandMatrix } from '../../../src/mesh/sampler/bspline/projected-pcurves/interpolation-band-matrix.mjs'
 import { PcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/pcurve-interpolation.mjs'

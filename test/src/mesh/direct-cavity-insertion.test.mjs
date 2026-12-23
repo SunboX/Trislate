@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
 import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
-import { DirectInsertion } from '../../../src/mesh/sampler/bspline/polygons/direct-insertion.mjs'
+import { DirectInsertion } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
-import { LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/live-replay-cleanup.mjs'
+import { LiveReplayCleanup } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
 import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
-import { MeshingFailure } from '../../../src/mesh/sampler/triangulation/mesh-failure.mjs'
+import { MeshingFailure } from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 
 /** @typedef {{inserted: number, deferred: number, largestCavity: number}} InsertionCounts */
 

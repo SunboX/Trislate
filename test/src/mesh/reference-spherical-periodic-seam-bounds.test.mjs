@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/spherical-face-bounds.mjs'
+import { SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { buildClosedSphericalCircleFixture } from '../helpers/closed-spherical-circle-fixture.mjs'
 import { buildCircularSphericalTrimFixture } from '../helpers/circular-spherical-trim-fixture.mjs'

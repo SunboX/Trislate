@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 
 const { bytes, parameters, cloneJobs, sourceFaceId = null } = workerData
 const options = cloneJobs

@@ -3,11 +3,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { CircleSampleParameters } from '../../../src/mesh/sampler/sampling/circular-sample-parameters.mjs'
+import { CircleSampleParameters } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 import { WorkingPoint } from '../../../src/mesh/sampler/geometry/working-point.mjs'
-import { RuledEdgeSampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
+import { RuledEdgeSampling, RuledBoundarySampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { TangentialDeflection } from '../../../src/mesh/sampler/bspline/rails/tangential-deflection.mjs'
-import { RuledBoundarySampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/loop-and-edge-sampling.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const reference = await createRequire(import.meta.url)(REFERENCE_DIAGNOSTIC_MODULE)({

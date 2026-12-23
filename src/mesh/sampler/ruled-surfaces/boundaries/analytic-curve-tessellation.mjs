@@ -1,13 +1,12 @@
-import { EllipseSampleParameters } from '../../sampling/ellipse-sample-parameters.mjs'
-import { CircularCurveParameters } from '../../../../brep/curves/circular-point-parameter.mjs'
-import { CircleSampleParameters } from '../../sampling/circular-sample-parameters.mjs'
+import { EllipseSampleParameters, CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
+import { CircularCurveParameters } from '../../../../brep/curves/curve-projection.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
 import { WorkingPoint } from '../../geometry/working-point.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/analytic-edge-domain.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
 
 /** Tessellates analytic boundary curves with range and deflection rules. */
 export class AnalyticCurveTessellation {

@@ -1,13 +1,294 @@
-import { SphericalMixedCorners } from './mixed-corners.mjs'
-import { SphericalSeam, SPHERICAL_RANGE_COINCIDENCE_TOLERANCE } from './boundaries/periodic-seams.mjs'
+import {
+    SphericalCircleOwnerCuts,
+    SphericalSeam,
+    resolveSphericalMeridianParameters,
+    evaluateSphericalMeridianSample,
+    approximateSphericalMeridianCurve,
+    SPHERICAL_RANGE_COINCIDENCE_TOLERANCE
+} from './boundaries/periodic-seams.mjs'
+import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
+import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../pcurves/shared-parameters.mjs'
+import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { InverseTrigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
+import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
+import { createUvNodeRegistry, allocateSurfaceFrontier } from '../../triangulation/mutable-triangle-edge-index.mjs'
+import { resolveNaturalBoundIntervals } from '../../geometry/bounds/natural-bound-intervals.mjs'
+import { wireArea } from '../../planar/loops/wire-area.mjs'
+import { SphericalMixedCorners } from './wire-pcurves.mjs'
 import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
-import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
-import { resolveSphericalTriangulationPoints } from './triangulation-points.mjs'
-import { createMeshClassifier } from '../../triangulation/mesh-classifier.mjs'
-import { allocateSurfaceFrontier } from '../../triangulation/surface-frontier-allocation.mjs'
-import { sampleSphericalNaturalBoundary } from './natural-boundary.mjs'
+import { createMeshClassifier } from '../../triangulation/frontier.mjs'
+import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
+
+const PERIOD = 2 * Math.PI
+const COINCIDENCE_TOLERANCE = 1e-7
+const PARAMETRIC_COINCIDENCE_TOLERANCE = 1e-9
+
+/**
+ * Checks the stored sphere pcurve and copied 3D curve range of each final topology repair replacement edge.
+ * Edge parameter consistency check validates each physical range with the 23-point adaptor walk.
+ * @param {object} owner Located sphere owner.
+ * @param {Map<number, object[]>} ownerInputs Ordered shape incidence.
+ * @param {object} settings Face-local transfer precision and units.
+ * @param {Map} transfers Storage local to this shape's tolerance pass.
+ * @returns {object|null} Aggregated edge, face and original-vertex contributions when the edge was divided.
+ */
+export function resolvePhysicalSphericalCircleTolerances(owner, ownerInputs, settings, transfers) {
+    const bounds = owner.faceBoundEdges
+    if (bounds?.length !== 1 || !bounds[0]?.length || bounds[0].some((edge) => edge.curveType !== 'CIRCLE')) {
+        return null
+    }
+    if (!transfers.has(bounds)) {
+        transfers.set(bounds, SphericalCircleOwnerCuts.resolveOwnerTransfer(owner, { ...settings, edgeOwnerSamplingInputs: ownerInputs }))
+    }
+    const pieces = transfers.get(bounds)?.edges.get(owner.edge.id)?.pieces
+    if (!pieces?.length) {
+        return null
+    }
+    const curve = AnalyticGeometry.describeCurve(owner.edge.curve)
+    const range = CircularRailSampling.resolveTransferredEdgeRange(owner.edge, curve, settings)
+    // A seam may contain repeated occurrences of the same full-range curve.
+    // Only actual physical interval replacement changes the edge validation walk.
+    if (pieces.every((piece) => Math.abs(piece.domain[1] - piece.domain[0] - Math.abs(range.sweep)) <= PARAMETRIC_COINCIDENCE_TOLERANCE)) {
+        return null
+    }
+    const scale = Number(settings.workingLengthScale ?? settings.lengthUnitScale) || 1
+    const workingCurve = AnalyticPcurveProjection.buildWorkingAnalyticCurve(curve, scale)
+    const workingSurface = { ...owner.surface, origin: owner.surface.origin.map((value) => value * scale), radius: owner.surface.radius * scale }
+    const vertices = new Map()
+    let maximum = COINCIDENCE_TOLERANCE
+    for (const piece of pieces) {
+        const measured = measureSharedParameterPcurveTolerance(workingCurve, workingSurface, piece.pcurve, { domain: piece.domain })
+        if (measured === null) {
+            return null
+        }
+        const tolerance = Math.max(COINCIDENCE_TOLERANCE, measured)
+        maximum = Math.max(maximum, tolerance)
+        // Only children incident to an original vertex raise that vertex's tolerance.
+        for (const [id, parameter] of [[owner.edge.startVertexId, range.startParameter], [owner.edge.endVertexId, range.endParameter]]) {
+            if (piece.domain.some((end) => Math.abs(end - parameter - PERIOD * Math.round((end - parameter) / PERIOD)) <= PARAMETRIC_COINCIDENCE_TOLERANCE)) {
+                vertices.set(id, Math.max(vertices.get(id) ?? 0, tolerance / scale))
+            }
+        }
+    }
+    return { edgeTolerance: maximum / scale, shapeTolerance: maximum / scale, vertices }
+}
+
+/**
+ * Stores spherical mesh nodes in working units.
+ * Scale the radius before evaluating the sphere's angular
+ * products. Scaling a point after evaluation changes single-precision area-vector
+ * accumulation in vertex normal calculation, even at identical UVs.
+ * @param {object} surface Source-unit spherical support.
+ * @param {object[]} frontier Registered physical edge samples.
+ * @param {object} retained Retained UV nodes and their original evaluation UVs.
+ * @param {object} settings Transfer scale and meshing settings.
+ * @returns {number[][]} Stored working-unit XYZ nodes before face-location conversion.
+ */
+function resolveSphericalTriangulationPoints(surface, frontier, retained, settings) {
+    const scale = Number(settings.lengthUnitScale) || 1
+    const workingSurface = {
+        ...surface,
+        origin: surface.origin.map((value) => value * scale),
+        radius: surface.radius * scale
+    }
+    return retained.positions.map((uv, index) =>
+        frontier[index]
+            ? (WorkingPoint.read(frontier[index].position, scale) ?? frontier[index].position.map((value) => value * scale))
+            : AnalyticGeometry.evaluateSurface(workingSurface, retained.nodeEvaluationUvs?.[index] ?? uv).position
+    )
+}
+
+/**
+ * Adds the natural spherical outer wire when an isolated closed trim removes a hole.
+ *
+ * Natural boundary insertion selects a free periodic cut from the stored pcurve hull,
+ * creates the full sphere's two meridian occurrences and two degenerate pole edges, and
+ * preserves the original negative wire as an inner constraint. Meshing registers those
+ * physical frontier identities before it inserts the ordinary sphere range-splitter lattice.
+ * @param {object} face Circular spherical face.
+ * @param {object} surface Spherical support.
+ * @param {object} settings Working unit and mesh tolerances.
+ * @param {object[]} boundary Projected circular wire with physical-chain metadata.
+ * @returns {object|null} Natural-bound mesh, or null when the existing wire is an outer bound.
+ */
+export function sampleSphericalNaturalBoundary(face, surface, settings, boundary) {
+    const chains = boundary.projectedChains
+    if (!chains?.length) {
+        return null
+    }
+    const analyticEdges = chains.map((chain, index) => ({
+        pcurve: { ...chain[0].projectedUvEvaluator.surfacePcurve, evaluateUv: chain[0].projectedUvEvaluator },
+        first: Math.min(chain[0].parameter, chain.at(-1).parameter),
+        last: Math.max(chain[0].parameter, chain.at(-1).parameter),
+        reversed: face.bounds[0].edges[index].curveMatchesEdgeOrientation === false
+    }))
+    const hasDegenerated = boundary.retainedPhysicalChains.length !== chains.length || face.bounds[0].edges.some((edge) => edge.degenerated) ||
+        face.bounds[0].publishedWireSurfaceType === 'plane'
+    const ids = face.bounds[0].edges.map((e) => e.id),
+        hasSeam = ids.some((id, index) => id && ids.indexOf(id) !== index)
+    if (hasDegenerated || hasSeam || wireArea({ face, analyticEdges }) >= 0) {
+        return null
+    }
+    const hull = chains.flatMap((c) =>
+        c[0].projectedUvEvaluator.surfacePcurve.type === 'line' ? c.map((s) => s.uv) : c[0].projectedUvEvaluator.surfacePcurve.controlPoints
+    )
+    const wireBounds = [0, 1].map((axis) => [Math.min(...hull.map((point) => point[axis])), Math.max(...hull.map((point) => point[axis]))])
+    const selection = resolveNaturalBoundIntervals(
+        [
+            [0, Math.PI * 2],
+            [-Math.PI / 2, Math.PI / 2]
+        ],
+        [wireBounds],
+        [true, false]
+    )
+    if (!selection) {
+        return null
+    }
+    const [[cut, rightU], [vmin, vmax]] = selection.bounds
+    const shift = selection.wireShifts[0]
+    if (Math.abs(cut) >= 1e-9) {
+        // Natural boundary insertion moves the new outer wire with UV wire translation's
+        // recompute3d flag. 3D edge curve reconstruction uses at least 1e-5
+        // working tolerance; mesh deflection raises the face budget to
+        // twice that edge tolerance while retaining the original edge budget.
+        const scale = Number(settings.lengthUnitScale) || 1
+        settings = {
+            ...settings,
+            faceChordTolerance: Math.max(settings.faceChordTolerance ?? settings.linearDeflection, 2e-5 / scale)
+        }
+    }
+    // 3D curve reconstruction uses the first stored seam pcurve. Face construction stores
+    // its upper-U branch first, and UV wire translation translates both occurrences
+    // before the second rebuild. Preserve that rotation when a cut is shifted.
+    const supportU = Math.abs(cut) < 1e-9 ? cut : rightU
+    const parameters = resolveSphericalMeridianParameters(surface, vmin, vmax, settings, supportU, [cut, rightU])
+    if (parameters.length < 2) {
+        return null
+    }
+    const approx = approximateSphericalMeridianCurve(surface, vmin, vmax, settings, supportU)
+    const left = parameters.map((v) => evaluateSphericalMeridianSample(surface, [cut, v], approx, vmin, vmax, supportU))
+    const right = parameters.map((v) => evaluateSphericalMeridianSample(surface, [rightU, v], approx, vmin, vmax, supportU))
+    // Face construction creates the pole vertices with surface point evaluation. When a natural
+    // boundary is shifted, UV wire translation recomputes those shared vertices from
+    // the translated pcurves, independently of the meridian approximation.
+    const unitScale = Number(settings.lengthUnitScale) || 1
+    const workingSurface = { ...surface, origin: surface.origin.map((value) => value * unitScale), radius: surface.radius * unitScale }
+    const vertexU = Math.abs(cut) < 1e-9 ? 0 : rightU
+    for (const [index, v] of [[0, vmin], [left.length - 1, vmax]]) {
+        const point = AnalyticGeometry.evaluateSurface(surface, [vertexU, v]).position
+        WorkingPoint.retain(point, AnalyticGeometry.evaluateSurface(workingSurface, [vertexU, v]).position, unitScale)
+        left[index].position = point
+        right[index].position = point
+    }
+    const outer = [...left, ...right],
+        outerCycle = [...left.map((_, i) => left.length - 1 - i), ...right.map((_, i) => left.length + i)]
+    const inner = boundary.retainedPhysicalChains.flatMap((chain) =>
+        chain.slice(0, -1).map((sample) => ({
+            ...sample,
+            uv: sample.uv.map((value, axis) => value + shift[axis])
+        }))
+    )
+    const outerUvs = outerCycle.map((index) => outer[index].uv)
+    const innerUvs = inner.map((sample) => sample.uv)
+    const ranges = outer.map((sample) => sample.uv)
+    const interior = SphericalTriangles.resolveSurfaceNodeSourceUvs(outerUvs, surface, settings, ranges, [innerUvs])
+    if (!interior) {
+        return null
+    }
+    const geometryScale = SphericalSeam.resolveSeamGeometryScale(surface, ranges, settings)
+    if (!geometryScale) {
+        return null
+    }
+    const registry = createSphericalFrontierRegistry(surface, geometryScale, settings)
+    const full = []
+    /**
+     * Registers one physical pcurve node, retaining the first stored XYZ/UV owner.
+     * @param {object} sample Input sample supplying `uv`.
+     * @returns {unknown} Value produced by the current operation.
+     */
+    function register(sample) {
+        const index = registry.register(
+            sample.uv.map(
+                (value, axis) =>
+                    (value - [geometryScale.rangeU, geometryScale.rangeV][axis][0]) / [geometryScale.deltaU, geometryScale.deltaV][axis]
+            )
+        )
+        if (index === full.length) {
+            full.push(sample)
+        }
+        return index
+    }
+    const outerIndices = outer.map(register)
+    // Mesh generation visits pcurve samples in increasing curve parameter. The edge
+    // orientation reverses each link's direction, independently of link allocation order.
+    const constraints = []
+    for (let index = 1; index < left.length; index++) {
+        constraints.push([outerIndices[index], outerIndices[index - 1]])
+    }
+    for (let index = left.length + 1; index < outer.length; index++) {
+        constraints.push([outerIndices[index - 1], outerIndices[index]])
+    }
+    constraints.push([outerIndices[0], outerIndices[left.length]])
+    constraints.push([outerIndices.at(-1), outerIndices[left.length - 1]])
+    for (const chain of boundary.retainedPhysicalChains) {
+        const reversed = chain[0].parameter > chain.at(-1).parameter
+        const samples = (reversed ? chain.slice().reverse() : chain).map((sample) => ({
+            ...sample,
+            uv: sample.uv.map((value, axis) => value + shift[axis])
+        }))
+        // Mesh generation registers each increasing 3D curve walk before orienting its links.
+        const indices = samples.map(register)
+        for (let index = 1; index < indices.length; index++) {
+            if (indices[index - 1] !== indices[index]) {
+                constraints.push(reversed ? [indices[index], indices[index - 1]] : [indices[index - 1], indices[index]])
+            }
+        }
+    }
+    const uvs = full.map((sample) => sample.uv)
+    const triangulation = StructuredBsplinePolygon.triangulateConstrainedDelaunayPolygon(uvs, interior, {
+        constraintMode: 'replay',
+        retainReplayState: false,
+        geometryScale,
+        constraintEdges: constraints,
+        constraintBoundaryEdges: constraints,
+        boundaryInsertionOrder: 'sum',
+        interiorInsertionOrder: 'sum'
+    })
+
+    const retained = SphericalTriangles.collectReplayNodes(triangulation, full.length)
+    const sample = DelaunayTriangles.buildTrimmedSurfacePolygonSample(surface, face.sameSense, full, retained, null, {
+        triangleOrientation: 'parametric-winding',
+        preserveVertices: true
+    })
+    sample.workingUnitPositions = resolveSphericalTriangulationPoints(surface, full, retained, settings)
+    sample.retainedBoundaryVertexCount = full.length
+    return sample
+}
+
+/**
+ * Creates the UV node registry for a spherical patch.
+ * @param {object} surface Spherical support.
+ * @param {object} geometryScale Range-splitter face basis.
+ * @param {object} settings Working unit and face tolerance.
+ * @returns {object} Coordinate-based frontier registry.
+ */
+function createSphericalFrontierRegistry(surface, geometryScale, settings) {
+    const faceTolerance = Number(settings.faceTolerance) > 0 ? Number(settings.faceTolerance) : 1e-7
+    const radius = surface.radius * (Number(settings.lengthUnitScale) || 1)
+    const ratio = radius > 1e-7 ? faceTolerance / (2 * radius) : 0
+    const resolution = ratio <= 1 ? 2 * InverseTrigonometry.asin(ratio) : 2 * Math.PI
+    const ranges = [geometryScale.rangeU, geometryScale.rangeV]
+    const deltas = [geometryScale.deltaU, geometryScale.deltaV]
+    const tolerances = ranges.map(([first, last]) => Math.max(Math.min(1e-5, 1.1 * resolution), 1e-7 * (last - first)))
+    return createUvNodeRegistry(tolerances[0] / deltas[0], tolerances[1] / deltas[1], {
+        cellSizeU: (14 * tolerances[0]) / deltas[0],
+        cellSizeV: (14 * tolerances[1]) / deltas[1]
+    })
+}
 
 /** Allocates and orients triangles on spherical patches. */
 export class SphericalTriangles {
@@ -260,4 +541,102 @@ export class SphericalTriangles {
 
         return true
     }
+}
+
+/**
+ * Meshes the natural boundary created for a vertex-loop-only spherical face.
+ * Natural boundary insertion delegates to face construction: its
+ * Constant-U isoline circle is one physical meridian with two pcurve occurrences, joined by
+ * degenerate pole edges. Mesh generation registers those occurrences before the
+ * Sphere domain subdivision lattice and Delaun's metric U+V insertion passes.
+ * @param {object} face Source face and orientation.
+ * @param {object} surface Spherical supporting geometry.
+ * @param {object} settings Edge, face and working-unit settings.
+ * @returns {object} Frontier mesh, or an empty unsupported sample.
+ */
+export function sampleFullSphericalVertexLoopFace(face, surface, settings) {
+    const bounds = face?.bounds ?? []
+    if (
+        surface?.type !== 'sphere' ||
+        (face.computedNaturalBoundary !== true &&
+            (!bounds.length || !bounds.every((bound) => bound.loopType === 'vertex' && !bound.edges?.length)))
+    ) {
+        return PlanarGeometry.createEmptySample()
+    }
+
+    const first = -Math.PI / 2
+    const last = Math.PI / 2
+    const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(surface.radius, last - first, EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings))
+    const step = (last - first) / count
+    const parameters = [first]
+    let parameter = first
+    for (let index = 1; index < count; index += 1) {
+        parameter += step
+        parameters.push(parameter)
+    }
+    parameters.push(last)
+    // The meridian at U = 0 is an exact circle. A C1
+    // approximation is needed only when topology repair adds a missing trim meridian.
+    const meridian = { type: 'circle', origin: surface.origin, radius: surface.radius, xAxis: surface.xAxis, yAxis: surface.zAxis }
+    const scale = Number(settings.lengthUnitScale) || 1
+    const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+    const workingMeridian = { ...meridian, origin: workingSurface.origin, radius: workingSurface.radius }
+    const left = parameters.map((v) => ({
+        position: WorkingPoint.retain(AnalyticGeometry.evaluateCirclePoint(meridian, v), AnalyticGeometry.evaluateCirclePoint(workingMeridian, v), scale),
+        uv: [0, v]
+    }))
+    const right = parameters.map((v, index) => ({
+        position: WorkingPoint.copy(left[index].position, left[index].position.slice()),
+        uv: [Math.PI * 2, v]
+    }))
+    // Both pole pcurve representatives survive even though their XYZs coincide.
+    for (const index of [0, parameters.length - 1]) {
+        const position = WorkingPoint.retain(
+            AnalyticGeometry.evaluateSurface(surface, left[index].uv).position,
+            AnalyticGeometry.evaluateSurface(workingSurface, left[index].uv).position,
+            scale
+        )
+        left[index].position = position
+        right[index].position = WorkingPoint.copy(position, position.slice())
+    }
+    const boundary = [...left, ...right]
+    const uvs = boundary.map((sample) => sample.uv)
+    const cycle = [...left.map((_, index) => left.length - 1 - index), ...right.map((_, index) => left.length + index)]
+    const domain = cycle.map((index) => uvs[index])
+    const interior = SphericalTriangles.resolveSurfaceNodeSourceUvs(domain, surface, settings, uvs)
+    const geometryScale = SphericalSeam.resolveSeamGeometryScale(surface, uvs, settings)
+    if (!interior || !geometryScale) {
+        return PlanarGeometry.createEmptySample()
+    }
+    const constraints = []
+    // The meridian is one mesh edge with two pcurves. Mesh generation allocates
+    // both increasing-parameter walks before visiting either pole edge.
+    for (let index = 1; index < left.length; index += 1) {
+        constraints.push([index, index - 1])
+    }
+    for (let index = left.length + 1; index < boundary.length; index += 1) {
+        constraints.push([index - 1, index])
+    }
+    constraints.push([0, left.length])
+    constraints.push([boundary.length - 1, left.length - 1])
+    const triangulation = StructuredBsplinePolygon.triangulateConstrainedDelaunayPolygon(uvs, interior, {
+        constraintMode: 'replay',
+        retainReplayState: false,
+        constraintEdges: constraints,
+        constraintBoundaryEdges: constraints,
+        geometryScale,
+        boundaryInsertionOrder: 'sum',
+        interiorInsertionOrder: 'sum'
+    })
+    const retained = SphericalTriangles.collectReplayNodes(triangulation, boundary.length)
+    const workingUnitPositions = retained.positions.map((uv, index) =>
+        boundary[index]
+            ? WorkingPoint.read(boundary[index].position, scale)
+            : AnalyticGeometry.evaluateSurface(workingSurface, retained.nodeEvaluationUvs[index] ?? uv).position
+    )
+    const sample = DelaunayTriangles.buildTrimmedSurfacePolygonSample(surface, face.sameSense, boundary, retained, null, {
+        triangleOrientation: 'parametric-winding',
+        preserveVertices: true
+    })
+    return { ...sample, workingUnitPositions, retainedBoundaryVertexCount: boundary.length }
 }

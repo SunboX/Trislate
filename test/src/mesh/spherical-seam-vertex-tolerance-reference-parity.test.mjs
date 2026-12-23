@@ -1,6 +1,6 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { DegenerateMeshingEdge } from '../../../src/mesh/sampler/wires/meshing-edge-degeneration.mjs'
+import { DegenerateMeshingEdge } from '../../../src/mesh/sampler/wires/shape-tolerances.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

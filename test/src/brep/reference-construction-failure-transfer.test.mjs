@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { BsplineCurveConstruction } from '../../../src/brep/curves/bspline-curve-construction.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { BsplineCurveConstruction } from '../../../src/brep/curves/curve-transfer.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const reference = createRequire(import.meta.url)(path.resolve(REFERENCE_MODULE))({ print() {}, printErr() {} })

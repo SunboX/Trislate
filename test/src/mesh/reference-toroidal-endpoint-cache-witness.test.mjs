@@ -1,4 +1,4 @@
-import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/circular-pcurve.mjs'
+import { CircularTorusPcurve } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/periodic-pcurve-wire.mjs'
 import { CylinderWirePcurveContext } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve.mjs'
@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
-import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/projection-curve-endpoints.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
+import { evaluateProjectionCurveEndpoints } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /** Suppresses optional reference oracle diagnostics. */

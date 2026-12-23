@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { buildLineRevolutionTrimFixture } from '../helpers/line-revolution-trim-fixture.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { resolveTrimmedRuledAnalyticFaceBoundingBox } from '../../../src/mesh/sampler/ruled-surfaces/ruled-analytic-face-bounding-box.mjs'
+import { resolveTrimmedRuledAnalyticFaceBoundingBox } from '../../../src/mesh/sampler/ruled-surfaces/face-bounds.mjs'
 import { REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const distPromise = createRequire(import.meta.url)(REFERENCE_MODULE)()

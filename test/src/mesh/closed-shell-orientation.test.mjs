@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
-import { isInvertedClosedShell } from '../../../src/mesh/serialization/solid-orientation.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { isInvertedClosedShell } from '../../../src/mesh/serialization/group.mjs'
 
 const corners = [
     [0, 0, 0],

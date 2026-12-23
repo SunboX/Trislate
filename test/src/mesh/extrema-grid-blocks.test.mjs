@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { ExtremaGridBlocks } from '../../../src/brep/surfaces/bspline/extrema/extrema-grid-blocks.mjs'
+import { ExtremaGridBlocks } from '../../../src/brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
 import { SurfaceExtremaGrid } from '../../../src/brep/surfaces/bspline/extrema/extrema-grid.mjs'
 
 /**

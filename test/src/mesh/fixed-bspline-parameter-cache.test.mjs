@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { FixedBsplineParameterCache } from '../../../src/brep/surfaces/bspline/evaluation/fixed-bspline-parameter-cache.mjs'
+import { FixedBsplineParameterCache } from '../../../src/brep/surfaces/bspline/evaluation/basis-evaluation.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -98,7 +98,7 @@ test('preserves exact values while switching between active span maps', () => {
 
 test('keeps a single-entry fast path ahead of nested exact-parameter maps', async () => {
     const source = await readFile(
-        path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/fixed-bspline-parameter-cache.mjs'),
+        path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/basis-evaluation.mjs'),
         'utf8'
     )
 

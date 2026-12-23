@@ -3,7 +3,7 @@ import { PlacementFrames, StepValues } from './shared-utils.mjs'
 import { Vector3 } from '../../brep/placement/vector3-utils.mjs'
 import { SemanticNode } from '../document-model.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
-import { cartesianOperatorPlacement } from '../../brep/placement/cartesian-placement.mjs'
+import { cartesianOperatorPlacement } from '../../brep/placement/transforms.mjs'
 
 /** Resolves STEP length units, angle units, and representation precision. */
 export class StepUnits {

@@ -1,8 +1,7 @@
 import { PlanarMesher } from '../planar-mesher.mjs'
-import { BoundaryConstraintEdges } from '../bspline/polygons/boundary-constraint-edges.mjs'
-import { ReplayTriangleGeometry } from '../bspline/polygons/replay-triangle-utils.mjs'
+import { BoundaryConstraintEdges, ReplayTriangleGeometry } from '../bspline/polygons/boundary-constraint-edges.mjs'
 import { DelaunayTriangles } from '../bspline/polygons/triangle-cleanup.mjs'
-import { IndexedEdgeCandidateQueue } from '../triangulation/indexed-edge-candidate-queue.mjs'
+import { IndexedEdgeCandidateQueue } from '../triangulation/frontier.mjs'
 import { MutableTriangleEdgeIndex } from '../triangulation/mutable-triangle-edge-index.mjs'
 
 /** Restores planar constraints in the mesh with deterministic ordered link edits. */

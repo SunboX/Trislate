@@ -1,4 +1,4 @@
-import { EllipseExtrema } from '../../../src/brep/surfaces/analytic/conics/ellipse-extrema.mjs'
+import { EllipseExtrema } from '../../../src/brep/surfaces/analytic/conics.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 

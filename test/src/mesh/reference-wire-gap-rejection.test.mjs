@@ -4,10 +4,10 @@ import path from 'node:path'
 import test from 'node:test'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { PcurveWireHealing } from '../../../src/mesh/sampler/pcurves/wire-healing.mjs'
 import { insertDegeneratedSurfaceWireEdges } from '../../../src/mesh/sampler/wires/degenerated-surface-wire-edges.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 /**

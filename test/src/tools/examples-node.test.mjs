@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { ReadFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const examples = path.join(root, 'examples/node')

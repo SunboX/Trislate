@@ -1,5 +1,5 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
-import { RuledBoundarySampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/loop-and-edge-sampling.mjs'
+import { RuledBoundarySampling } from '../../../src/mesh/sampler/ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { SemanticDocumentBuilder } from '../../../src/assembly/semantic-builder/core.mjs'
 import assert from 'node:assert/strict'

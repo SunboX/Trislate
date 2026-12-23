@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadFile, ReadStepFile } from '../../../src/index.mjs'
+import { ReadFile } from '../../../src/api/read-file.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildFiniteExtrusionFixture } from '../helpers/finite-extrusion-fixture.mjs'
 import { createPlanarWireFixture } from '../helpers/planar-wire-fixture.mjs'
 import { buildRepeatedStepInstanceFixture } from '../helpers/repeated-step-instance-fixture.mjs'

@@ -1,9 +1,8 @@
-import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { BoundaryConstraintEdges, ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
 import { buildCircleSelector } from '../helpers/circle-selector.mjs'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
-import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/replay-state-export.mjs'
-import { ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/replay-state-link-index.mjs'
+import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'
 import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
 import test from 'node:test'
@@ -162,7 +161,7 @@ test('rebuilds derived replay lookup after empty creation, clone, and remap', as
     assert.match(insertionSource.slice(cloneStart, cloneEnd), /ReplayLinkIndex\.rebuild\s*\(clonedState\)/)
 
     const remapSource = await readFile(
-        path.join(repoRoot, 'src/mesh/sampler/bspline/polygons/compacted-replay-remap.mjs'),
+        path.join(repoRoot, 'src/mesh/sampler/bspline/polygons/link-replay.mjs'),
         'utf8'
     )
     const remapStart = remapSource.indexOf('static apply')
@@ -232,7 +231,7 @@ test('replay-state remapping consumes the position compaction index without resc
         'utf8'
     )
     const remapModuleSource = await readFile(
-        path.join(repoRoot, 'src/mesh/sampler/bspline/polygons/compacted-replay-remap.mjs'),
+        path.join(repoRoot, 'src/mesh/sampler/bspline/polygons/link-replay.mjs'),
         'utf8'
     )
     const remapStart = remapModuleSource.indexOf('static apply')
@@ -354,7 +353,7 @@ test('attaches replay triangles without transient mapped edge arrays', async () 
     const startIndex = source.indexOf('static addTriangleFromNodes')
 
     assert.ok(startIndex >= 0, 'Expected replay triangle attachment functions')
-    // State exporters live in replay-state-export.mjs; attachment helpers end this module.
+    // The attachment helpers are the last methods of this module.
     const attachmentSource = source.slice(startIndex)
     assert.match(attachmentSource, /ReplayTriangles\.addTriangleFromEdgeValues\s*\(/)
     assert.doesNotMatch(attachmentSource, /edgeInfos\s*=\s*\[/)

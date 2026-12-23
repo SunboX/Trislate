@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { writeCartesianCubic } from '../../../src/brep/surfaces/bspline/curves/cartesian-cubic.mjs'
+import { writeCartesianCubic } from '../../../src/brep/surfaces/bspline/curves/curve-cache-evaluation.mjs'
 
 /**
  * Evaluates one cubic span with the general triangular B-spline evaluation scheme.

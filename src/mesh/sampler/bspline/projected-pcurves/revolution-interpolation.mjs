@@ -1,20 +1,358 @@
-import { RevolutionBoundaryIso } from './endpoints/revolution-boundary-iso.mjs'
-import { DegeneratePcurveSamples } from './projected-degenerate-samples.mjs'
-import { ProjectionCurveSamples } from './projection-curve-samples.mjs'
+import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
+import { ConeRange } from '../../bands/conical/cone-range.mjs'
+import { BsplineRevolution } from '../../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { BsplineSurface } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation.mjs'
+import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
+import { RevolutionBoundaryIso, unwrapRevolutionEndpointProbes, checkProjectedEndpointLineSamples } from './endpoints/line-check.mjs'
+import { ProjectionCurveSamples, normalizeClosedProjectionWalk } from './extrusion-projection.mjs'
 import { StraightPcurve } from './straight-pcurve.mjs'
 import { PcurveInterpolation } from './pcurve-interpolation.mjs'
-import { unwrapRevolutionEndpointProbes } from './endpoints/revolution-probes.mjs'
-import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
+import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { PcurveProjectionWalk } from './interpolation-band-matrix.mjs'
 import { ProjectionGeometry } from './derivative-state.mjs'
-import { PeriodicUv } from '../../periodic/uv-coordinates.mjs'
+import { PeriodicUv } from '../../periodic/wire-domain.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
-import { checkProjectedEndpointLineSamples } from './endpoints/line-check.mjs'
-import { correctProjectedCurveExtremities } from './projected-extremity-correction.mjs'
-import { normalizeClosedProjectionWalk } from './closed-projection-walk.mjs'
-import { resolveTransferredLineDirection } from '../../../../brep/transfer/line-direction.mjs'
+import { resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { registerProjectionSurface } from '../../../../brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
+
+/** Projects degenerate curves and collects corresponding surface singularities. */
+export class DegeneratePcurveSamples {
+    /**
+     * Unclamped surface point evaluation options shared by every evaluation in this class. The surface
+     * evaluators only read `clampUv`, so one frozen record replaces a per-call literal.
+     * @type {Readonly<{clampUv: false}>}
+     */
+    static #UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
+
+    /**
+     * Applies projection at a surface singularity on both ends of a projected sample walk.
+     *
+     * The solver first projects every source point, then repairs samples that lie on a collapsed surface
+     * iso by copying the free UV coordinate from the first neighboring non-degenerate sample. This is
+     * observable even for a single singular endpoint because its small projected residual participates
+     * in later classifier and Delaunay predicates.
+     *
+     * @param {object} surface Hosting B-spline or conical surface in working units.
+     * @param {object} curve Source curve in working units.
+     * @param {{parameter: number, uv: number[]}[]} samples Projected UV samples.
+     * @param {{modelPrecision?: number}} [options={}] Projection options.
+     * @returns {void}
+     * @internal
+     */
+    static projectSamples(surface, curve, samples, options = {}) {
+        if ((samples?.length ?? 0) < 2) {
+            return
+        }
+
+        DegeneratePcurveSamples.#projectDegeneratedCurveOnSurfaceEnd(surface, curve, samples, 0, 1, options)
+        DegeneratePcurveSamples.#projectDegeneratedCurveOnSurfaceEnd(surface, curve, samples, samples.length - 1, -1, options)
+    }
+
+    /**
+     * Collects collapsed surface boundaries in order of increasing gap.
+     * @param {object} surface Support surface descriptor for this operation with `radius`, `semiAngle`, `uDomain`.
+     * @param {number} precision Coincidence threshold in the current coordinate space.
+     * @returns {{ freeAxis: number, position: unknown, fixedValue: unknown, gapSquared: number }[]} Projected surface singularities.
+     */
+    static collectProjectedSurfaceSingularities(surface, precision) {
+        if (surface.type === 'sphere') {
+            // Visit the north pole before the south pole. Use the face projection
+            // tolerance to include nearby endpoints.
+            return [Math.PI / 2, -Math.PI / 2].map((v) => ({
+                freeAxis: 0,
+                position: AnalyticGeometry.evaluateSurface(surface, [0, v]).position,
+                fixedValue: v,
+                gapSquared: 0
+            }))
+        }
+        // The cone apex is a collapsed constant-V isoline even when the
+        // natural V domain is unbounded.
+        if (surface.type === 'cone') {
+            const v = -surface.radius / Trigonometry.sin(surface.semiAngle)
+            const position = ConeRange.evaluatePoint(surface, [0, v])
+            return [{ freeAxis: 0, position, fixedValue: v, gapSquared: 0 }]
+        }
+        const domains = [surface?.uDomain, surface?.vDomain]
+        const singularities = []
+        for (let fixedAxis = 0; fixedAxis < 2; fixedAxis += 1) {
+            const fixedDomain = domains[fixedAxis]
+            const freeDomain = domains[1 - fixedAxis]
+            if (!Array.isArray(fixedDomain) || !Array.isArray(freeDomain)) {
+                continue
+            }
+            for (const fixed of fixedDomain) {
+                /**
+                 * Evaluates one boundary sample without clamping an already transferred UV.
+                 * @param {number} parameter Parameter on the input curve, in its own parameterization.
+                 * @returns {unknown} Value produced by the current operation.
+                 */
+                const at = (parameter) =>
+                    DegeneratePcurveSamples.#evaluateDegenerateSurfacePoint(surface, fixedAxis === 0 ? [fixed, parameter] : [parameter, fixed])
+                const first = at(freeDomain[0])
+                const last = at(freeDomain[1])
+                const position = at((freeDomain[0] + freeDomain[1]) / 2)
+                const gapSquared = Math.max(
+                    DegeneratePcurveSamples.#squaredPointDistance(first, last),
+                    DegeneratePcurveSamples.#squaredPointDistance(position, first),
+                    DegeneratePcurveSamples.#squaredPointDistance(position, last)
+                )
+                if (gapSquared <= precision * precision) {
+                    singularities.push({ freeAxis: 1 - fixedAxis, position, fixedValue: fixed, gapSquared })
+                }
+            }
+        }
+        singularities.sort((first, second) => first.gapSquared - second.gapSquared)
+        return singularities
+    }
+
+    /**
+     * Repairs one end of a projected walk when it lies on a collapsed surface iso.
+     *
+     * @param {object} surface Hosting B-spline or conical surface in working units.
+     * @param {object} curve Source curve in working units.
+     * @param {{parameter: number, uv: number[]}[]} samples Projected UV samples.
+     * @param {number} endpointIndex Endpoint sample index.
+     * @param {1|-1} step Walk direction toward the sample interior.
+     * @param {{modelPrecision?: number}} options Projection options.
+     * @returns {void}
+     * @private
+     */
+    static #projectDegeneratedCurveOnSurfaceEnd(surface, curve, samples, endpointIndex, step, options) {
+        const endpoint = samples[endpointIndex]
+        const precision = Math.max(Number(options?.modelPrecision) || 0, 1e-7)
+        const singularity = DegeneratePcurveSamples.#resolveProjectedEndpointSingularity(
+            surface,
+            DegeneratePcurveSamples.#evaluateSourcePoint(curve, endpoint.parameter),
+            endpoint.uv,
+            precision
+        )
+        if (!singularity) {
+            return
+        }
+        const { freeAxis, position: singularPoint } = singularity
+        const precisionSquared = precision * precision
+        let neighborIndex = endpointIndex + step
+        while (neighborIndex >= 0 && neighborIndex < samples.length) {
+            const neighbor = samples[neighborIndex]
+            const curvePoint = DegeneratePcurveSamples.#evaluateSourcePoint(curve, neighbor.parameter)
+            const surfacePoint = DegeneratePcurveSamples.#evaluateDegenerateSurfacePoint(surface, neighbor.uv)
+            if (
+                DegeneratePcurveSamples.#squaredPointDistance(singularPoint, curvePoint) > precisionSquared &&
+                DegeneratePcurveSamples.#squaredPointDistance(singularPoint, surfacePoint) > precisionSquared
+            ) {
+                break
+            }
+            neighborIndex += step
+        }
+        if (neighborIndex < 0 || neighborIndex >= samples.length) {
+            const first = samples[0].uv[freeAxis]
+            const last = samples.at(-1).uv[freeAxis]
+            for (let index = 0; index < samples.length; index += 1) {
+                samples[index].uv[freeAxis] = (first * (samples.length - 1 - index) + last * index) / (samples.length - 1)
+            }
+            return
+        }
+
+        const retainedCoordinate = samples[neighborIndex].uv[freeAxis]
+        for (let sampleIndex = neighborIndex - step; sampleIndex !== endpointIndex - step; sampleIndex -= step) {
+            samples[sampleIndex].uv[freeAxis] = retainedCoordinate
+        }
+    }
+
+    /**
+     * Selects the closest eligible boundary point in 3D for singular endpoint repair.
+     *
+     * @param {object} surface Hosting B-spline or conical surface.
+     * @param {number[]} point Original 3D curve endpoint.
+     * @param {number[]} uv Projected endpoint UV.
+     * @param {number} precision Working tolerance.
+     * @returns {{freeAxis: number, position: number[]}|null} Closest eligible singularity.
+     * @private
+     */
+    static #resolveProjectedEndpointSingularity(surface, point, uv, precision) {
+        const singularities = DegeneratePcurveSamples.collectProjectedSurfaceSingularities(surface, precision)
+        let selected = null
+        let minimum = Infinity
+        for (const singularity of singularities) {
+            let distance = DegeneratePcurveSamples.#squaredPointDistance(singularity.position, point)
+            if (distance > precision * precision) {
+                distance = Math.min(distance, DegeneratePcurveSamples.#squaredPointDistance(singularity.position, DegeneratePcurveSamples.#evaluateDegenerateSurfacePoint(surface, uv)))
+            }
+            if (distance <= precision * precision && distance < minimum) {
+                selected = singularity
+                minimum = distance
+            }
+        }
+        return selected
+    }
+
+    /**
+     * Evaluates the surface at the projected UV without clamping the parameters again.
+     * @param {object} surface Support surface descriptor for this operation with `basisCurve`.
+     * @param {number[]} uv Point in the support surface’s UV parameter space.
+     * @returns {unknown} Value produced by the current degenerate surface point.
+     */
+    static #evaluateDegenerateSurfacePoint(surface, uv) {
+        if (surface.type === 'cone') {
+            return ConeRange.evaluatePoint(surface, uv)
+        }
+        if (surface.type === 'sphere') {
+            return AnalyticGeometry.evaluateSurface(surface, uv).position
+        }
+        if (surface.type === 'surface_of_revolution') {
+            return surface.basisCurve?.type === 'bspline_curve'
+                ? BsplineRevolution.evaluateParametricPosition(surface, uv)
+                : AnalyticGeometry.evaluateSurface(surface, uv).position
+        }
+        return (
+            CachedSurfaceEvaluation.evaluateCachedPoint(surface, uv, DegeneratePcurveSamples.#UNCLAMPED_SURFACE_VALUE) ?? BsplineSurface.evaluatePoint(surface, uv, DegeneratePcurveSamples.#UNCLAMPED_SURFACE_VALUE)
+        )
+    }
+
+    /**
+     * Evaluates the original transferred curve before any singular-parameter repair.
+     * @param {object} curve Curve descriptor with the parameterization used by this operation.
+     * @param {number} parameter Parameter on the input curve, in its own parameterization.
+     * @returns {number[]} Source point.
+     */
+    static #evaluateSourcePoint(curve, parameter) {
+        return curve.type === 'bspline_curve' ? BsplineCurve.evaluateParametricPosition(curve, parameter) : CurveGeometry.evaluatePoint(curve, parameter)
+    }
+
+    /**
+     * Computes squared 3D distance in component order.
+     * @param {number[]} first First sequence in the calculation.
+     * @param {number[]} second Second sequence in the calculation.
+     * @returns {number} Value.
+     */
+    static #squaredPointDistance(first, second) {
+        const delta = first.map((value, axis) => value - second[axis])
+        return delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]
+    }
+}
+
+/**
+ * Applies projection endpoint correction after the dense walk.
+ * Unlike projection at a surface singularity, this pass uses each transferred vertex's tolerance,
+ * then intersects successive projected chords with the endpoint's fixed-coordinate iso.
+ * @param {object} surface Working support with its natural parameter domains.
+ * @param {object} curve Transferred 3D curve.
+ * @param {object[]} samples Mutable parameter/UV walk.
+ * @param {object} options Projection and vertex tolerances.
+ * @param {function(number[],number[]):number[]} project Continued surface projection.
+ * @returns {void}
+ */
+function correctProjectedCurveExtremities(surface, curve, samples, options, project) {
+    if (samples.length < 3) {
+        return
+    }
+    const singularities = DegeneratePcurveSamples.collectProjectedSurfaceSingularities(surface, 1e-7)
+    for (const singularity of singularities) {
+        for (const [endpoint, direction] of [
+            [0, 1],
+            [samples.length - 1, -1]
+        ]) {
+            const point = value(curve, samples[endpoint].parameter)
+            const delta = point.map((v, axis) => v - singularity.position[axis])
+            const tolerance = options.computedProjectionEndpointTolerances?.[endpoint === 0 ? 0 : 1] ?? 1e-7
+            if (Math.sqrt(delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]) > tolerance) {
+                continue
+            }
+            const free = singularity.freeAxis,
+                fixed = 1 - free
+            const end = samples[endpoint].uv,
+                finish = end[fixed]
+            let first = samples[endpoint + 2 * direction].uv.slice()
+            let second = samples[endpoint + direction].uv.slice()
+            let firstParameter = samples[endpoint + 2 * direction].parameter
+            let secondParameter = samples[endpoint + direction].parameter
+            const endParameter = samples[endpoint].parameter
+            if ((singularity.fixedValue > finish && second[fixed] > finish) || (singularity.fixedValue < finish && second[fixed] < finish)) {
+                continue
+            }
+            if (Math.abs(end[free] - second[free]) <= 2 * Math.abs(second[free] - first[free])) {
+                continue
+            }
+            let result = end.slice()
+            result[free] = second[free]
+            for (;;) {
+                if (Math.abs(second[fixed] - finish) <= 2e-9) {
+                    break
+                }
+                const delta = second.map((v, axis) => v - first[axis])
+                const square = delta[0] * delta[0] + delta[1] * delta[1]
+                if (square <= 1e-32) {
+                    break
+                }
+                const magnitude = Math.sqrt(square)
+                const chordDirection = delta.map((v) => v / magnitude)
+                const isoDirection = free === 0 ? [1, 0] : [0, 1]
+                result = intersectLines(end, isoDirection, first, chordDirection) ?? result
+                const previous = first
+                first = second
+                firstParameter = secondParameter
+                secondParameter = (firstParameter + endParameter) / 2
+                if (Math.abs(secondParameter - firstParameter) <= 2e-9) {
+                    break
+                }
+                second = project(value(curve, secondParameter), first).slice()
+                const periodic = [surface.uPeriodic, surface.vPeriodic]
+                for (let axis = 0; axis < 2; axis += 1) {
+                    if (!periodic[axis]) {
+                        continue
+                    }
+                    const domain = axis === 0 ? surface.uDomain : surface.vDomain
+                    const period = domain[1] - domain[0]
+                    while (second[axis] < first[axis] - period / 2) {
+                        second[axis] += period
+                    }
+                    while (second[axis] > first[axis] + period / 2) {
+                        second[axis] -= period
+                    }
+                }
+                if (Math.abs(second[free] - first[free]) > 2 * Math.abs(first[free] - previous[free])) {
+                    break
+                }
+            }
+            samples[endpoint].uv = result
+        }
+    }
+}
+
+/**
+ * Evaluates the supporting 3D curve without clamping its transferred interval.
+ * @param {object} curve Curve descriptor with the parameterization used by this operation.
+ * @param {number} parameter Parameter on the input curve, in its own parameterization.
+ * @returns {number[]} Value.
+ */
+function value(curve, parameter) {
+    return curve.type === 'bspline_curve' ? BsplineCurve.evaluateParametricPosition(curve, parameter) : CurveGeometry.evaluatePoint(curve, parameter)
+}
+
+/**
+ * Computes the intersection of two unbounded lines using the second line's parameter.
+ * @param {unknown[]} first First sequence in the calculation.
+ * @param {number[]} firstDirection First direction used by the operation.
+ * @param {unknown[]} second Second sequence in the calculation.
+ * @param {unknown[]} secondDirection Second direction used by the operation.
+ * @returns {unknown} Value produced by the current operation.
+ */
+function intersectLines(first, firstDirection, second, secondDirection) {
+    const [x1, y1] = firstDirection,
+        [x2, y2] = secondDirection
+    const dx = second[0] - first[0],
+        dy = second[1] - first[1]
+    const determinant = y1 * x2 - x1 * y2
+    // Angular tolerance shared with curve intersection transition classification.
+    if (Math.abs(determinant) < 1e-15) {
+        return null
+    }
+    const v = (dy * x1 - dx * y1) / determinant
+    return second.map((coordinate, axis) => coordinate + v * secondDirection[axis])
+}
 
 /** Constructs the working revolved surface and interpolates its projected pcurve. */
 export class RevolutionPcurveInterpolation {

@@ -1,22 +1,401 @@
-import { ClosedCircleSurfaceSegments } from '../../geometry/closed-circle-surface-segments.mjs'
-import { TorusSeamCurve } from './pcurves/seam-curve.mjs'
-import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { EdgeSampleChainUtils, CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
+import { CircularTorusPcurve, ComposedTorusPcurves, TorusPcurveWire, TorusSeamCurve } from './pcurves/periodic-pcurve-wire.mjs'
+import { TorusFacePcurveContext } from './pcurves/face-pcurve-context.mjs'
+import { TorusSeamPlacement, selectToroidalMissingSeam, sampleSplitToroidalCircle } from './missing-seam.mjs'
+import { PeriodicReplacementRange, PeriodicCircleSeam } from '../../periodic/seam-edge-sampling.mjs'
+import { RuledEdgeSampling, RuledWireLoops } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
+import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
+import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { sampleProjectedLineEdge } from '../../sampling/projected-line-samples.mjs'
+import { ClosedCircleSurfaceSegments } from '../../geometry/closed-circles.mjs'
+import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
 import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { TorusPcurveWire } from './pcurves/periodic-pcurve-wire.mjs'
-import { TorusRangeReplay } from './range-replay.mjs'
-import { TorusPeriodicSampling } from './periodic-sample-utils.mjs'
+import { TorusRangeReplay, buildWorkingToroidalSurface } from './periodic-latitude-band.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
-import { collectTriangulationNodes } from '../../triangulation/triangulation-commit.mjs'
-import { reverseTriangleWinding } from '../../periodic/band-indexed-sample.mjs'
-import { buildComposedToroidalWire } from './composed-wire.mjs'
-import { resolveFullPeriodToroidalBandWithInnerLoopConfig } from './periodic-inner-wire-config.mjs'
-import { sampleComposedToroidalEdge } from './companion-edge-sampling.mjs'
-import { buildWorkingToroidalSurface } from './polygon-sample.mjs'
+import { collectTriangulationNodes } from '../../triangulation/frontier.mjs'
+import { reverseTriangleWinding } from '../../periodic/surface-bands.mjs'
+import { PlanarMesher } from '../../planar-mesher.mjs'
+import { BoundaryRangeSplitter } from '../../bands/boundary-params-range-splitter.mjs'
+import { SphericalCaps } from '../../sphere/patches/single-circle-caps.mjs'
+import { TorusStoredWire } from './pcurves/stored-pcurve-wire.mjs'
+import { AnalyticWireReplay } from '../../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
+import { BsplineSurfaceWire } from '../../ruled-surfaces/boundaries/bspline-surface-wire.mjs'
+import { SphericalSeam } from '../../sphere/patches/boundaries/periodic-seams.mjs'
+import { SphericalTriangles } from '../../sphere/patches/triangles.mjs'
+import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
+import { PeriodicUv } from '../../periodic/wire-domain.mjs'
+import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
+import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
+import { sampleRevolutionTrimFrontier } from '../../bands/revolution-frontier.mjs'
+import { sampleBsplineTrimControlReplay, sampleTrimmedSurfaceUvGrid } from '../../bspline/trim-control-replay.mjs'
+import { sampleMixedBoundarySphericalCapPatch } from '../../sphere/patches/wire-pcurves.mjs'
+
+/** Evaluates periodic torus samples and places them in the working chart. */
+class TorusPeriodicSampling {
+    /**
+     * Normalizes a torus U parameter into the primary full period.
+     *
+     * @param {number} value Raw U parameter.
+     * @returns {number} Normalized U parameter.
+     * @internal
+     */
+    static normalizeUToFullPeriod(value) {
+        let normalized = value % TAU
+        if (normalized < 0) {
+            normalized += TAU
+        }
+        return normalized
+    }
+
+    /**
+     * Builds one evaluated torus sample.
+     *
+     * @param {object} surface Toroidal surface descriptor.
+     * @param {number[]} uv Surface UV parameter.
+     * @returns {{position: number[], uv: number[]}} Surface sample.
+     * @internal
+     */
+    static buildSample(surface, uv) {
+        return {
+            uv,
+            position: AnalyticGeometry.evaluateSurface(surface, uv).position
+        }
+    }
+
+    /**
+     * Reads the V extent of a fixed frontier once for every node projected onto its chart.
+     * The extent depends only on the frontier, so callers projecting many triangulation
+     * nodes reuse it instead of rescanning every boundary UV per node.
+     *
+     * @param {number[][]} boundaryUvs Frontier UVs in the working chart.
+     * @returns {[number, number]} Minimum and maximum V; an empty frontier yields [Infinity, -Infinity].
+     * @internal
+     */
+    static resolveBoundaryVRange(boundaryUvs) {
+        const allVValues = boundaryUvs.map((candidate) => candidate[1])
+        return [Math.min(...allVValues), Math.max(...allVValues)]
+    }
+
+    /**
+     * Resolves a stable UV for a triangulated torus position against a precomputed frontier V extent.
+     * The principal V branch is preferred, then one period above and one below, matching the
+     * first candidate that lies within the frontier extent widened by 1e-8 radians.
+     *
+     * @param {object} surface Toroidal surface descriptor.
+     * @param {number[]} position Surface position.
+     * @param {[number, number]} vRange Frontier V extent from `resolveBoundaryVRange`.
+     * @returns {number[]} Surface UV parameter.
+     * @internal
+     */
+    static projectPositionToUvInVRange(surface, position, vRange) {
+        const uv = TorusPeriodicSampling.#projectPointToUv(surface, position)
+        const u = TorusPeriodicSampling.normalizeUToFullPeriod(uv[0])
+        const [vMin, vMax] = vRange
+        const vCandidates = [uv[1], uv[1] + TAU, uv[1] - TAU]
+        const v = vCandidates.find((candidate) => candidate >= vMin - 1e-8 && candidate <= vMax + 1e-8) ?? uv[1]
+        return [u, v]
+    }
+
+    /**
+     * Projects a world point to torus UV parameters.
+     *
+     * @param {object} surface Toroidal surface descriptor.
+     * @param {number[]} position Surface position.
+     * @returns {number[]} Surface UV parameter.
+     * @private
+     */
+    static #projectPointToUv(surface, position) {
+        const relative = [position[0] - surface.origin[0], position[1] - surface.origin[1], position[2] - surface.origin[2]]
+        const x = relative[0] * surface.xAxis[0] + relative[1] * surface.xAxis[1] + relative[2] * surface.xAxis[2]
+        const y = relative[0] * surface.yAxis[0] + relative[1] * surface.yAxis[1] + relative[2] * surface.yAxis[2]
+        const z = relative[0] * surface.zAxis[0] + relative[1] * surface.zAxis[1] + relative[2] * surface.zAxis[2]
+        const u = Math.atan2(y, x)
+        const radial = Math.hypot(x, y) - surface.majorRadius
+        return [u < 0 ? u + TAU : u, Math.atan2(z, radial)]
+    }
+}
+
+const TAU = Math.PI * 2
+
+/**
+ * Allocates physical torus polygons after shape traversal ordering and mesh repair.
+ * Material chains are oriented with the face interior on their left; numeric
+ * parameters retain each underlying 3D curve's independent storage direction.
+ * @param {{samples: object[], identity: object}[]} occurrences Physical pcurve occurrences.
+ * @returns {object} Classifier, allocated frontier, and directed constraints.
+ */
+function buildComposedToroidalWire(occurrences) {
+    const chains = occurrences.map((entry) => entry.samples)
+    const ordered = EdgeSampleChainUtils.orderConnectedWire(chains)
+    if (ordered.length !== chains.length) {
+        return { classifierLoop: [], frontierLoop: [], constraintEdges: [], boundaryConstraintEdges: [] }
+    }
+    const order = ordered.map((entry) => entry.sourceIndex)
+    const reversedBySource = new Map(
+        ordered.map((entry) => [entry.sourceIndex, entry.samples[0].parameter > entry.samples.at(-1).parameter])
+    )
+    // Curve tessellation stores every pcurve polygon in 3D curve parameter order,
+    // independently of the wire occurrence orientation used by wire order check.
+    const stored = ordered.map((entry) => ({
+        ...entry,
+        samples: reversedBySource.get(entry.sourceIndex) ? entry.samples.toReversed() : entry.samples
+    }))
+    const healed = EdgeSampleChainUtils.healOrderedWire(stored)
+    const bySource = new Map(healed.map((entry) => [entry.sourceIndex, entry.samples]))
+    const classifierLoop = healed.flatMap((entry) =>
+        (reversedBySource.get(entry.sourceIndex) ? entry.samples.toReversed() : entry.samples).slice(0, -1)
+    )
+    const frontierLoop = []
+    const constraintEdges = []
+    const boundaryConstraintEdges = []
+    const visited = new Set()
+    for (const sourceIndex of order) {
+        const identity = occurrences[sourceIndex].identity
+        if (visited.has(identity)) {
+            continue
+        }
+        visited.add(identity)
+        // Mesh generation visits both pcurves of a shared seam together.
+        for (const index of order.filter((index) => occurrences[index].identity === identity)) {
+            const samples = bySource.get(index)
+            const reversed = reversedBySource.get(index)
+            const stored = samples
+            const nodes = stored.map((sample) => {
+                let node = frontierLoop.findIndex((entry) => Math.hypot(entry.uv[0] - sample.uv[0], entry.uv[1] - sample.uv[1]) <= 1e-9)
+                if (node < 0) {
+                    node = frontierLoop.length
+                    frontierLoop.push(sample)
+                }
+                return node
+            })
+            for (let offset = 1; offset < nodes.length; offset += 1) {
+                const link = [nodes[offset - 1], nodes[offset]]
+                constraintEdges.push(link)
+                boundaryConstraintEdges.push(reversed ? link.toReversed() : link)
+            }
+        }
+    }
+    return {
+        classifierLoop,
+        frontierLoop,
+        constraintEdges,
+        boundaryConstraintEdges,
+        ...(globalThis.process?.env?.DEBUG_TORUS_REPLAY_FACE_ID ? { debugWorkingChains: stored.map((entry) => entry.samples) } : {})
+    }
+}
+
+const PARAMETRIC_COINCIDENCE_TOLERANCE = 1e-9
+// Line-line intersection's determinant threshold.
+const LINE_ANGULAR_TOLERANCE = 1e-15
+
+/**
+ * Resolves a toroidal face bounded by a U-open complete latitude and a companion wire.
+ * The domain comes from STEP's oriented working pcurves before tessellation.
+ * @param {object} face Face descriptor.
+ * @param {object} surface Toroidal surface.
+ * @param {object} settings Working units and shared owner records.
+ * @returns {object|null} Oriented physical occurrences and the curve used by the two seam pcurves.
+ */
+export function resolveFullPeriodToroidalBandWithInnerLoopConfig(face, surface, settings) {
+    if (surface?.type !== 'torus' || face?.bounds?.length !== 2) {
+        return null
+    }
+    const wires = TorusFacePcurveContext.buildProjectedPcurveWires(face, surface, settings)
+    const selection = selectToroidalMissingSeam(wires)
+    if (!selection) {
+        return null
+    }
+    const vBounds = wires.map((wire) => TorusFacePcurveContext.wireBounds(wire.chains)[1])
+    const placement = TorusSeamPlacement.resolveTorusWirePlacement(wires, vBounds)
+    if (!placement) {
+        return null
+    }
+    const { fullWireIndex, companionWireIndex, seamU } = selection
+    const full = wires[fullWireIndex].chains[0]
+    const companion = wires[companionWireIndex].chains
+    const fullShift = placement.shifts[fullWireIndex]
+    const companionShift = placement.shifts[companionWireIndex]
+    const companionBounds = vBounds[companionWireIndex]
+    const fullV = TorusPcurveWire.intersectLatitudeAtSeam(full, seamU, fullShift)
+    const fullIsUpper = fullV > 0.5 * (companionBounds[0] + companionBounds[1]) + companionShift
+    const outerV = companionBounds[fullIsUpper ? 0 : 1] + companionShift
+    let companionV = resolveToroidalClosingRailV(companion, seamU, companionShift) ?? outerV
+    if (selection.sourceWireIndex === companionWireIndex || selection.foundCommonU) {
+        companionV = clipSeamToToroidalCompanion(companion, seamU, companionV, companionShift, fullIsUpper)
+    }
+    const first = Math.min(companionV, fullV)
+    const last = Math.max(companionV, fullV)
+    if (!(last > first)) {
+        return null
+    }
+    const seamRange = PeriodicReplacementRange.copyEdgeReplacementRange(first, last, first, last)
+    const contacts = fullWireIndex === 0 ? [fullV, companionV] : [companionV, fullV]
+    const patch = ComposedTorusPcurves.composeToroidalPcurves(wires, seamU, seamRange, contacts, placement)
+    if (!patch) {
+        return null
+    }
+    return { ...patch, seamU, seamRange, seamCurveU: patch.curveOrigin[0] }
+}
+
+/**
+ * Clips the inserted seam to the companion wire. Wire splitting along a line retains the end
+ * of a coincident segment in its intersection events. The line intersection routine averages
+ * the incident pcurve representatives only for an ordinary junction on the cut.
+ * @param {object[]} chains Ordered companion wire in its projected parameter chart.
+ * @param {number} seamU Longitude of the cutting line.
+ * @param {number} lowerV Start of the band.
+ * @param {number} shiftV Translation applied by missing seam repair.
+ * @param {boolean} fullIsUpper Whether material lies above the companion.
+ * @returns {number} First V of the created seam segment.
+ */
+function clipSeamToToroidalCompanion(chains, seamU, lowerV, shiftV, fullIsUpper) {
+    let lower
+    for (let index = 0; index < chains.length; index += 1) {
+        const previous = chains[(index + chains.length - 1) % chains.length]
+        const current = chains[index]
+        let junctionV
+        for (const [chain, sample, otherEnd] of [[previous, previous.at(-1), previous[0]], [current, current[0], current.at(-1)]]) {
+            const cutU = seamU + TAU * Math.round((sample.uv[0] - seamU) / TAU)
+            if (Math.abs(sample.uv[0] - cutU) >= PARAMETRIC_COINCIDENCE_TOLERANCE) {
+                continue
+            }
+            const pcurve = chain.pcurve
+            const v =
+                shiftV && pcurve.origin ? pcurve.origin[1] + shiftV + sample.parameter * pcurve.direction[1] : sample.uv[1] + shiftV
+            if (pcurve.direction) {
+                // Use the parameter tolerance as a lower bound for intersections. Parallel
+                // lines compare origins. Otherwise test both trim ends
+                // against the same cutting line.
+                const overlap =
+                    Math.abs(pcurve.direction[0]) < LINE_ANGULAR_TOLERANCE
+                        ? Math.abs(pcurve.origin[0] - cutU) <= PARAMETRIC_COINCIDENCE_TOLERANCE
+                        : Math.abs(otherEnd.uv[0] - cutU) < PARAMETRIC_COINCIDENCE_TOLERANCE
+                if (overlap) {
+                    junctionV = v
+                    break
+                }
+            }
+            junctionV = junctionV === undefined ? v : 0.5 * (junctionV + v)
+        }
+        if (junctionV !== undefined) {
+            lower = lower === undefined ? junctionV : (fullIsUpper ? Math.max : Math.min)(lower, junctionV)
+        }
+    }
+    return lower ?? lowerV
+}
+
+/**
+ * Resolves the seam intersection latitude from its stored circle pcurve rather than XYZ reprojection.
+ * @param {object[]} chains Retained companion pcurve chains after wire repair.
+ * @param {number} seamU Retained full-circle origin.
+ * @param {number} shiftV Translation applied to this pcurve before intersection.
+ * @returns {number|null} Exact closing rail latitude in the requested V period.
+ */
+function resolveToroidalClosingRailV(chains, seamU, shiftV) {
+    for (const chain of chains) {
+        if (chain.curve?.type !== 'circle') {
+            continue
+        }
+        const range = chain.circleRange
+        const pcurve = chain.pcurve
+        if (!pcurve?.direction || Math.abs(pcurve.direction[1]) > 1e-12) {
+            continue
+        }
+        const firstU = seamU + TorusPeriodicSampling.normalizeUToFullPeriod(CircularTorusPcurve.evaluate(pcurve, range.startParameter)[0] - seamU)
+        const lastU = seamU + TorusPeriodicSampling.normalizeUToFullPeriod(CircularTorusPcurve.evaluate(pcurve, range.endParameter)[0] - seamU)
+        if (lastU >= firstU) {
+            continue
+        }
+        let parameter = (seamU - pcurve.origin[0]) / pcurve.direction[0]
+        while (parameter < Math.min(range.startParameter, range.endParameter)) {
+            parameter += TAU
+        }
+        while (parameter > Math.max(range.startParameter, range.endParameter)) {
+            parameter -= TAU
+        }
+        // Shell assembly intersects the shifted line, before translating the split support.
+        // Translating a previously evaluated point discards the line's small V slope.
+        return CircularTorusPcurve.evaluate({ ...pcurve, origin: [pcurve.origin[0], pcurve.origin[1] + shiftV] }, parameter)[1]
+    }
+    return null
+}
+
+/**
+ * Tessellates one retained shell assembly occurrence. Topology replacement child polygons stay in
+ * storage order within the parent, while each child inherits the parent's orientation.
+ * @param {object[]} part Oriented endpoints and detached pcurve of the physical edge.
+ * @param {object} surface Toroidal surface.
+ * @param {object} settings Imported owner records and the current meshing budget.
+ * @param {Map} circleCuts Circle splits shared by physical occurrences in this wire.
+ * @returns {object[][]} Per-edge sampled poles in oriented occurrence order.
+ */
+function sampleComposedToroidalEdge(part, surface, settings, circleCuts) {
+    const { source, pcurve, meshDomain } = part
+    const { edge, curve } = source
+    let polygons
+    if (curve.type === 'circle') {
+        if (!circleCuts.has(source)) {
+            circleCuts.set(source, PeriodicCircleSeam.resolveMissingSeamCuts(edge, curve, settings))
+        }
+        const shared = circleCuts.get(source)
+        polygons = shared?.cuts.length || source.replacementChains
+            ? sampleSplitToroidalCircle(part, settings, shared)
+            : [sampleUncutCircle(part, surface, settings)]
+    } else {
+        const samples = curve.type === 'line'
+            ? sampleProjectedLineEdge(edge, surface, settings, pcurve, { domain: meshDomain,
+                /**
+                 * Computes evaluator for companion edge sampling.
+                 * @param {number} parameter Parameter on the input curve, in its own parameterization.
+                 * @returns {unknown} Value produced by the current operation.
+                 */
+                evaluator: (parameter) => TorusPcurveWire.evaluatePcurve(pcurve, parameter) })
+            : BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, settings, { retainedEvaluation: source.evaluation })
+        polygons = [samples.map((sample) => ({ ...sample, uv: TorusPcurveWire.evaluatePcurve(pcurve, sample.parameter) }))]
+    }
+    const reversed = part[0].parameter > part.at(-1).parameter
+    return polygons.filter((polygon) => polygon.length >= 2).map((polygon) =>
+        reversed === (polygon[0].parameter > polygon.at(-1).parameter) ? polygon : polygon.toReversed()
+    )
+}
+
+/**
+ * Retains edge discretization's original curve parameters and both topological endpoints of a closed circle.
+ * @param {unknown} part Part used by the operation.
+ * @param {object} surface Support surface descriptor for this operation.
+ * @param {object} settings Meshing settings for the current face or occurrence.
+ * @returns {{ position: number[], parameter: unknown, uv: unknown[] }[]} Uncut circle.
+ */
+function sampleUncutCircle(part, surface, settings) {
+    const { source, pcurve, meshDomain } = part
+    const { edge, curve } = source
+    const points = RuledEdgeSampling.sampleEdgePoints(edge, surface, settings).slice()
+    if (!points.length) {
+        return []
+    }
+    const isClosed = Math.abs(source.domain[1] - source.domain[0] - TAU) < PARAMETRIC_COINCIDENCE_TOLERANCE
+    if (isClosed && !points.at(-1).every((value, axis) => value === edge.end[axis])) {
+        points.push(WorkingPoint.copy(edge.end, edge.end.slice()))
+    }
+    const reversed = source.circleRange.sweep < 0
+    const midpoint = 0.5 * (meshDomain[0] + meshDomain[1])
+    return points.map((position, index) => {
+        let parameter
+        if (index === 0) {
+            parameter = meshDomain[reversed ? 1 : 0]
+        } else if (index === points.length - 1) {
+            parameter = meshDomain[reversed ? 0 : 1]
+        } else {
+            const retained = CircleSampleParameters.getRetainedParameter(position, curve)
+            parameter = retained + TAU * Math.round((midpoint - retained) / TAU)
+        }
+        return { position, parameter, uv: TorusPcurveWire.evaluatePcurve(pcurve, parameter) }
+    })
+}
 
 /** Samples a full-period toroidal band with an interior trim wire. */
 export class TorusBandWithHole {
@@ -293,5 +672,172 @@ export class TorusBandWithHole {
             WorkingPoint.retain(sample.position, AnalyticGeometry.evaluateSurface(workingSurface, uv).position, scale)
             return sample
         })
+    }
+}
+
+/** Samples trimmed toroidal loops, rectangular patches, and boundary polygons. */
+export class TrimmedTorusPatches {
+    /**
+     * Samples the trimmed surface loop.
+     * @param {object} face Transferred face or face occurrence being processed with `bounds`, `sameSense`.
+     * @param {object} surface Support surface descriptor for this operation with `sourceKind`, `radius`.
+     * @param {object} settings Meshing settings for the current face or occurrence with `supportTransform`.
+     * @returns {unknown} Value produced by the current trimmed surface loop.
+     */
+    static sampleTrimmedSurfaceLoop(face, surface, settings) {
+        if (surface?.type === 'sphere') {
+            const singleCircleCapSample = SphericalCaps.sampleSingleCircleCap(face, surface, settings)
+            if (singleCircleCapSample.indices.length > 0) {
+                return singleCircleCapSample
+            }
+        }
+
+        if (surface?.type === 'bspline_surface') {
+            const bsplineSample = sampleBsplineTrimControlReplay(face, surface, settings)
+            if (bsplineSample.indices.length > 0 || bsplineSample.replayComplete === true) {
+                return bsplineSample
+            }
+        }
+
+        // A straight 3D curve trim can have a curved pcurve enclosing material on a
+        // revolution. Transfer that pcurve before testing the 3D curve polygon size.
+        const computedRevolutionSample = TrimmedTorusPatches.#sampleBoundaryParamsRangeRevolutionPatch(face, surface, [], settings)
+        if (computedRevolutionSample.indices.length > 0) {
+            return computedRevolutionSample
+        }
+
+        const bsplineWireReplay = BsplineSurfaceWire.sampleWireReplay(face.bounds[0], surface, settings)
+        const loopSamples = bsplineWireReplay?.classifierLoop ?? RuledWireLoops.sampleLoop(face.bounds[0], surface, settings)
+        if (loopSamples.length < 3) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        const loopUvs = PeriodicUv.unwrapLoopUvs(surface, loopSamples)
+        const orientedLoop = PlanarGeometry.orientLoopSamples(
+            loopSamples.map((sample, index) => ({
+                position: sample.position,
+                uv: loopUvs[index]
+            })),
+            1
+        )
+
+        const revolutionBoundaryGridSample = TrimmedTorusPatches.#sampleBoundaryParamsRangeRevolutionPatch(face, surface, orientedLoop, settings)
+        if (revolutionBoundaryGridSample.indices.length > 0) {
+            return revolutionBoundaryGridSample
+        }
+
+        if (surface?.type === 'torus') {
+            const toroidalSample = TrimmedTorusPatches.sampleRectangularPatch(face, surface, settings)
+            if (toroidalSample.indices.length > 0) {
+                return toroidalSample
+            }
+        }
+
+        if (surface?.type === 'sphere') {
+            const mixedBoundarySphereCapSample = sampleMixedBoundarySphericalCapPatch(face, surface, settings)
+            if (mixedBoundarySphereCapSample.indices.length > 0) {
+                return mixedBoundarySphereCapSample
+            }
+
+            const sphericalSeamSample = SphericalSeam.sampleSeamPatch(face, surface, settings)
+            if (sphericalSeamSample.indices.length > 0) {
+                return sphericalSeamSample
+            }
+
+            const sphericalTriangleSample = SphericalTriangles.sampleTriangularPatch(face, surface, orientedLoop, settings)
+            if (sphericalTriangleSample.indices.length > 0) {
+                return sphericalTriangleSample
+            }
+        }
+
+        if (surface?.type === 'torus' || surface?.type === 'sphere') {
+            const uvGridSample = sampleTrimmedSurfaceUvGrid(surface, face.sameSense, orientedLoop, settings)
+            if (uvGridSample.indices.length > 0) {
+                return uvGridSample
+            }
+        }
+
+        const orientedLoopUvs = orientedLoop.map((sample) => sample.uv)
+        const indices = PlanarMesher.triangulate(orientedLoopUvs.map((uv) => [uv[0], uv[1], 0])).indices
+        if (indices.length === 0) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        return TriangleRefinement.refineTrimmedSurfaceTriangles(surface, face.sameSense, orientedLoop, orientedLoopUvs, indices, settings)
+    }
+
+    /**
+     * Samples a torus wire through stored pcurves and range-node insertion.
+     * @param {object} face Face descriptor.
+     * @param {object} surface Toroidal support surface.
+     * @param {object} settings Meshing settings.
+     * @returns {object} Sampled geometry, or an empty sample for unsupported pcurves.
+     */
+    static sampleRectangularPatch(face, surface, settings) {
+        return TorusStoredWire.sampleStoredPcurveTorusWire(face, surface, settings) ?? PlanarGeometry.createEmptySample()
+    }
+
+    /**
+     * Samples a non-canonical surface of revolution with the boundary-parameter range splitter.
+     *
+     * boundary parameter subdivision registers every discretized frontier U/V coordinate,
+     * applies the NURBS analytical filter to both series, and inserts the retained Cartesian product.
+     * This applies to the general surface class regardless of the basis-curve shape; canonical cones,
+     * cylinders, spheres, and tori are described separately and keep their dedicated splitters.
+     *
+     * @param {object} face Face descriptor.
+     * @param {object} surface Analytic surface descriptor.
+     * @param {{position: number[], uv: number[]}[]} boundaryLoop Projected trim frontier.
+     * @param {{linearDeflection: number, minimumCurveLength?: number, angularDeflection?: number}} settings Meshing settings.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Ordered sampled patch.
+     * @private
+     */
+    static #sampleBoundaryParamsRangeRevolutionPatch(face, surface, boundaryLoop, settings) {
+        if (surface?.type !== 'surface_of_revolution' || (face?.bounds?.length ?? 0) !== 1) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        if (['circle', 'bspline_curve'].includes(surface.basisCurve?.type)) {
+            const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense)
+            const revolvedMesh = replay && sampleRevolutionTrimFrontier(face, surface, settings, replay)
+            if (revolvedMesh?.indices.length) {
+                return revolvedMesh
+            }
+        }
+
+        if (boundaryLoop.length < 4) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        const normalizedLoop = PlanarGeometry.orientLoopSamples(BoundaryRangeSplitter.normalizeLoop(surface, boundaryLoop), 1)
+        if (normalizedLoop.length !== boundaryLoop.length) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        const interiorUvs = BoundaryRangeSplitter.collectInteriorUvs(surface, settings, normalizedLoop)
+        if (!Array.isArray(interiorUvs) || interiorUvs.length === 0) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        const boundaryUvs = normalizedLoop.map((sample) => sample.uv)
+        const rangeScale = BsplineRangeScale.buildSurfaceRangeScale(surface, boundaryUvs, settings)
+        const triangulation = StructuredBsplinePolygon.triangulateConstrainedDelaunayPolygon(boundaryUvs, interiorUvs, {
+            computedCircleSelection: true,
+            ...(rangeScale
+                ? {
+                      geometryScale: {
+                          rangeU: rangeScale.rangeU,
+                          rangeV: rangeScale.rangeV,
+                          deltaU: rangeScale.gridStepU,
+                          deltaV: rangeScale.gridStepV
+                      }
+                  }
+                : {})
+        })
+        if (triangulation.indices.length === 0) {
+            return PlanarGeometry.createEmptySample()
+        }
+
+        return DelaunayTriangles.buildTrimmedSurfacePolygonSample(surface, face.sameSense, normalizedLoop, triangulation)
     }
 }

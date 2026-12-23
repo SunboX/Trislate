@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MeshRepairCheckerWires } from '../../../src/mesh/sampler/wires/mesh-repair-checker-wires.mjs'
-import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/analytic-pcurve.mjs'
-import { PlanarWireReversal } from '../../../src/brep/planar/wires/wire-orientation-state.mjs'
+import { MeshRepairCheckerWires } from '../../../src/mesh/sampler/wires/mesh-repair-snapshot.mjs'
+import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/pcurves.mjs'
+import { PlanarWireReversal } from '../../../src/brep/planar/wires/wire-transfer.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
-import { transferPolyloopLine } from '../../../src/brep/curves/polyloop-line.mjs'
-import { haveCommonEdgeVertex } from '../../../src/brep/topology/wires/edge-common-vertex.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
-import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-chain-utils.mjs'
-import { PlanarAmplificationCurves } from '../../../src/mesh/sampler/planar/amplification-curves.mjs'
+import { transferPolyloopLine } from '../../../src/brep/curves/line-segments.mjs'
+import { haveCommonEdgeVertex } from '../../../src/brep/topology/wires/edge-curves.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
+import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
+import { PlanarAmplificationCurves } from '../../../src/mesh/sampler/planar/transferred-tolerances.mjs'
 
 /**
  * Reference shared vertex lookup replay: the array- and closure-based form that preceded the

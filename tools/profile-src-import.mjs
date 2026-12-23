@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-import { ReadStepFile } from '../src/index.mjs'
+import { ReadStepFile } from '../src/api/step-importer.mjs'
 
 /**
  * Creates a stable digest over the complete JSON-serialized importer result.

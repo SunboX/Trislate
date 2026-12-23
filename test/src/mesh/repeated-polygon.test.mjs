@@ -4,13 +4,13 @@ import { buildBoxFixture } from '../../helpers/box.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
-import { RepeatedPolygon } from '../../../src/mesh/sampler/bspline/polygons/repeated-polygon.mjs'
+import { RepeatedPolygon } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
 import { StructuredBsplinePolygon } from '../../../src/mesh/sampler/bspline/polygons/sample.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 
 /**
  * Runs an operation as serial STEP meshing does and counts the frontier triangulations it starts.

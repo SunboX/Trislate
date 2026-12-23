@@ -1,4 +1,7 @@
-import { BsplineSurface } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs'
+import {
+    BsplineSurface,
+    evaluatePreparedBsplineSurfaceGridPoints
+} from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -6,10 +9,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { withBsplineSurfaceEvaluationContext } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
-import { evaluatePreparedBsplineSurfaceGridPoints } from '../../../src/brep/surfaces/bspline/evaluation/prepared-bspline-surface-grid.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const modulePath = path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/prepared-bspline-surface-grid.mjs')
+const modulePath = path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs')
 const evaluationModulePath = path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs')
 
 /**

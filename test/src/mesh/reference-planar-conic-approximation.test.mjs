@@ -1,4 +1,4 @@
-import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/analytic-pcurve.mjs'
+import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/pcurves.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

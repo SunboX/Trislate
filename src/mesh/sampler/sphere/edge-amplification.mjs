@@ -1,18 +1,163 @@
-import { MeshFaceChecker } from '../triangulation/mesh-face-checker.mjs'
-import { MeshShapeTolerances } from '../wires/shape-tolerances.mjs'
+import { CylinderWirePcurveContext } from '../cylinder/wire-pcurve-context.mjs'
+import { SphericalPoleSeam } from './patches/boundaries/periodic-seams.mjs'
+import { SphericalWirePcurves, buildMixedSphericalTrimBoundary, buildPeriodicSphericalWire } from './patches/wire-pcurves.mjs'
+import { StoredPcurveOwner } from '../bspline/rails/rail-pcurves.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
-import { EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
+import { CylinderSplineCuts } from '../cylinder/periodic-spline-cuts.mjs'
+import { AnalyticPcurveProjection } from '../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
+import { measureSharedParameterPcurveTolerance } from '../pcurves/shared-parameters.mjs'
+import { describeProjectionLine } from '../sampling/projected-line-samples.mjs'
+import { resolveFaceRepairSettings, MeshShapeTolerances } from '../wires/shape-tolerances.mjs'
+import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { MeshFaceChecker } from '../triangulation/mesh-face-checker.mjs'
+import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-settings.mjs'
 import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
 import { PcurveRailSampling } from '../bspline/rails/curve-on-surface-sampling.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
-import { hasSmallAmplificationOuterWire } from '../wires/amplification-outer-wire.mjs'
-import { EdgeSampleChainUtils } from '../sampling/edge-sample-chain-utils.mjs'
-import { resolveFaceRepairSettings } from '../wires/face-topology-repair-precision.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-endpoint-deflection.mjs'
-import { buildMixedSphericalTrimBoundary } from './patches/mixed-trim.mjs'
-import { buildPeriodicSphericalWire } from './patches/periodic-wire.mjs'
-import { StepMeshingScope } from '../../../brep/transfer/private-step-meshing-scope.mjs'
+import { hasSmallAmplificationOuterWire } from '../wires/mesh-repair-snapshot.mjs'
+import { EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
+import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
+import { SphericalCircleProjection } from './patches/boundaries/circle-transfer.mjs'
+
+const analyticTolerances = new WeakMap()
+const contexts = new WeakMap()
+
+/**
+ * Measures stored spherical pcurves over each retained circular or shell assembly interval.
+ * Edge validation's 23 weighted samples depend on the retained interval: an accurate
+ * full-period interpolation can have a much larger deviation on a shortened edge.
+ * @param {object} edge Circular or B-spline topological occurrence.
+ * @param {object} surface Spherical support in source coordinates.
+ * @param {object} options Working-unit and owning face context.
+ * @returns {number|null} Tolerance in source units, or an unsupported context.
+ */
+export function resolveSphericalOwnerTolerance(edge, surface, options) {
+    const face = options.owningFace
+    const curve = AnalyticGeometry.describeCurve(edge.curve)
+    if (!face) {
+        return null
+    }
+    if (curve?.type === 'line' || curve?.type === 'circle') {
+        return resolveSphericalAnalyticOwnerTolerance(edge, surface, options)
+    }
+    if (curve?.type !== 'bspline_curve') {
+        return null
+    }
+    const scale = Number(options.workingLengthScale ?? options.lengthUnitScale) || 1
+    const key = `${scale}|${options.modelPrecision}|${options.repairPrecision}`
+    let cache = contexts.get(face)
+    if (!cache) {
+        cache = new Map()
+        contexts.set(face, cache)
+    }
+    if (!cache.has(key)) {
+        cache.set(key, CylinderWirePcurveContext.buildContext(face, surface, options))
+    }
+    const context = cache.get(key)
+    if (!context) {
+        return null
+    }
+    const openWires = face.bounds.map((bound) => {
+        const entries = context.entries.filter((entry) => bound.edges.includes(entry.edge))
+        const winding = entries.reduce((sum, entry) => sum + entry.samples.at(-1).uv[0] - entry.samples[0].uv[0], 0)
+        return { entries, winding }
+    }).filter((wire) => Math.abs(Math.abs(wire.winding) - 2 * Math.PI) < 0.2 * Math.PI)
+    const seam = openWires.length === 1 ? SphericalPoleSeam.resolvePoleSeamAnchor(openWires[0].entries.at(-1).samples.at(-1).uv[0]) : null
+    let tolerance = 0
+    const entries = context.entries.filter((entry) => entry.edge === edge)
+    if (!entries.length) {
+        return null
+    }
+    for (const entry of entries) {
+        const cuts = seam === null ? [] : CylinderSplineCuts.resolvePeriodicPcurveCutParameters(entry.pcurve, entry.domain, seam)
+        const parameters = [entry.domain[0], ...NumericOrder.ascending(cuts), entry.domain[1]]
+        for (let index = 1; index < parameters.length; index += 1) {
+            const measured = measureSharedParameterPcurveTolerance(entry.workingCurve, context.workingSurface, entry.pcurve, {
+                domain: [parameters[index - 1], parameters[index]]
+            })
+            if (measured === null) {
+                return null
+            }
+            tolerance = Math.max(tolerance, measured)
+        }
+    }
+    return tolerance / scale
+}
+
+/**
+ * Retains one face's validated analytic edge tolerances for each working scale and projection precision.
+ * @param {object} edge Oriented line or circle occurrence.
+ * @param {object} surface Spherical support in document coordinates.
+ * @param {object} options Transfer and owning face settings.
+ * @returns {number|null} Stored same-parameter deviation in document units.
+ */
+function resolveSphericalAnalyticOwnerTolerance(edge, surface, options) {
+    const face = options.owningFace
+    const scale = Number(options.workingLengthScale ?? options.lengthUnitScale) || 1
+    const settings = resolveFaceRepairSettings(face, { ...options, lengthUnitScale: scale })
+    const key = `${scale}|${settings.modelPrecision}|${settings.repairPrecision}`
+    let cache = analyticTolerances.get(face)
+    if (!cache) {
+        analyticTolerances.set(face, (cache = new Map()))
+    }
+    if (!cache.has(key)) {
+        cache.set(key, measureSphericalAnalyticWireTolerances(face, surface, settings, scale))
+    }
+    const tolerances = cache.get(key)
+    if (tolerances.has(edge)) {
+        return tolerances.get(edge)
+    }
+    for (const [member, tolerance] of tolerances) {
+        if (StoredPcurveOwner.orientedEdgeOccurrencesMatch(member, edge)) {
+            return tolerance
+        }
+    }
+    return null
+}
+
+/**
+ * Validates the retained pcurves after the forward wire has passed through its shared edge repair projector.
+ * line fitting can select a different chord or interpolant when the preceding curve's endpoints are available.
+ * @param {object} face Transferred face and wires.
+ * @param {object} surface Spherical support in document units.
+ * @param {object} settings Face-local projection settings.
+ * @param {number} scale Working units per document unit.
+ * @returns {Map<object,number>} Maximum deviations of supported analytic occurrences.
+ */
+function measureSphericalAnalyticWireTolerances(face, surface, settings, scale) {
+    const tolerances = new Map()
+    const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+    const projection = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
+    for (const bound of face.bounds) {
+        const chains = SphericalWirePcurves.buildWirePcurves(face, bound, surface, projection)
+        if (!chains) {
+            continue
+        }
+        for (const [index, chain] of chains.entries()) {
+            const member = bound.edges[index]
+            const curve = AnalyticGeometry.describeCurve(member.curve)
+            if (curve.type !== 'line' && curve.type !== 'circle') {
+                continue
+            }
+            const isLine = curve.type === 'line'
+            const workingCurve = isLine ? describeProjectionLine(member, settings).curve : AnalyticPcurveProjection.buildWorkingAnalyticCurve(curve, scale)
+            const evaluateUv = chain[0].projectedUvEvaluator
+            const first = Math.min(chain[0].parameter, chain.at(-1).parameter)
+            const last = Math.max(chain[0].parameter, chain.at(-1).parameter)
+            const parameterScale = isLine ? scale : 1
+            const tolerance = measureSharedParameterPcurveTolerance(workingCurve, workingSurface, evaluateUv.surfacePcurve, {
+                domain: [first * parameterScale, last * parameterScale],
+                evaluateUv: isLine ? (parameter) => evaluateUv(parameter / scale) : evaluateUv
+            })
+            if (tolerance !== null) {
+                tolerances.set(member, tolerance / scale)
+            }
+        }
+    }
+    return tolerances
+}
 
 /** Refines spherical edge samples and tracks unresolved intersection checks. */
 export class SphericalEdgeAmplification {
@@ -352,4 +497,72 @@ export class SphericalEdgeAmplification {
             evaluateUv: chain.evaluateUv
         })
     }
+}
+
+/**
+ * Samples the topological edges of a spherical face with mixed circular and B-spline trims.
+ *
+ * curve tessellation setup starts with the three-dimensional tangential-deflection
+ * polygon, then pcurve deflection refinement adds the non-planar pcurve's required midpoint splits.
+ * Every coordinate comes from the source curve; dimensions, placement and sampling tolerances
+ * therefore affect the result through the same geometric operations as.
+ *
+ * @param {object} face Face descriptor.
+ * @param {object} surface Spherical support surface.
+ * @param {object} settings Meshing tolerances.
+ * @returns {number[][][]} Edge point chains in wire order, or an empty array for unsupported trims.
+ */
+export function sampleMixedSphericalBoundaryEdges(face, surface, settings) {
+    return sampleMixedSphericalBoundaryEdgeSamples(face, surface, settings).map((samples) => samples.map((sample) => sample.position))
+}
+
+/**
+ * Retains each edge's 3D points and its generated spherical pcurve parameters together.
+ *
+ * The mesher registers pcurve UVs in the face data structure. Reprojecting a stored vertex
+ * would discard the generated curve's approximation and its singularity handling.
+ *
+ * @param {object} face Face descriptor.
+ * @param {object} surface Spherical support surface.
+ * @param {object} settings Meshing tolerances.
+ * @returns {{position: number[], uv: number[]}[][]} Edge sample chains in wire order.
+ */
+function sampleMixedSphericalBoundaryEdgeSamples(face, surface, settings) {
+    const edges = face?.bounds?.[0]?.edges ?? []
+    if (
+        surface?.type !== 'sphere' ||
+        !Number.isFinite(settings?.linearDeflection) ||
+        !Number.isFinite(settings?.angularDeflection) ||
+        face?.bounds?.length !== 1 ||
+        edges.length < 2 ||
+        !edges.some((edge) => edge.curveType === 'CIRCLE') ||
+        !edges.some((edge) => edge.curveType === 'B_SPLINE_CURVE_WITH_KNOTS') ||
+        edges.some((edge) => !['CIRCLE', 'B_SPLINE_CURVE_WITH_KNOTS'].includes(edge.curveType))
+    ) {
+        return []
+    }
+
+    return edges.map((edge) => {
+        const curve = AnalyticGeometry.describeCurve(edge.curve)
+        if (curve?.type !== 'circle') {
+            return BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, settings)
+        }
+
+        const { startParameter: first, sweep } = CircularRailSampling.resolveTransferredEdgeRange(edge, curve)
+        const last = first + sweep
+        const segments = CircularRailSampling.resolveCurveLevelCircleSegmentCount(curve.radius, Math.abs(last - first), settings)
+        const baseParameters = Array.from({ length: segments + 1 }, (_, index) => first + ((last - first) * index) / segments)
+        const evaluateUv = SphericalCircleProjection.buildProjectedCircleUvEvaluator(curve, surface, first, last, settings)
+        const parameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(baseParameters, curve, surface, settings, {
+            evaluation: { evaluateUv }
+        })
+        return parameters.map((parameter, index) => {
+            const position = index === 0
+                ? edge.start.slice()
+                : index === parameters.length - 1
+                    ? edge.end.slice()
+                    : AnalyticGeometry.evaluateCirclePoint(curve, parameter)
+            return { position, uv: evaluateUv(parameter) }
+        })
+    })
 }

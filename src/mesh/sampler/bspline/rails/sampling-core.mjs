@@ -1,21 +1,25 @@
 import { PlanarEdgeAmplification } from '../../planar/edge-amplification.mjs'
-import { RepeatedWire } from '../../periodic/repeated-wire.mjs'
-import { StoredPcurveOwner } from './stored-pcurve-owner.mjs'
-import { TransferredEdgeRange } from '../../../../brep/transfer/transferred-edge-parameter-range.mjs'
-import { ConeEndpointPcurve } from '../../cone/generated-endpoint-pcurve.mjs'
-import { EllipsePcurveTransfer } from '../../pcurves/prepared-ellipse-pcurve.mjs'
-import { EllipseCylinderPcurve } from '../../pcurves/projected-ellipse-cylinder-pcurve.mjs'
+import { RepeatedWire, resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
+import {
+    StoredPcurveOwner,
+    retainsSuppliedOwnerPcurve,
+    projectBsplineEdgePcurve,
+    resolveStoredPcurveEndpointUvs,
+    resolveStoredPcurveCurveEndpoints
+} from './rail-pcurves.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { ConeEndpointPcurve } from '../../cone/wire-pcurves.mjs'
+import { EllipsePcurveTransfer, EllipseCylinderPcurve } from '../../pcurves/ellipse-pcurves.mjs'
 import { DenseExtrusionStrips } from '../../extrusion/dense-strips.mjs'
 import { StepGeometryScope } from '../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { SphericalProjectionContext } from '../../sphere/patches/boundaries/projection-context.mjs'
-import { WorkingPoint } from '../../geometry/working-point.mjs'
+import { WorkingPoint, WorkingUv } from '../../geometry/working-point.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
-import { WorkingTangentialCurve } from './working-tangential-curve-evaluation.mjs'
-import { WorkingUv } from '../../geometry/working-uv.mjs'
+import { WorkingTangentialCurve } from './working-tangential-curve.mjs'
 import { BsplineSampleParameters } from '../sample-parameters.mjs'
-import { CylinderEndpointPcurve } from '../../cylinder/generated-endpoint-pcurve.mjs'
+import { CylinderEndpointPcurve } from '../../cylinder/edge-pcurves.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { EdgePointAccess } from '../../sampling/overrides/edge-point-access.mjs'
+import { EdgePointAccess, resolveBsplineEdgeParameterOverride } from '../../sampling/overrides/edge-point-access.mjs'
 import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { AnalyticPcurveInterpolation } from '../projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { PcurveEvaluation } from './curve-on-surface-evaluation.mjs'
@@ -23,16 +27,10 @@ import { PcurveRailSampling, resolveBsplineSurfaceIsoEdgeUvResolver } from './cu
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { resolveAmplifiedBsplineEdgeSamples } from '../amplified-edge.mjs'
-import { retainsSuppliedOwnerPcurve } from './owner-pcurve-retention.mjs'
-import { resolveFaceRepairSettings } from '../../wires/face-topology-repair-precision.mjs'
-import { resolveBsplineSharedSeamCuts } from '../shared-seam-cuts.mjs'
-import { resolveBsplineEdgeParameterOverride } from '../../sampling/overrides/bspline-parameter.mjs'
-import { projectBsplineEdgePcurve } from './edge-pcurve.mjs'
-import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/analytic-edge-domain.mjs'
-import { resolveCylinderPcurveDomain } from '../../cylinder/pcurve-domain.mjs'
+import { resolveAmplifiedBsplineEdgeSamples, resolveBsplineSharedSeamCuts } from '../owner-seams.mjs'
+import { resolveFaceRepairSettings } from '../../wires/shape-tolerances.mjs'
+import { resolveCylinderPcurveDomain } from '../../cylinder/wire-pcurve-context.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
-import { resolveStoredPcurveEndpointUvs, resolveStoredPcurveCurveEndpoints } from './rail-endpoints.mjs'
 
 /** Coordinates B-spline rail samples and restores the retained owner and endpoint context. */
 export class BsplineRailSampling {
@@ -985,5 +983,3 @@ export class BsplineRailSampling {
         }
     }
 }
-
-export { resolveStoredPcurveEndpointUvs, resolveStoredPcurveCurveEndpoints } from './rail-endpoints.mjs'

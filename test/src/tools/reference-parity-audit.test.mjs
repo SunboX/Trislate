@@ -6,7 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { createImportResultDigest } from '../../../tools/profile-src-import.mjs'
 import { canSerializePublicData, compareReferenceMesh, compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { assertReferenceRenderedFace, extractPublicFace } from '../helpers/reference-rendered-face-parity.mjs'

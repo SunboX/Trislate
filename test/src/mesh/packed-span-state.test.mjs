@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knot-insertion.mjs'
+import { BsplineKnotInsertion } from '../../../src/brep/curves/bspline-knots.mjs'
 import { BsplineSurfacePolynomial } from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
 import {
     normalizeCacheAxisParameter,
     resolveSurfaceCacheSpans,
     resolveSurfaceCacheSpansAt
-} from '../../../src/brep/surfaces/bspline/evaluation/surface-cache-span-state.mjs'
+} from '../../../src/brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 
 /**
  * Builds a biquadratic support with a repeated interior U knot, very close knots in V and optional periodic axes.

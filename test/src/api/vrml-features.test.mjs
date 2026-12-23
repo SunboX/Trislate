@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ReadVrmlFile } from '../../../src/index.mjs'
+import { ReadVrmlFile } from '../../../src/api/vrml-importer.mjs'
 
 test('VRML 1 nested Separators inherit and restore material and Coordinate3 state', () => {
     const source = `#VRML V1.0 ascii

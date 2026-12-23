@@ -1,3 +1,5 @@
+import { CENTERS, LOG_TWO } from './logarithm-data.mjs'
+
 // The correction coefficients and binary64 rounding sequence retain the Arm
 // logarithm from musl log.c and log_data.c used in version 0.0.89.
 // The centers are calculated separately by tools/math/logarithm.mjs.
@@ -18,8 +20,6 @@
 // AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-import { CENTERS, LOG_TWO } from './logarithm-data.mjs'
 
 const bits = new DataView(new ArrayBuffer(8))
 

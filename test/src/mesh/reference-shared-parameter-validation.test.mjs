@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameter-validation.mjs'
+import { measureSharedParameterPcurveTolerance } from '../../../src/mesh/sampler/pcurves/shared-parameters.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const referenceModulePath = REFERENCE_DIAGNOSTIC_MODULE

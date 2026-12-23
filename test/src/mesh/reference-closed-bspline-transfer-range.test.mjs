@@ -1,14 +1,14 @@
 import { StepEntityLinker } from '../../../src/step/linker.mjs'
 import { PlanarTopology } from '../../../src/brep/topology/index.mjs'
-import { StandaloneCurveSampling } from '../../../src/mesh/sampler/standalone-curve-sampler.mjs'
+import { StandaloneCurveSampling } from '../../../src/mesh/sampler/face-sampling.mjs'
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { parseStep } from '../../../src/step/parser.mjs'
 import { transferParametricEdge } from '../../../src/brep/transfer/parametric-edge-transfer.mjs'
-import { resolveClosedBsplineSeam } from '../../../src/brep/curves/closed-curve-transfer.mjs'
+import { resolveClosedBsplineSeam } from '../../../src/brep/curves/curve-transfer.mjs'
 import { createClosedBsplineTrimFixture } from '../helpers/closed-bspline-trim-fixture.mjs'
 
 /**

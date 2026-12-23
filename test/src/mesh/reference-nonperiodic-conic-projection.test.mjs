@@ -1,11 +1,9 @@
-import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/analytic-pcurve.mjs'
-import { Hyperbola } from '../../../src/brep/surfaces/analytic/conics/hyperbola.mjs'
-import { Parabola } from '../../../src/brep/surfaces/analytic/conics/parabola.mjs'
+import { PlanarAnalyticPcurve } from '../../../src/brep/planar/geometry/pcurves.mjs'
+import { Hyperbola, Parabola, projectNonperiodicConicParameter } from '../../../src/brep/surfaces/analytic/conics.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { projectNonperiodicConicParameter } from '../../../src/brep/surfaces/analytic/conics/nonperiodic-conic-projection.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 const modulePath = REFERENCE_DIAGNOSTIC_MODULE

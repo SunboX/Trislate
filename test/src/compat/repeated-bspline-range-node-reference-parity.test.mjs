@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { compareReferenceResults } from '../../../tools/lib/reference-parity.mjs'
 import { buildMultiwireBsplineFixture } from '../helpers/multiwire-bspline-fixture.mjs'
 import { extractPublicFace } from '../helpers/reference-rendered-face-parity.mjs'

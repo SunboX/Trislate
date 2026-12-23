@@ -1,13 +1,10 @@
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { WorkingTangentialCurve } from './working-tangential-curve-evaluation.mjs'
-import { TangentialDeflectionMetrics } from './tangential-deflection-metrics.mjs'
-import { RetainedEdgeDiscretization } from './retained-edge-discretization.mjs'
-import { RailCurveDerivatives } from './curve-derivative-state.mjs'
-import { WalkProgress } from './walk-progress.mjs'
+import { WorkingTangentialCurve, RetainedEdgeDiscretization, WalkProgress } from './working-tangential-curve.mjs'
+import { TangentialDeflectionMetrics, RailCurveDerivatives } from './curve-derivative-state.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { DEFAULT_ANGULAR_DEFLECTION } from '../../core.mjs'
+import { DEFAULT_ANGULAR_DEFLECTION } from '../../../settings/length-unit-utils.mjs'
 
 /** Samples curve rails with tangential deflection rules. */
 export class TangentialDeflection {

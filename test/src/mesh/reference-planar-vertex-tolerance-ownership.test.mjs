@@ -1,9 +1,8 @@
-import { PlanarWireOrientation } from '../../../src/brep/planar/wires/wire-orientation.mjs'
+import { PlanarWireOrientation, buildPlanarWorkingWires } from '../../../src/brep/planar/wires/wire-transfer.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import { buildPlanarWorkingWires } from '../../../src/brep/planar/wires/working-wires.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildSplinePrism } from '../../helpers/spline-prism.mjs'
 import { REFERENCE_MODULE } from '../../../tools/lib/reference-build.mjs'
 

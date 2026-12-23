@@ -1,16 +1,284 @@
-import { GeometryBoundsCacheKeys } from './cache-keys.mjs'
-import { StepMeshingScope } from '../../../../brep/transfer/private-step-meshing-scope.mjs'
+import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
+import { resolveTransferredLineDirection, StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { transferParametricEdge } from '../../../../brep/transfer/parametric-edge-transfer.mjs'
 import { BsplineSurfaceProjection } from '../../../../brep/surfaces/bspline/projection/surface-projection.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 import { estimateStoredPcurveEdgeTolerance } from '../../pcurves/stored/boundary.mjs'
-import { resolveCachedSurfacePointProjection } from '../surface-point-projection-cache.mjs'
-import { resolveEllipseSeamSplitTolerance } from '../../cylinder/ellipse-seam-split-tolerance.mjs'
-import { resolveGeneratedAnalyticPcurveTolerance } from '../../pcurves/generated-analytic-pcurve-tolerance.mjs'
-import { resolveOwnerPcurveTolerance } from '../../pcurves/owner-pcurve-tolerances.mjs'
-import { resolveTrimmedCurveParameterRange, resolveToleranceCurveDescriptor } from './curve-parameters.mjs'
+import { resolveCachedSurfacePointProjection } from '../uv-point-lookup.mjs'
+import { resolveEllipseSeamSplitTolerance } from '../../cylinder/periodic-spline-cuts.mjs'
+import { resolveGeneratedAnalyticPcurveTolerance, resolveOwnerPcurveTolerance } from '../../pcurves/analytic-pcurves.mjs'
+
+/**
+ * Resolves the trimmed parameter range of one edge on its supporting 3D curve.
+ *
+ * @param {object} edge Topological edge descriptor.
+ * @param {object} curve Curve descriptor.
+ * @param {{lengthUnitScale?: number}} [settings={}] Working-unit projection settings.
+ * @returns {number[]} Increasing retained `[firstParameter, lastParameter]`.
+ * @private
+ */
+export function resolveTrimmedCurveParameterRange(edge, curve, settings = {}) {
+    const transferredRange = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve')
+    if (transferredRange) {
+        return transferredRange
+    }
+    if (curve?.type === 'bspline_curve') {
+        // Boundary construction validates the interval retained by STEP edge transfer. Reprojecting
+        // its vertices with the generic closest-point solver changes the stored
+        // pcurve endpoints and the tolerance later used for the 3D bounding box.
+        const domain = CurveGeometry.domain(curve)
+        return transferParametricEdge(
+            { ...edge, start: edge?.start ?? CurveGeometry.evaluatePoint(curve, domain[0]), end: edge?.end ?? CurveGeometry.evaluatePoint(curve, domain[1]) },
+            settings,
+            curve
+        ).range
+    }
+    if (curve?.type === 'line') {
+        // 3D line is unbounded and its transferred unit direction is unit length. Its edge range is
+        // the physical projection onto that line, including negative or distant parameters.
+        // The generic [0, 1] sampling fallback is not a supporting-line domain.
+        const direction = resolveTransferredLineDirection(curve, Number(settings.lengthUnitScale) || 1)
+        if (!direction || !Array.isArray(curve.origin) || !Array.isArray(edge?.start) || !Array.isArray(edge?.end)) {
+            return [NaN, NaN]
+        }
+        const first = projectOntoLine(edge.start, curve.origin, direction)
+        const last = projectOntoLine(edge.end, curve.origin, direction)
+        return [Math.min(first, last), Math.max(first, last)]
+    }
+    if (curve?.type === 'circle' || curve?.type === 'ellipse') {
+        // STEP first orients the endpoint pair in the basis curve direction, then
+        // 3D edge parameter adjustment/periodic interval adjustment retains that increasing interval. Sorting endpoint
+        // angles instead measures the complementary arc, which may not lie on this face.
+        const periodicRange = resolvePeriodicAnalyticEdgeDomain(edge, curve, settings)
+        if (periodicRange) {
+            return periodicRange
+        }
+    }
+    const domain = CurveGeometry.domain(curve)
+    const startParameter = CurveGeometry.findClosestParameter(curve, edge?.start ?? CurveGeometry.evaluatePoint(curve, domain[0]))
+    const endParameter = CurveGeometry.findClosestParameter(curve, edge?.end ?? CurveGeometry.evaluatePoint(curve, domain[1]))
+
+    if (!Number.isFinite(startParameter) || !Number.isFinite(endParameter)) {
+        return domain.slice()
+    }
+
+    const lowerParameter = Math.min(startParameter, endParameter)
+    const upperParameter = Math.max(startParameter, endParameter)
+    return [Math.max(lowerParameter, domain[0]), Math.min(upperParameter, domain[1])]
+}
+
+/**
+ * Projects a point onto a transferred line: the dot product of `point - origin` with the unit
+ * direction, accumulated from a zero sum in point order. Missing point slots are skipped exactly
+ * as an `Array.prototype.reduce` traversal skips them.
+ * @param {number[]} point Edge vertex in source coordinates.
+ * @param {number[]} origin Line origin in the same coordinates.
+ * @param {number[]} direction Transferred unit direction of the line.
+ * @returns {number} Signed physical line parameter of the point.
+ */
+function projectOntoLine(point, origin, direction) {
+    let sum = 0
+    for (let axis = 0; axis < point.length; axis += 1) {
+        if (axis in point) {
+            sum = sum + (point[axis] - origin[axis]) * direction[axis]
+        }
+    }
+    return sum
+}
+
+/**
+ * Retains physical line parameters while measuring the source-space curve geometry.
+ *
+ * @param {object|null} curve Source curve descriptor.
+ * @param {object} settings Unit settings.
+ * @returns {object|null} Curve with the same normalized line direction used by STEP transfer.
+ * @private
+ */
+export function resolveToleranceCurveDescriptor(curve, settings) {
+    if (curve?.type !== 'line') {
+        return curve
+    }
+    const direction = resolveTransferredLineDirection(curve, Number(settings.lengthUnitScale) || 1)
+    return direction ? { ...curve, direction } : curve
+}
+
+/** Resolves cache keys for tolerance, projected gap, and surface descriptors. */
+export class GeometryBoundsCacheKeys {
+    // Last budget and precision with their texts. Every owner of one shape asks for the same pair.
+    static #lastDeflection = NaN
+    static #lastDeflectionKey = ''
+    static #lastPrecision = NaN
+    static #lastPrecisionKey = ''
+
+    /**
+     * Builds the cache key for one ordered owner tolerance measurement.
+     *
+     * @param {object} edge Topological edge descriptor.
+     * @param {object} surface Owner surface descriptor.
+     * @param {{linearDeflection?: number, useLinearEndpointPcurveBsplineGap?: boolean, computedPointProjectionCache?: Map<string, number[]>}} options Shape-level meshing estimates.
+     * @param {string|null} surfaceCacheKey Optional stable owner-surface cache key.
+     * @returns {string|null} Cache key, or `null` when the owner is not cacheable.
+     * @internal
+     */
+    static resolveToleranceCacheKey(edge, surface, options, surfaceCacheKey) {
+        if (!Number.isFinite(edge?.id) || !surface) {
+            return null
+        }
+
+        const linearDeflection = Number(options?.linearDeflection)
+        if (linearDeflection !== GeometryBoundsCacheKeys.#lastDeflection) {
+            GeometryBoundsCacheKeys.#lastDeflection = linearDeflection
+            GeometryBoundsCacheKeys.#lastDeflectionKey = Number.isFinite(linearDeflection) ? linearDeflection.toPrecision(17) : 'none'
+        }
+        const modelPrecision = Number(options?.modelPrecision)
+        if (modelPrecision !== GeometryBoundsCacheKeys.#lastPrecision) {
+            GeometryBoundsCacheKeys.#lastPrecision = modelPrecision
+            GeometryBoundsCacheKeys.#lastPrecisionKey = Number.isFinite(modelPrecision) ? modelPrecision.toPrecision(17) : 'none'
+        }
+        const deflectionKey = GeometryBoundsCacheKeys.#lastDeflectionKey
+        const precisionKey = GeometryBoundsCacheKeys.#lastPrecisionKey
+        const resolvedSurfaceKey = surfaceCacheKey ?? GeometryBoundsCacheKeys.resolveSurfaceDescriptorCacheKey(surface)
+        return resolvedSurfaceKey
+            ? `edge:${edge.id}|pcurve:${GeometryBoundsCacheKeys.#resolvePcurveCacheKey(edge)}|deflection:${deflectionKey}|precision:${precisionKey}|surface:${resolvedSurfaceKey}|owner:${options?.owningFace?.id ?? 'none'}`
+            : null
+    }
+
+    /**
+     * Builds a cache key for one deflection-independent direct projection scan.
+     *
+     * @param {object} edge Topological edge descriptor.
+     * @param {object} surface Owner surface descriptor.
+     * @param {number} firstParameter Exact trimmed start parameter.
+     * @param {number} lastParameter Exact trimmed end parameter.
+     * @param {string|null} surfaceCacheKey Optional stable owner-surface cache key.
+     * @returns {string|null} Stable exact measurement key, or null when uncacheable.
+     * @internal
+     */
+    static resolveProjectedGapCacheKey(edge, surface, firstParameter, lastParameter, surfaceCacheKey) {
+        if (!Number.isFinite(edge?.id) || !Number.isFinite(firstParameter) || !Number.isFinite(lastParameter) || !surface) {
+            return null
+        }
+
+        const resolvedSurfaceKey = surfaceCacheKey ?? GeometryBoundsCacheKeys.resolveSurfaceDescriptorCacheKey(surface)
+        if (!resolvedSurfaceKey) {
+            return null
+        }
+        return `edge:${edge.id}|pcurve:${GeometryBoundsCacheKeys.#resolvePcurveCacheKey(edge)}|range:${GeometryBoundsCacheKeys.#exactNumberCacheKey(firstParameter)}:${GeometryBoundsCacheKeys.#exactNumberCacheKey(lastParameter)}|surface:${resolvedSurfaceKey}`
+    }
+
+    /**
+     * Builds a stable structural key for an analytic or B-spline surface descriptor.
+     *
+     * @param {object} surface Surface descriptor.
+     * @returns {string|null} Stable descriptor key.
+     * @internal
+     */
+    static resolveSurfaceDescriptorCacheKey(surface) {
+        if (!surface?.type) {
+            return null
+        }
+
+        switch (surface.type) {
+            case 'plane':
+                return `plane|${GeometryBoundsCacheKeys.#pointKey(surface.origin)}|${GeometryBoundsCacheKeys.#pointKey(surface.xAxis)}|${GeometryBoundsCacheKeys.#pointKey(surface.yAxis)}|${GeometryBoundsCacheKeys.#pointKey(surface.zAxis)}`
+            case 'cylinder':
+                return [
+                    'cylinder',
+                    GeometryBoundsCacheKeys.#pointKey(surface.origin),
+                    GeometryBoundsCacheKeys.#pointKey(surface.xAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.yAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.zAxis),
+                    GeometryBoundsCacheKeys.#numberKey(surface.radius)
+                ].join('|')
+            case 'cone':
+                return [
+                    'cone',
+                    GeometryBoundsCacheKeys.#pointKey(surface.origin),
+                    GeometryBoundsCacheKeys.#pointKey(surface.xAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.yAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.zAxis),
+                    GeometryBoundsCacheKeys.#numberKey(surface.radius),
+                    GeometryBoundsCacheKeys.#numberKey(surface.semiAngle)
+                ].join('|')
+            case 'sphere':
+                return [
+                    'sphere',
+                    GeometryBoundsCacheKeys.#pointKey(surface.origin),
+                    GeometryBoundsCacheKeys.#pointKey(surface.xAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.yAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.zAxis),
+                    GeometryBoundsCacheKeys.#numberKey(surface.radius)
+                ].join('|')
+            case 'torus':
+                return [
+                    'torus',
+                    GeometryBoundsCacheKeys.#pointKey(surface.origin),
+                    GeometryBoundsCacheKeys.#pointKey(surface.xAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.yAxis),
+                    GeometryBoundsCacheKeys.#pointKey(surface.zAxis),
+                    GeometryBoundsCacheKeys.#numberKey(surface.majorRadius),
+                    GeometryBoundsCacheKeys.#numberKey(surface.minorRadius)
+                ].join('|')
+            default:
+                return JSON.stringify(surface)
+        }
+    }
+
+    /**
+     * Formats one finite number as a stable exact cache-key component.
+     *
+     * @param {number} value Finite numeric value.
+     * @returns {string} Round-trip-safe numeric key preserving signed zero.
+     * @private
+     */
+    static #exactNumberCacheKey(value) {
+        return Object.is(value, -0) ? '-0' : value.toPrecision(17)
+    }
+
+    /**
+     * Resolves the face-local pcurve identity for an owner tolerance cache key.
+     *
+     * @param {object} edge Topological edge descriptor.
+     * @returns {string} Stable pcurve key.
+     * @private
+     */
+    static #resolvePcurveCacheKey(edge) {
+        if (Number.isFinite(edge?.pcurve?.id)) {
+            return `entity:${edge.pcurve.id}`
+        }
+        if (Number.isFinite(edge?.pcurve?.curve?.id)) {
+            return `curve:${edge.pcurve.curve.id}`
+        }
+        return 'none'
+    }
+
+    /**
+     * Builds a stable numeric tuple key.
+     *
+     * @param {number[]} point Numeric tuple.
+     * @returns {string} Stable tuple key.
+     * @private
+     */
+    static #pointKey(point) {
+        return Array.isArray(point) ? point.map((value) => GeometryBoundsCacheKeys.#numberKey(value)).join(',') : ''
+    }
+
+    /**
+     * Builds a stable numeric key.
+     *
+     * @param {number} value Numeric value.
+     * @returns {string} Stable numeric key.
+     * @private
+     */
+    static #numberKey(value) {
+        const numberValue = Number(value)
+        return Number.isFinite(numberValue) ? numberValue.toPrecision(17) : 'nan'
+    }
+}
 
 /** Estimates the meshing box gap using transferred shapes and curve support. */
 export class MeshingBoundingGap {
@@ -652,6 +920,5 @@ export class MeshingBoundingGap {
     }
 }
 
-export { resolveTrimmedCurveParameterRange } from './curve-parameters.mjs'
 
 const FULL_TURN = Math.PI * 2

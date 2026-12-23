@@ -1,10 +1,10 @@
 import { sharedArcCap } from './reference-meshing-trace-parity.helpers.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ReadStepFile } from '../../../src/index.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { EdgePointOverrides } from '../../../src/mesh/sampler/sampling/overrides/point.mjs'
-import { EdgeSegmentOverrides } from '../../../src/mesh/sampler/sampling/overrides/segment.mjs'
+import { EdgeSegmentOverrides } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import {
     resolveFirstPlacedSharedEdgePointOverrides,
     unplacedEdgePolygonFaces

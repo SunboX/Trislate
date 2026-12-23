@@ -1,5 +1,5 @@
 import { WorkingExtrusionGeometry } from '../../../src/mesh/sampler/extrusion/working-geometry.mjs'
-import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-uv.mjs'
+import { WorkingUv } from '../../../src/mesh/sampler/geometry/working-point.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'

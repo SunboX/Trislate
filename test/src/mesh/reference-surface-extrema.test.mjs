@@ -1,4 +1,4 @@
-import { BsplineCurveGrid } from '../../../src/brep/surfaces/bspline/evaluation/curve-grid.mjs'
+import { BsplineCurveGrid } from '../../../src/brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import { BsplineSurfaceExtrema } from '../../../src/brep/surfaces/bspline/extrema/surface-extrema.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

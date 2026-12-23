@@ -1,7 +1,7 @@
-import { BsplineNodeRegistry } from '../../../src/mesh/sampler/bspline/node-registry.mjs'
+import { BsplineNodeRegistry } from '../../../src/mesh/sampler/bspline/shared-wire-healing.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allocateBsplineSurfaceWireReplay } from '../../../src/mesh/sampler/bspline/wires/allocation.mjs'
+import { allocateBsplineSurfaceWireReplay } from '../../../src/mesh/sampler/bspline/wires/tolerances.mjs'
 
 /** Creates an anisotropic bilinear support with independent document and output units. */
 function surfaceAtScale(scale) {

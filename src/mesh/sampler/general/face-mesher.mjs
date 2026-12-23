@@ -1,8 +1,6 @@
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
-import { BoundaryCheck } from './boundary-check.mjs'
-import { ParameterLoops } from './parameter-loops.mjs'
-import { RegionMesh } from './region-mesh.mjs'
-import { SurfaceChart } from './surface-chart.mjs'
+import { BoundaryCheck, ParameterLoops } from './boundary-check.mjs'
+import { RegionMesh, SurfaceChart } from './surface-chart.mjs'
 import { TrimmedRegions } from './trimmed-regions.mjs'
 
 const DEFAULT_ANGULAR_DEFLECTION = 0.35

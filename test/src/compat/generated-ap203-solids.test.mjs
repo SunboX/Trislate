@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BoxDocument } from '../../helpers/box.mjs'
-import { ReadStepFile } from '../../../src/index.mjs'
+import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { buildSteppedSleeveFixture } from '../helpers/stepped-sleeve-fixture.mjs'
 import { materializeFaceOccurrences } from '../helpers/explicit-face-occurrences.mjs'
 import { compareGeneratedSurface } from './surface-mesh-comparison.mjs'

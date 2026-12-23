@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { createCurvedWirePcurveAdaptor } from '../../../src/brep/topology/wires/curved-adjacent-wire-healing.mjs'
-import { StepMeshingScope } from '../../../src/brep/transfer/private-step-meshing-scope.mjs'
-import { retainLinkedStepArguments } from '../../../src/step/linked-entity-ownership.mjs'
+import { createCurvedWirePcurveAdaptor } from '../../../src/brep/topology/wires/edge-curves.mjs'
+import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 
 test('a private pcurve trim caches point and second derivative evaluation separately and returns fresh UV vectors', (context) => {
     const evaluatePoint = context.mock.method(BsplineCurve, 'writeAdaptorUv')

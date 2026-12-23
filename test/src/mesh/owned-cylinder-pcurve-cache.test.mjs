@@ -4,7 +4,7 @@ import { PcurveCache } from '../../../src/mesh/sampler/bspline/projected-pcurves
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseStep } from '../../../src/step/parser.mjs'
-import { withMeshEvaluationScope } from '../../../src/mesh/mesh-evaluation-scope.mjs'
+import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 
 /** Creates generic STEP curve and surface owners in the same transfer. */
 function entities() {

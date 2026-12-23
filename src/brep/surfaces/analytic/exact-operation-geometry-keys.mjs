@@ -1,6 +1,6 @@
 import { StepGeometryScope } from './descriptors/step-geometry-descriptor-scope.mjs'
-import { StepMeshingScope } from '../../transfer/private-step-meshing-scope.mjs'
-import { createExactDataKey } from '../../../runtime/exact-data-key.mjs'
+import { StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
+import { createExactDataKey } from '../../../runtime/data-utils.mjs'
 
 /**
  * Interns exact geometry encodings during a geometry cache operation.

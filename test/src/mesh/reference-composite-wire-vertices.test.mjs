@@ -1,4 +1,4 @@
-import { CompositeWireVertices } from '../../../src/brep/topology/wires/composite-wire-vertices.mjs'
+import { CompositeWireVertices } from '../../../src/brep/topology/wires/wire-vertices.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
-import { IndexedLinkMap } from '../../../src/mesh/sampler/bspline/polygons/indexed-link-map.mjs'
-import { PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-map.mjs'
-import { MeshingFailure } from '../../../src/mesh/sampler/triangulation/mesh-failure.mjs'
+import { IndexedLinkMap, PackedMap } from '../../../src/mesh/sampler/bspline/polygons/packed-tables.mjs'
+import { MeshingFailure } from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 
 /**
  * Creates an empty replay graph around the supplied link storage.

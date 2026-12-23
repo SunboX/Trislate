@@ -12,8 +12,8 @@ import path from 'node:path'
 
 import { LengthUnitUtils } from '../../../src/mesh/settings/length-unit-utils.mjs'
 import { ConeRange } from '../../../src/mesh/sampler/bands/conical/cone-range.mjs'
-import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-chain-utils.mjs'
-import { RingStitchingUtils } from '../../../src/mesh/sampler/bands/ring-stitching-utils.mjs'
+import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
+import { RingStitchingUtils } from '../../../src/mesh/sampler/bands/fallback-bands.mjs'
 import { createBsplineCurveEntity } from './synthetic-spline-boundary.helpers.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 

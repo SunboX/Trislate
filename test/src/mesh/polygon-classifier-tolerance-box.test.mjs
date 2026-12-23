@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPolygonClassifier } from '../../../src/brep/topology/faces/polygon-classifier.mjs'
+import { createPolygonClassifier } from '../../../src/brep/topology/faces/face-classifiers.mjs'
 
 /**
  * Produces a repeatable pseudo-random sequence without fixture data.
