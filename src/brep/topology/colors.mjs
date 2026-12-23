@@ -1,3 +1,5 @@
+import { isTriangulatedItem } from './faces/tessellated-topology.mjs'
+
 /** Indexes and resolves face colors for shared and isolated topology. */
 export class FaceColors {
     // Read-only document tables retain independent mutable color values per representation.
@@ -52,7 +54,7 @@ export class FaceColors {
                 continue
             }
 
-            if (targetEntity.name !== 'ADVANCED_FACE' && targetEntity.name !== 'FACE_SURFACE' && targetEntity.name !== 'ORIENTED_FACE') {
+            if (!['ADVANCED_FACE', 'FACE_SURFACE', 'ORIENTED_FACE'].includes(targetEntity.name) && !isTriangulatedItem(targetEntity)) {
                 continue
             }
 

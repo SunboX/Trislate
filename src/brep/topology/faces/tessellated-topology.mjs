@@ -1,10 +1,28 @@
 import { stepIntegerArguments } from '../../../step/argument-recovery.mjs'
 
+// Position of the node index list. Triangles, or strips and fans, follow it. A surface set has no
+// geometric link, so its lists start one argument earlier than those of a face.
+const NODE_LIST_POSITIONS = new Map([
+    ['TRIANGULATED_FACE', 5],
+    ['COMPLEX_TRIANGULATED_FACE', 5],
+    ['TRIANGULATED_SURFACE_SET', 4],
+    ['COMPLEX_TRIANGULATED_SURFACE_SET', 4]
+])
+
+/**
+ * Tells whether an AP242 item carries one stored triangulation of its own.
+ * @param {object|null|undefined} item Linked STEP entity.
+ * @returns {boolean} Whether the item is a triangulated face or surface set.
+ */
+export function isTriangulatedItem(item) {
+    return NODE_LIST_POSITIONS.has(item?.name)
+}
+
 /**
  * Transfers reachable AP242 triangulations without importing an unbound B-Rep link.
  * Node and triangle transfers retain all declared nodes,
  * decode strips in odd/even passes, and omit repeated strip indices.
- * @param {object} item Tessellated face, shell or solid.
+ * @param {object} item Tessellated face, surface set, shell or solid.
  * @param {Set<number>} consumed Previously transferred face identities.
  * @returns {object[]} Faces carrying stored triangulations.
  */
@@ -12,25 +30,29 @@ export function extractTessellatedFaces(item, consumed = new Set()) {
     if (['TESSELLATED_SHELL', 'TESSELLATED_SOLID'].includes(item?.name)) {
         return (item.linkedArgs?.[1] ?? []).flatMap((face) => extractTessellatedFaces(face, consumed))
     }
-    if (!['TRIANGULATED_FACE', 'COMPLEX_TRIANGULATED_FACE'].includes(item?.name) || consumed.has(item.id)) {
+    if (!isTriangulatedItem(item) || consumed.has(item.id)) {
         return []
     }
     const args = item.linkedArgs
     const coordinates = args?.[1]?.linkedArgs?.[2]
-    const count = Number(stepIntegerArguments(args)?.[2])
-    if (!Array.isArray(coordinates) || !Number.isInteger(count) || count < 1) {
+    if (!Array.isArray(coordinates)) {
         return []
     }
-    const nodeIndices = Array.isArray(args?.[5]) ? stepIntegerArguments(args[5]) : []
-    const positions = Array.from({ length: count }, (_, index) => coordinates[nodeIndices.length ? Number(nodeIndices[index]) - 1 : index])
-    if (positions.some((point) => !Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite))) {
+    // The index list, or without one the coordinates, gives the nodes. The declared largest index
+    // can differ from both, so it neither cuts off nodes nor rejects the triangulation.
+    const listPosition = NODE_LIST_POSITIONS.get(item.name)
+    const nodeIndices = Array.isArray(args[listPosition]) ? stepIntegerArguments(args[listPosition]) : []
+    const positions = nodeIndices.length ? nodeIndices.map((index) => coordinates[Number(index) - 1]) : coordinates
+    if (!positions.length || positions.some((point) => !Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite))) {
         return []
     }
+    const count = positions.length
+    const [cells, fans] = args.slice(listPosition + 1)
     let triangles = []
-    if (item.name === 'TRIANGULATED_FACE') {
-        triangles = Array.isArray(args?.[6]) ? args[6] : []
+    if (item.name.startsWith('TRIANGULATED')) {
+        triangles = Array.isArray(cells) ? cells : []
     } else {
-        for (const source of args?.[6] ?? []) {
+        for (const source of cells ?? []) {
             const strip = stepIntegerArguments(source)
             if (!Array.isArray(strip)) {
                 continue
@@ -44,7 +66,7 @@ export function extractTessellatedFaces(item, consumed = new Set()) {
                 }
             }
         }
-        for (const source of args?.[7] ?? []) {
+        for (const source of fans ?? []) {
             const fan = stepIntegerArguments(source)
             if (!Array.isArray(fan)) {
                 continue

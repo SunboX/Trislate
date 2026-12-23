@@ -16,7 +16,7 @@ import { bindPolyloopCurves, publishPolyloopTolerances } from './wires/polyloop-
 import { retainDisplacedLineTransfers } from '../curves/displaced-line-transfer.mjs'
 import { createVoidSolidGroups } from './shells/void-solid-topology.mjs'
 import { hasFreeShellBoundary } from './shells/free-shell-boundary.mjs'
-import { extractTessellatedFaces } from './faces/tessellated-topology.mjs'
+import { extractTessellatedFaces, isTriangulatedItem } from './faces/tessellated-topology.mjs'
 import { reorderFaceWires } from './faces/face-wire-order.mjs'
 import { retainClosedCurveTransferRanges } from '../curves/closed-curve-transfer.mjs'
 import { healPlanarShellIntersections } from '../planar/healing/shell-healing.mjs'
@@ -261,14 +261,18 @@ export class PlanarTopology {
         const shellGroups = []
         const standaloneFaces = []
 
-        if (['TRIANGULATED_FACE', 'COMPLEX_TRIANGULATED_FACE', 'TESSELLATED_SHELL', 'TESSELLATED_SOLID'].includes(item?.name)) {
-            const faces = extractTessellatedFaces(item, consumedFaceIds).map((face) => ({
+        const faceOwner = { TESSELLATED_SHELL: 'shell', TESSELLATED_SOLID: 'solid' }[item?.name]
+        if (faceOwner || isTriangulatedItem(item)) {
+            // Shells and solids own their faces. A free face joins the other free faces of its
+            // representation, where faces that a shell or solid owns are left out.
+            const faces = extractTessellatedFaces(item, faceOwner ? consumedFaceIds : new Set()).map((face) => ({
                 ...face,
                 color: FaceColors.resolveColor(face.id, faceColors)
             }))
-            const kind = item.name === 'TESSELLATED_SOLID' ? 'solid' : item.name === 'TESSELLATED_SHELL' ? 'shell' : 'standalone-face'
-            if (faces.length) {
-                (kind === 'solid' ? solidGroups : shellGroups).push({ item, kind, faces })
+            if (!faceOwner) {
+                standaloneFaces.push(...faces)
+            } else if (faces.length) {
+                (faceOwner === 'solid' ? solidGroups : shellGroups).push({ item, kind: faceOwner, faces })
             }
             return { solidGroups, shellGroups, standaloneFaces }
         }
