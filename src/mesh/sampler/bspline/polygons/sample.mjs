@@ -1,6 +1,4 @@
 import { PlanarMesher } from '../../planar-mesher.mjs'
-// Loading this dependency preserves initialization of the B-spline pcurve samplers.
-import '../../ruled-surfaces/boundaries/wire-loop-sampling.mjs'
 import { BoundaryConstraintEdges } from './boundary-constraint-edges.mjs'
 import { WorkingUv } from '../../geometry/working-uv.mjs'
 import { ReplayInteriorInsertion } from './interior-insertion.mjs'

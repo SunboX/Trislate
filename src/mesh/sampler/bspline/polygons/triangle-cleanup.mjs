@@ -1,5 +1,3 @@
-// Loading this dependency preserves initialization of the B-spline pcurve samplers.
-import '../../ruled-surfaces/boundaries/wire-loop-sampling.mjs'
 import { BoundaryConstraintEdges } from './boundary-constraint-edges.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { ReplayTriangleGeometry } from './replay-triangle-utils.mjs'

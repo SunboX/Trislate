@@ -1,6 +1,5 @@
 import { PlanarMesher } from '../../planar-mesher.mjs'
 // Loading this dependency preserves initialization of the B-spline pcurve samplers.
-import '../../ruled-surfaces/boundaries/wire-loop-sampling.mjs'
 import { PlanarGeometry } from '../geometry-utils.mjs'
 
 /** Triangulates planar boundary loops with retained pcurve constraints. */

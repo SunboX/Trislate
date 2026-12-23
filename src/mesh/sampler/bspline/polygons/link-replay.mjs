@@ -1,8 +1,6 @@
 import { ElementDomain } from './element-domain.mjs'
 import { NodeLinkIncidence } from './node-incidence.mjs'
 import { ReplayNodeLinkIteration } from './replay-node-link-iterator.mjs'
-// Loading this dependency preserves initialization of the B-spline pcurve samplers.
-import '../../ruled-surfaces/boundaries/wire-loop-sampling.mjs'
 import { BoundaryConstraintEdges } from './boundary-constraint-edges.mjs'
 import { LiveReplayCleanup } from './live-replay-cleanup.mjs'
 import { ReplayPolygonPredicates } from './simple-polygon-predicates.mjs'
