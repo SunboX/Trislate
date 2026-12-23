@@ -199,8 +199,8 @@ export class RuledWireLoops {
 /** Samples the edges of ruled faces in the active meshing context. */
 export class RuledEdgeSampling {
     /**
-     * Polygons sampled so far for the face that is being meshed, by edge occurrence.
-     * @type {{settings: object, polygons: Map<object, {surface: object|null, points: number[][]}>}|null}
+     * Polygons sampled so far for the face that is being meshed, by edge occurrence, and the settings records of this face.
+     * @type {{records: Set<object>, polygons: Map<object, {surface: object|null, points: number[][]}>}|null}
      */
     static #face = null
 
@@ -216,11 +216,61 @@ export class RuledEdgeSampling {
      */
     static withFacePolygons(settings, operation) {
         const outer = RuledEdgeSampling.#face
-        RuledEdgeSampling.#face = hasCallbackSetting(settings) ? null : { settings, polygons: new Map() }
+        RuledEdgeSampling.#face = hasCallbackSetting(settings) ? null : { records: new Set([settings]), polygons: new Map() }
         try {
             return operation()
         } finally {
             RuledEdgeSampling.#face = outer
+        }
+    }
+
+    /**
+     * Lets the polygons sampled with a copy of the face settings count as polygons of the current face.
+     *
+     * A meshing step copies the settings when it needs its own cache or the healed parameter curves of the wire. The mesh ends at the
+     * polygons of this step, so a later step has to read these.
+     * @template {object} T
+     * @param {object} settings Settings record of the face or an earlier copy of it.
+     * @param {T} copy Settings with which a step samples the final polygons of the same face.
+     * @returns {T} The same copy.
+     */
+    static shareFacePolygons(settings, copy) {
+        const face = RuledEdgeSampling.#face
+        if (face?.records.has(settings)) {
+            face.records.add(copy)
+        }
+        return copy
+    }
+
+    /**
+     * Keeps the polygon of an edge when it was sampled for the current face.
+     * @param {object} edge Topological edge descriptor.
+     * @param {object|null} surface Current surface descriptor.
+     * @param {object} settings Meshing settings with which the edge was sampled.
+     * @param {number[][]|{position: number[]}[]} points Points or samples in edge direction. A later polygon replaces an earlier one.
+     * @returns {void}
+     */
+    static keepEdgePoints(edge, surface, settings, points) {
+        const face = RuledEdgeSampling.#face
+        if (face?.records.has(settings)) {
+            face.polygons.set(edge, { surface, points })
+        }
+    }
+
+    /**
+     * Keeps the samples of a spline edge when they are the polygon at which the mesh of the current face ends. The end points of a
+     * shape repair, the samples of another owner and samples in curve order or with a requested number of points are not.
+     * @param {object} edge Topological edge descriptor.
+     * @param {object} surface Support surface of the face.
+     * @param {object} settings Meshing settings with which the edge was sampled.
+     * @param {object} options Options with which `BsplineRailSampling` sampled the edge.
+     * @param {{position: number[]}[]} samples Samples of the whole edge.
+     * @returns {void}
+     */
+    static keepSplineSamples(edge, surface, settings, options, samples) {
+        const isPartial = options.repairOnly || options.retainedSamples || options.ownerSamplingSettings || options.minimumPointCount
+        if (!isPartial && options.parameterOrder !== 'curve' && samples.length >= 2) {
+            RuledEdgeSampling.keepEdgePoints(edge, surface, settings, samples)
         }
     }
 
@@ -233,8 +283,15 @@ export class RuledEdgeSampling {
      */
     static recallEdgePoints(edge, surface, settings) {
         const face = RuledEdgeSampling.#face
-        const sampled = face?.settings === settings ? face.polygons.get(edge) : undefined
-        return sampled?.surface === surface && sampled ? sampled.points : RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+        const sampled = face?.records.has(settings) ? face.polygons.get(edge) : undefined
+        if (!sampled || sampled.surface !== surface) {
+            return RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+        }
+        // The samples of a spline also carry its parameters.
+        if (sampled.points[0]?.position) {
+            sampled.points = sampled.points.map(({ position }) => position)
+        }
+        return sampled.points
     }
 
     /**
@@ -290,10 +347,7 @@ export class RuledEdgeSampling {
      */
     static sampleEdgePoints(edge, surface, settings, edgeWalk = null) {
         const points = RuledEdgeSampling.#sampleOccurrence(edge, surface, settings, edgeWalk)
-        const face = RuledEdgeSampling.#face
-        if (face?.settings === settings) {
-            face.polygons.set(edge, { surface, points })
-        }
+        RuledEdgeSampling.keepEdgePoints(edge, surface, settings, points)
         return points
     }
 

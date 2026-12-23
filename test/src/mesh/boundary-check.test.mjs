@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BoundaryCheck } from '../../../src/mesh/sampler/general/boundary-check.mjs'
 import { GeneralFaceMesher } from '../../../src/mesh/sampler/general/face-mesher.mjs'
+import { SurfaceChart } from '../../../src/mesh/sampler/general/surface-chart.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { RevolvedPatch } from '../helpers/revolved-patch.mjs'
 import { transferFaces } from '../helpers/transferred-faces.mjs'
@@ -106,6 +107,29 @@ test('the direction of the wires selects one side of a surface without a border'
         assert.equal(check.compare(inside).endsAtWires, false, support)
         assert.equal(check.compare(turn(inside)).endsAtWires, false, support)
     }
+})
+
+test('a surface that continues without limit always has a border', () => {
+    const unlimited = new Set()
+    for (const support of new Set(WireCombinations.list().map(([name]) => name))) {
+        const [{ surface }] = transferFaces(WireCombinations.build(support, 'patch').bytes, parameters)
+        for (const tolerance of [1e-9, 1e-5, 1e-2]) {
+            const { isClosed, limits } = new SurfaceChart(surface, tolerance)
+            if (SurfaceChart.isUnlimited(surface)) {
+                unlimited.add(support)
+                assert.equal(isClosed, false, support)
+                assert.ok(limits.includes(null), support)
+            }
+        }
+    }
+    // The importer describes a line around an axis that it meets at an angle as a cone.
+    assert.deepEqual([...unlimited], ['cylinder', 'cone', 'revolved line', 'extruded circle', 'extruded spline'])
+    const plane = { type: 'plane', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1] }
+    assert.equal(SurfaceChart.isUnlimited(plane), true)
+    assert.equal(new SurfaceChart(plane, 1e-5).isClosed, false)
+    // A line that turns around an axis has limits only after the chart has found its poles.
+    const basisCurve = { type: 'line', origin: [2, 0, 0], direction: [0.4, 0, 1] }
+    assert.equal(SurfaceChart.isUnlimited({ type: 'surface_of_revolution', basisCurve }), false)
 })
 
 test('two rings of equal size still tell the outside of a torus from its inside', () => {

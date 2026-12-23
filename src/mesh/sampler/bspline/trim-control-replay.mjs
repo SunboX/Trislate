@@ -2,6 +2,7 @@ import { GeometricSetBsplineFace } from '../geometric-sets.mjs'
 import { MeshShapeTolerances } from '../wires/shape-tolerances.mjs'
 import { BsplineSeamComposition } from './missing-seam.mjs'
 import { BsplineSurfaceWire } from '../ruled-surfaces/boundaries/bspline-surface-wire.mjs'
+import { RuledEdgeSampling } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { BsplineNodeRegistry, createBsplineNodePositions, SharedBsplineWireHealing } from './shared-wire-healing.mjs'
 import { CachedSurfaceEvaluation } from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
@@ -167,10 +168,10 @@ export function sampleBsplineTrimControlReplay(face, surface, settings, options 
     if (surface?.type !== 'bspline_surface' || !face?.bounds?.length) {
         return PlanarGeometry.createEmptySample()
     }
-    const resolvedSamplingSettings = {
+    const resolvedSamplingSettings = RuledEdgeSampling.shareFacePolygons(settings, {
         ...EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings),
         directTrimmedBsplineBoundarySampling: false
-    }
+    })
     // Visit the outer wire first. Measure all the classification wires
     // before allocating the shared vertex index.
     const outerIndex = Math.max(

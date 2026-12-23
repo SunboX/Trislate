@@ -38,6 +38,16 @@ export class SurfaceChart {
         this.#periods = [0, 1].map((axis) => this.#resolvePeriod(axis))
     }
 
+    /**
+     * Tests whether a surface continues without limit in one parameter, as a cylinder does. Such a surface always has a border.
+     * @param {object} surface Surface descriptor.
+     * @returns {boolean} Whether one of its parameters has no natural limits. The profile of a surface of revolution can get other
+     *     limits in a chart, so it counts as limited.
+     */
+    static isUnlimited(surface) {
+        return surface.type !== 'surface_of_revolution' && SurfaceChart.#resolveLimits(surface).includes(null)
+    }
+
     /** @returns {(number|null)[]} Period in U and V, or null for a parameter in which the surface is open. */
     get periods() {
         return this.#periods

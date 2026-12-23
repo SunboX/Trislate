@@ -314,9 +314,11 @@ export class BoundaryCheck {
         }))
         // A reference point on the face keeps rounding errors small.
         this.#origin = this.#polygons.find(({ positions }) => positions.length > 0)?.positions[0] ?? [0, 0, 0]
-        for (const [start, end] of this.#listWireSides()) {
-            this.#perimeter += BoundaryCheck.#distance(start, end)
-            this.#extent = Math.max(this.#extent, BoundaryCheck.#distance(start, this.#origin))
+        for (const { positions } of this.#polygons) {
+            for (let index = 0; index < positions.length; index += 1) {
+                this.#perimeter += BoundaryCheck.#distance(positions[index], positions[(index + 1) % positions.length])
+                this.#extent = Math.max(this.#extent, BoundaryCheck.#distance(positions[index], this.#origin))
+            }
         }
         // A large edge tolerance also raises the deflection. It must not hide a gap that is large compared with the face.
         this.#deflection = Math.min(settings.faceChordTolerance, MAXIMUM_RELATIVE_DEFLECTION * this.#extent)
@@ -371,6 +373,9 @@ export class BoundaryCheck {
      * @returns {boolean} Whether the mesh covers the part of the surface that the wires enclose.
      */
     #isOnMaterialSide(sample, isForward) {
+        if (SurfaceChart.isUnlimited(this.#surface)) {
+            return true
+        }
         const chart = new SurfaceChart(this.#surface, RELATIVE_POINT_TOLERANCE * this.#deflection)
         return (
             !chart.isClosed ||
@@ -435,7 +440,15 @@ export class BoundaryCheck {
      * @returns {Float64Array} Remaining integrals, zero when both agree.
      */
     #subtractWires(mesh, direction) {
-        return mesh.map((value, index) => value - direction * this.#integrals.reduce((sum, wire) => sum + wire[index], 0))
+        const rest = new Float64Array(INTEGRAL_COUNT)
+        for (let index = 0; index < INTEGRAL_COUNT; index += 1) {
+            let sum = 0
+            for (const wire of this.#integrals) {
+                sum += wire[index]
+            }
+            rest[index] = mesh[index] - direction * sum
+        }
+        return rest
     }
 
     /**
@@ -445,11 +458,12 @@ export class BoundaryCheck {
      */
     #relate(integrals) {
         const strip = this.#perimeter * this.#deflection
-        // The linear fields grow with the distance from the origin.
-        return integrals.reduce(
-            (largest, value, index) => Math.max(largest, Math.abs(value) / (index < 3 ? strip : strip * this.#extent)),
-            0
-        )
+        let largest = 0
+        for (let index = 0; index < INTEGRAL_COUNT; index += 1) {
+            // The linear fields grow with the distance from the origin.
+            largest = Math.max(largest, Math.abs(integrals[index]) / (index < 3 ? strip : strip * this.#extent))
+        }
+        return largest
     }
 
     /**
@@ -550,16 +564,58 @@ export class BoundaryCheck {
     }
 
     /**
-     * Integrates all fields along a wire.
+     * Integrates all fields along a wire. Over a closed wire, the sums equal the integrals over a surface inside the wire.
+     *
+     * A face adds the terms of all its sides and triangles, so both sums are written out without an array for each term.
      * @param {{positions: number[][], direction: number}} polygon Closed polygon with its direction.
-     * @returns {Float64Array} Line integrals that equal those over a surface inside the wire.
+     * @returns {Float64Array} Line integrals in the same order as those over a mesh.
      */
-    #integrateWire(polygon) {
-        const integrals = new Float64Array(INTEGRAL_COUNT)
-        for (const [start, end] of BoundaryCheck.#listPolygonSides(polygon)) {
-            BoundaryCheck.#addSide(integrals, start, end, this.#origin)
+    #integrateWire({ positions, direction }) {
+        const originX = this.#origin[0]
+        const originY = this.#origin[1]
+        const originZ = this.#origin[2]
+        let areaX = 0
+        let areaY = 0
+        let areaZ = 0
+        let xAy = 0
+        let yAx = 0
+        let yAz = 0
+        let zAy = 0
+        let zAx = 0
+        let xAz = 0
+        let xAxMinusYAy = 0
+        let yAyMinusZAz = 0
+        for (let index = 0; index < positions.length; index += 1) {
+            const next = index + 1 < positions.length ? index + 1 : 0
+            const start = positions[direction > 0 ? index : next]
+            const end = positions[direction > 0 ? next : index]
+            const x = start[0] - originX
+            const y = start[1] - originY
+            const z = start[2] - originZ
+            const toX = end[0] - originX
+            const toY = end[1] - originY
+            const toZ = end[2] - originZ
+            const dx = toX - x
+            const dy = toY - y
+            const dz = toZ - z
+            // Half of the mean square along the side.
+            const squareX = (x * x + x * toX + toX * toX) / 6
+            const squareY = (y * y + y * toY + toY * toY) / 6
+            const squareZ = (z * z + z * toZ + toZ * toZ) / 6
+            areaX += (y * toZ - z * toY) / 2
+            areaY += (z * toX - x * toZ) / 2
+            areaZ += (x * toY - y * toX) / 2
+            xAy += -squareX * dz
+            yAx += squareY * dz
+            yAz += -squareY * dx
+            zAy += squareZ * dx
+            zAx += -squareZ * dy
+            xAz += squareX * dy
+            // The mean product of two coordinates along the side.
+            xAxMinusYAy += ((2 * (x * y + toX * toY) + x * toY + toX * y) / 6) * dz
+            yAyMinusZAz += ((2 * (y * z + toY * toZ) + y * toZ + toY * z) / 6) * dx
         }
-        return integrals
+        return Float64Array.of(areaX, areaY, areaZ, xAy, yAx, yAz, zAy, zAx, xAz, xAxMinusYAy, yAyMinusZAz)
     }
 
     /**
@@ -568,89 +624,50 @@ export class BoundaryCheck {
      * @returns {Float64Array} Area vector, followed by the moments xAy, yAx, yAz, zAy, zAx, xAz, xAx - yAy and yAy - zAz.
      */
     #integrateMesh({ positions, indices }) {
-        const integrals = new Float64Array(INTEGRAL_COUNT)
+        const originX = this.#origin[0]
+        const originY = this.#origin[1]
+        const originZ = this.#origin[2]
+        let areaX = 0
+        let areaY = 0
+        let areaZ = 0
+        let xAy = 0
+        let yAx = 0
+        let yAz = 0
+        let zAy = 0
+        let zAx = 0
+        let xAz = 0
+        let xAxMinusYAy = 0
+        let yAyMinusZAz = 0
         for (let index = 0; index < indices.length; index += 3) {
-            BoundaryCheck.#addTriangle(
-                integrals,
-                positions[indices[index]],
-                positions[indices[index + 1]],
-                positions[indices[index + 2]],
-                this.#origin
-            )
+            const first = positions[indices[index]]
+            const second = positions[indices[index + 1]]
+            const third = positions[indices[index + 2]]
+            const ux = second[0] - first[0]
+            const uy = second[1] - first[1]
+            const uz = second[2] - first[2]
+            const vx = third[0] - first[0]
+            const vy = third[1] - first[1]
+            const vz = third[2] - first[2]
+            // The normal of the triangle, as long as its area.
+            const nx = (uy * vz - uz * vy) / 2
+            const ny = (uz * vx - ux * vz) / 2
+            const nz = (ux * vy - uy * vx) / 2
+            const x = (first[0] + second[0] + third[0]) / 3 - originX
+            const y = (first[1] + second[1] + third[1]) / 3 - originY
+            const z = (first[2] + second[2] + third[2]) / 3 - originZ
+            areaX += nx
+            areaY += ny
+            areaZ += nz
+            xAy += x * ny
+            yAx += y * nx
+            yAz += y * nz
+            zAy += z * ny
+            zAx += z * nx
+            xAz += x * nz
+            xAxMinusYAy += x * nx - y * ny
+            yAyMinusZAz += y * ny - z * nz
         }
-        return integrals
-    }
-
-    /**
-     * Adds the integrals over a triangle.
-     * @param {Float64Array} integrals Integrals to change.
-     * @param {number[]} first First corner.
-     * @param {number[]} second Second corner.
-     * @param {number[]} third Third corner.
-     * @param {number[]} origin Reference point.
-     * @returns {void}
-     */
-    static #addTriangle(integrals, first, second, third, origin) {
-        const [ax, ay, az] = BoundaryCheck.#areaVector(first, second, third)
-        const x = (first[0] + second[0] + third[0]) / 3 - origin[0]
-        const y = (first[1] + second[1] + third[1]) / 3 - origin[1]
-        const z = (first[2] + second[2] + third[2]) / 3 - origin[2]
-        BoundaryCheck.#add(integrals, [ax, ay, az, x * ay, y * ax, y * az, z * ay, z * ax, x * az, x * ax - y * ay, y * ay - z * az])
-    }
-
-    /**
-     * Adds the line integrals whose sum over a closed wire equals the surface integrals.
-     * @param {Float64Array} integrals Integrals to change, in the same order as for triangles.
-     * @param {number[]} start Start of the side.
-     * @param {number[]} end End of the side.
-     * @param {number[]} origin Reference point.
-     * @returns {void}
-     */
-    static #addSide(integrals, start, end, origin) {
-        const [x, y, z] = [start[0] - origin[0], start[1] - origin[1], start[2] - origin[2]]
-        const [toX, toY, toZ] = [end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]]
-        const [dx, dy, dz] = [toX - x, toY - y, toZ - z]
-        // Half of the mean square along the side.
-        const squareX = (x * x + x * toX + toX * toX) / 6
-        const squareY = (y * y + y * toY + toY * toY) / 6
-        const squareZ = (z * z + z * toZ + toZ * toZ) / 6
-        BoundaryCheck.#add(integrals, [
-            (y * toZ - z * toY) / 2,
-            (z * toX - x * toZ) / 2,
-            (x * toY - y * toX) / 2,
-            -squareX * dz,
-            squareY * dz,
-            -squareY * dx,
-            squareZ * dx,
-            -squareZ * dy,
-            squareX * dy,
-            BoundaryCheck.#meanProduct(x, toX, y, toY) * dz,
-            BoundaryCheck.#meanProduct(y, toY, z, toZ) * dx
-        ])
-    }
-
-    /**
-     * Averages the product of two coordinates along a straight side.
-     * @param {number} first First coordinate at the start.
-     * @param {number} toFirst First coordinate at the end.
-     * @param {number} second Second coordinate at the start.
-     * @param {number} toSecond Second coordinate at the end.
-     * @returns {number} Mean product.
-     */
-    static #meanProduct(first, toFirst, second, toSecond) {
-        return (2 * (first * second + toFirst * toSecond) + first * toSecond + toFirst * second) / 6
-    }
-
-    /**
-     * Adds a list of values to the integrals.
-     * @param {Float64Array} integrals Integrals to change.
-     * @param {number[]} values Values in the order of the integrals.
-     * @returns {void}
-     */
-    static #add(integrals, values) {
-        for (let index = 0; index < values.length; index += 1) {
-            integrals[index] += values[index]
-        }
+        return Float64Array.of(areaX, areaY, areaZ, xAy, yAx, yAz, zAy, zAx, xAz, xAxMinusYAy, yAyMinusZAz)
     }
 
     /**

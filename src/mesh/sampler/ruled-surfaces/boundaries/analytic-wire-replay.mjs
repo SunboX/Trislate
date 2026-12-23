@@ -64,7 +64,11 @@ export class AnalyticWireReplay {
         }
 
         if (surface.type === 'cone' && !surface.sourceSurfaceOfRevolution && !storedPcurves) {
-            settings = { ...settings, storedPcurveProjectionCache: [], storedPcurveProjectionSurface: surface }
+            settings = RuledEdgeSampling.shareFacePolygons(settings, {
+                ...settings,
+                storedPcurveProjectionCache: [],
+                storedPcurveProjectionSurface: surface
+            })
         }
 
         const lineEdges = edges.filter((edge) => edge.curveType === 'LINE')

@@ -3,6 +3,7 @@ import { BsplineRangeScale } from './refinement/range-scale.mjs'
 import { createUvNodeRegistry } from '../triangulation/mutable-triangle-edge-index.mjs'
 import { PcurveRailSampling } from './rails/curve-on-surface-sampling.mjs'
 import { PlanarEdgeAmplification } from '../planar/edge-amplification.mjs'
+import { RuledEdgeSampling } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { BsplineWireShifts, fixBsplineWireIntersections, alignBsplineWireParameters } from './wires/shifts.mjs'
 import { PcurveWireHealing } from '../pcurves/wire-healing.mjs'
 import { RetainedOwnerPcurve } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
@@ -553,7 +554,7 @@ export class SharedBsplineWireHealing {
             wire.retainedPcurveRevision === context.revision || (endpointsOnly && wire.retainedEndpointRevision === context.revision)
         const result = SharedBsplineWireHealing.#resampleChangedRanges(
             retained ? wire : { ...wire, samplingBudget: null },
-            { ...settings, retainedPcurveEvaluations: context.pcurveEvaluations },
+            RuledEdgeSampling.shareFacePolygons(settings, { ...settings, retainedPcurveEvaluations: context.pcurveEvaluations }),
             endpointsOnly ? SharedBsplineWireHealing.#healedEndpointSampler(sampleChains) : sampleChains
         )
         if (!endpointsOnly) {

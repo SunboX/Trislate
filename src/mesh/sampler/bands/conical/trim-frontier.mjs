@@ -1,5 +1,6 @@
 import { resolveFrontierDirections, collectTriangulationNodes } from '../../triangulation/frontier.mjs'
 import { AnalyticWireReplay } from '../../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
+import { RuledEdgeSampling } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { ConeRange } from './cone-range.mjs'
 import { PeriodicCircleSeam } from '../../periodic/seam-edge-sampling.mjs'
 import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
@@ -112,7 +113,12 @@ export function sampleConicalTrimFrontier(face, surface, settings) {
             edgePointOverrides.set(edge.id, { start: edge.start, end: edge.end, points })
         }
     }
-    const replay = AnalyticWireReplay.buildWireReplay(bound, surface, { ...settings, edgePointOverrides }, face.sameSense)
+    const replay = AnalyticWireReplay.buildWireReplay(
+        bound,
+        surface,
+        RuledEdgeSampling.shareFacePolygons(settings, { ...settings, edgePointOverrides }),
+        face.sameSense
+    )
     if (!replay || replay.frontierLoop.length < 3) {
         return PlanarGeometry.createEmptySample()
     }

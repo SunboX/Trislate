@@ -20,6 +20,7 @@ import { BsplineSampleParameters } from '../sample-parameters.mjs'
 import { CylinderEndpointPcurve } from '../../cylinder/edge-pcurves.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { EdgePointAccess, resolveBsplineEdgeParameterOverride } from '../../sampling/overrides/edge-point-access.mjs'
+import { RuledEdgeSampling } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { AnalyticPcurveInterpolation } from '../projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { PcurveEvaluation } from './curve-on-surface-evaluation.mjs'
@@ -244,6 +245,7 @@ export class BsplineRailSampling {
             if (!options.retainedEvaluation) {
                 BsplineRailSampling.#registerStoredPcurveProjectionSampleEndpointUvs(edge, settings, samples, surface)
             }
+            RuledEdgeSampling.keepSplineSamples(edge, surface, settings, options, samples)
             return samples
         }
 
@@ -256,6 +258,7 @@ export class BsplineRailSampling {
         if (!options.retainedEvaluation) {
             BsplineRailSampling.#registerStoredPcurveProjectionSampleEndpointUvs(edge, settings, samples, surface)
         }
+        RuledEdgeSampling.keepSplineSamples(edge, surface, settings, options, samples)
         return samples
     }
 
