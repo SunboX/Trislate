@@ -18,7 +18,7 @@ import { resolveCylinderPcurveDomain } from './pcurve-domain.mjs'
  * @param {number[][]} positions Retained edge samples in topological order.
  * @param {object} settings Transfer precision and units.
  * @param {object|null} [physicalPcurve=null] 2D curve already published on this physical occurrence.
- * @returns {object[]|null} Parameterized stored pcurve samples, or null when the fit rejects a straight pcurve.
+ * @returns {object[]|null} Parameterized stored pcurve samples, or null when the curve has no projection.
  */
 export function sampleGeneratedCylinderEndpointPcurveSamples(edge, curve, surface, positions, settings, physicalPcurve = null) {
     if (surface?.type !== 'cylinder' || !['circle', 'line'].includes(curve?.type)) {
@@ -48,22 +48,20 @@ export function sampleGeneratedCylinderEndpointPcurveSamples(edge, curve, surfac
         pcurve = retained
             ? CylinderStoredPcurve.exposePcurve(retained, scale, workingCurveDomain ?? domain, edge.composedCylinderPcurve)
             : (CylinderEndpointPcurve.buildOrderedPcurve(curve, surface, domain, projectionSettings) ??
-              (curve.type === 'line'
-                  ? AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve({ ...curve, domain }, surface, projectionSettings)
-                  : null))
+              AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve({ ...curve, domain }, surface, projectionSettings))
         if (!pcurve) {
             return null
         }
         const probes = pcurve.endpointLineProjectionState?.probes
         if (probes) {
             BsplineRailSampling.registerStoredPcurveProjectionEndpointUvs(edge, settings, [probes[0], probes[3]], surface)
-        } else if (!retained && curve.type === 'line') {
+        } else if (!retained) {
             // Pcurve fitting fills the same endpoint cache after boundary-iso projection
             // and cubic interpolation when the preliminary line fitting chord was rejected.
             BsplineRailSampling.registerStoredPcurveProjectionEndpointUvs(
                 edge,
                 settings,
-                workingCurveDomain.map((parameter) => ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)),
+                (workingCurveDomain ?? domain).map((parameter) => ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)),
                 surface
             )
         }

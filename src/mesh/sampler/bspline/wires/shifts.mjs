@@ -8,6 +8,7 @@ import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/trigono
 import { ProjectedPcurveEvaluation } from '../projected-pcurves/iso-pcurve.mjs'
 import { resolveBsplineSurfaceClosure } from '../../../../brep/surfaces/bspline/domain/surface-closure.mjs'
 import { resolveTransferredCurveVertexTolerance } from '../../wires/transferred-vertex-tolerance.mjs'
+import { resolvePcurvePieces } from './pcurve-pieces.mjs'
 
 /** Resolves periodic shifts and seam copies for B-spline wires. */
 export class BsplineWireShifts {
@@ -86,7 +87,75 @@ export class BsplineWireShifts {
             entries.reverse()
         }
         const copiedSeamPcurves = BsplineWireShifts.#prepareSeamPcurveCopies(entries, closed, periods)
-        const singularities = extrusion ? [] : BsplineWireShifts.#collectSingularities(surface, settings)
+        const context = {
+            surface,
+            settings,
+            scale,
+            precision,
+            coincidenceTolerance,
+            reverseWire,
+            closed,
+            domains,
+            periods,
+            singularities: extrusion ? [] : BsplineWireShifts.#collectSingularities(surface, settings),
+            testsRevolutionIso: revolution && !closed[1]
+        }
+        const original = entries.map((entry) => entry.samples)
+        let { changed, visitedBounds } = BsplineWireShifts.#joinEntries(entries, context, 1 / scale)
+        if (context.testsRevolutionIso && BsplineWireShifts.#hasMissedPeriod(entries, periods[0])) {
+            // Maximum tolerance can hide a whole ring of a small face. Its vertices are regular points,
+            // so the wire has to continue across them in the same period.
+            entries.forEach((entry, index) => (entry.samples = original[index]))
+            ;({ changed, visitedBounds } = BsplineWireShifts.#joinEntries(entries, context, 0))
+        }
+        if (!Number.isFinite(visitedBounds.min[0])) {
+            return input
+        }
+        if (
+            !changed &&
+            periods.every(
+                (period, axis) => Math.abs(visitedBounds.min[axis] + visitedBounds.max[axis] - domains[axis][0] - domains[axis][1]) < period
+            )
+        ) {
+            return copiedSeamPcurves ? BsplineWireShifts.#restoreSourceChainOrder(entries, input, reverseWire) : input
+        }
+        const finalBounds = BsplineWireShifts.#emptyBounds()
+        for (const entry of entries) {
+            // Periodic wire shift correction centers the stored 2D curve itself.
+            // Its direct point evaluation differs from the adaptor's cached polynomial at some
+            // periodic half-range ties, which changes the selected translation.
+            const first = entry.samples[0]
+            BsplineWireShifts.#addBounds(
+                finalBounds,
+                first.pcurve && Number.isFinite(first.parameter)
+                    ? ProjectedPcurveEvaluation.evaluateParameters(first.pcurve, first.parameter)
+                    : first.uv
+            )
+            BsplineWireShifts.#addBounds(finalBounds, BsplineWireShifts.#midpointUv(entry))
+        }
+        const finalShift = periods.map((period, axis) =>
+            closed[axis]
+                ? BsplineWireShifts.#adjustByPeriod(0.5 * (finalBounds.min[axis] + finalBounds.max[axis]), middles[axis], period)
+                : 0
+        )
+        if (finalShift.some((value) => value !== 0)) {
+            for (const entry of entries) {
+                BsplineWireShifts.#shiftEntry(entry, finalShift)
+            }
+        }
+        return BsplineWireShifts.#restoreSourceChainOrder(entries, input, reverseWire)
+    }
+
+    /**
+     * Continues each pcurve in the period in which the preceding one ends. Singular points keep their gap.
+     * @param {{edge: object, index: number, samples: object[]}[]} entries Wire in forward-face order. Shifted entries receive new samples.
+     * @param {object} context Support with its domains, periods and singularities, and the transfer tolerances of the wire.
+     * @param {number} isoTolerance Length below which a complete ring of a revolution counts as one point.
+     *     A ring within the tolerance of its vertex always does.
+     * @returns {{changed: boolean, visitedBounds: {min: number[], max: number[]}}} Whether an entry moved, and the bounds of the visited junctions.
+     */
+    static #joinEntries(entries, context, isoTolerance) {
+        const { surface, settings, precision, coincidenceTolerance, reverseWire, closed, domains, periods, testsRevolutionIso } = context
         let stoppedAtSingularity = false
         let previousSingularity = null
         let stop = entries.length - 1
@@ -116,16 +185,17 @@ export class BsplineWireShifts {
                 Number(settings?.vertexToleranceById?.get?.(vertexId)) || 0,
                 resolveTransferredCurveVertexTolerance(first.edge, second.edge, vertexId, coincidenceTolerance, settings)
             )
-            const singularity = BsplineWireShifts.#selectSingularity(singularities, vertex, tolerance)
+            const singularity = BsplineWireShifts.#selectSingularity(context.singularities, vertex, tolerance)
             let axisOfDegeneration = singularity?.axis ?? -1
             // Periodic wire shift correction tests a complete revolution iso against
             // Maximum tolerance, even when it is not a true surface singularity. Do not
             // shift across it when the preceding edge itself is non-degenerate.
-            if (revolution && axisOfDegeneration < 0 && !closed[1]) {
+            if (testsRevolutionIso && axisOfDegeneration < 0) {
                 const v = first.samples.at(-1).uv[1]
+                const limit = Math.max(isoTolerance, tolerance)
                 if (
-                    WirePcurveSupport.isPcurveSegmentDegenerated(surface, [domains[0][0], v], [domains[0][1], v], 1 / scale, settings) &&
-                    !WirePcurveSupport.isPcurveSegmentDegenerated(surface, first.samples[0].uv, first.samples.at(-1).uv, 1 / scale, settings)
+                    WirePcurveSupport.isPcurveSegmentDegenerated(surface, [domains[0][0], v], [domains[0][1], v], limit, settings) &&
+                    !WirePcurveSupport.isPcurveSegmentDegenerated(surface, first.samples[0].uv, first.samples.at(-1).uv, limit, settings)
                 ) {
                     axisOfDegeneration = 0
                 }
@@ -177,40 +247,25 @@ export class BsplineWireShifts {
                 changed = true
             }
         }
-        if (!Number.isFinite(visitedBounds.min[0])) {
-            return input
-        }
-        if (
-            !changed &&
-            periods.every(
-                (period, axis) => Math.abs(visitedBounds.min[axis] + visitedBounds.max[axis] - domains[axis][0] - domains[axis][1]) < period
-            )
-        ) {
-            return copiedSeamPcurves ? BsplineWireShifts.#restoreSourceChainOrder(entries, input, reverseWire) : input
-        }
-        const finalBounds = BsplineWireShifts.#emptyBounds()
-        for (const entry of entries) {
-            // Periodic wire shift correction centers the stored 2D curve itself.
-            // Its direct point evaluation differs from the adaptor's cached polynomial at some
-            // periodic half-range ties, which changes the selected translation.
-            const first = entry.samples[0]
-            BsplineWireShifts.#addBounds(
-                finalBounds,
-                first.pcurve && Number.isFinite(first.parameter)
-                    ? ProjectedPcurveEvaluation.evaluateParameters(first.pcurve, first.parameter)
-                    : first.uv
-            )
-            BsplineWireShifts.#addBounds(finalBounds, BsplineWireShifts.#midpointUv(entry))
-        }
-        const finalShift = periods.map((period, axis) =>
-            closed[axis] ? BsplineWireShifts.#adjustByPeriod(0.5 * (finalBounds.min[axis] + finalBounds.max[axis]), middles[axis], period) : 0
-        )
-        if (finalShift.some((value) => value !== 0)) {
-            for (const entry of entries) {
-                BsplineWireShifts.#shiftEntry(entry, finalShift)
-            }
-        }
-        return BsplineWireShifts.#restoreSourceChainOrder(entries, input, reverseWire)
+        return { changed, visitedBounds }
+    }
+
+    /**
+     * Tests whether the wire jumps by a whole period more often than it winds around the axis.
+     * A wire that ends in the period in which it began has no such jump. Each turn around the axis allows one of them.
+     * @param {{samples: object[]}[]} entries Joined wire in forward-face order.
+     * @param {number} period Period in U.
+     * @returns {boolean} Whether at least one junction misses its translation.
+     */
+    static #hasMissedPeriod(entries, period) {
+        let displacement = 0
+        let jumps = 0
+        entries.forEach(({ samples }, index) => {
+            const previous = entries[(index + entries.length - 1) % entries.length].samples
+            displacement += samples.at(-1).uv[0] - samples[0].uv[0]
+            jumps += Math.abs(samples[0].uv[0] - previous.at(-1).uv[0]) > 0.8 * period ? 1 : 0
+        })
+        return jumps > Math.abs(Math.round(displacement / period))
     }
 
     /**
@@ -387,8 +442,9 @@ export class BsplineWireShifts {
     static #midpointUv(entry) {
         const first = entry.samples[0]
         const last = entry.samples.at(-1)
-        const pcurve = first.pcurve
         const parameter = 0.5 * (first.parameter + last.parameter)
+        const pieces = resolvePcurvePieces(entry.samples)
+        const pcurve = (pieces.find((piece) => piece.first <= parameter && parameter <= piece.last) ?? pieces[0]).pcurve
         if (pcurve && Number.isFinite(parameter)) {
             return ProjectedPcurveEvaluation.evaluateParameters(pcurve, parameter)
         }

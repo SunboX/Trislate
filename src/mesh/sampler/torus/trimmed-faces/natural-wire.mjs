@@ -14,7 +14,7 @@ import { buildWorkingToroidalSurface } from './polygon-sample.mjs'
  * @param {object} surface Toroidal support.
  * @param {object} settings Meshing settings.
  * @param {object} natural Natural rectangle and hole coefficient translations.
- * @param {object} hole Existing wire after coefficient translation and mesh repair.
+ * @param {object} hole Existing wire, or the combined frontier of several wires, after coefficient translation and mesh repair.
  * @returns {object|null} Combined outer and inner frontier in allocation order.
  */
 export function buildToroidalNaturalWire(surface, settings, natural, hole) {
@@ -100,7 +100,7 @@ export function buildToroidalNaturalWire(surface, settings, natural, hole) {
     return {
         classifierLoop,
         classifierBoundaryUvs: classifierLoop.map((sample) => sample.uv),
-        innerBoundaryUvs: [hole.classifierBoundaryUvs],
+        innerBoundaryUvs: hole.innerBoundaryUvs ?? [hole.classifierBoundaryUvs],
         frontierLoop,
         constraintEdges,
         boundaryConstraintEdges,

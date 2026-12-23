@@ -1,0 +1,414 @@
+import { ParameterLoops } from './parameter-loops.mjs'
+import { SurfaceChart } from './surface-chart.mjs'
+
+const MAXIMUM_GAP = 0.02
+const MAXIMUM_RELATIVE_DEFLECTION = 0.02
+const INTEGRAL_COUNT = 11
+const MAXIMUM_CELL_COUNT = 20000
+const RELATIVE_POINT_TOLERANCE = 1e-3
+const DIRECTION_SAMPLES = 32
+const REVERSED_WIRE_GAIN = 0.9
+
+/**
+ * Tests whether the mesh of a face covers exactly the part of the surface between the wires that bound the face.
+ *
+ * The first test takes a small part of the meshing time. By Stokes' theorem, the integral of a source-free field over a surface
+ * depends only on the boundary of the surface. The integrals of three constant and eight linear fields are exact for flat triangles
+ * and for straight wire sides. They agree to rounding when the mesh ends at the wires. They differ when the mesh covers a hole,
+ * misses a part of the face or covers a part twice.
+ *
+ * Two correct meshes can still differ in these integrals. A seam divides a closed curve, so its polygon gets other nodes. A file
+ * can also state a hole in the wrong direction. The second test therefore looks up the open sides of the mesh and compares their
+ * course with that of the wires. When one of the wires runs against its open sides, either the file is wrong, or the mesh fills this
+ * hole twice instead of leaving it out. A second mesh can tell which of them is the case.
+ *
+ * On a surface without a border, both parts beside a wire have the same boundary. The direction of the wires then tells which of
+ * them is the face. A doubled surface has both normals everywhere, so that the direction says nothing.
+ */
+export class BoundaryCheck {
+    #face
+    #surface
+    #polygons
+    #integrals
+    #origin
+    #extent = 0
+    #perimeter = 0
+    #deflection
+
+    /**
+     * Samples the wires of a face.
+     * @param {object} face Face topology.
+     * @param {object} surface Support surface.
+     * @param {{faceChordTolerance: number}} settings Meshing settings with the deflection of the face in document units.
+     */
+    constructor(face, surface, settings) {
+        this.#face = face
+        this.#surface = surface
+        this.#polygons = face.bounds.map((bound) => ({
+            positions: ParameterLoops.samplePolygon(bound, surface, settings),
+            direction: bound.sameSense === false ? -1 : 1
+        }))
+        // A reference point on the face keeps rounding errors small.
+        this.#origin = this.#polygons.find(({ positions }) => positions.length > 0)?.positions[0] ?? [0, 0, 0]
+        for (const [start, end] of this.#listWireSides()) {
+            this.#perimeter += BoundaryCheck.#distance(start, end)
+            this.#extent = Math.max(this.#extent, BoundaryCheck.#distance(start, this.#origin))
+        }
+        // A large edge tolerance also raises the deflection. It must not hide a gap that is large compared with the face.
+        this.#deflection = Math.min(settings.faceChordTolerance, MAXIMUM_RELATIVE_DEFLECTION * this.#extent)
+        this.#integrals = this.#polygons.map((polygon) => this.#integrateWire(polygon))
+    }
+
+    /**
+     * Compares a mesh with the wires.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @returns {{endsAtWires: boolean, hasReversedWire: boolean, gap: number}} Whether the mesh runs from wire to wire on the side of
+     *     the material, whether one of the wires seems to run against the others, and the relative difference of the integrals. A face
+     *     without edges has no wire to compare.
+     */
+    compare(sample) {
+        if (this.#perimeter === 0) {
+            return { endsAtWires: true, hasReversedWire: false, gap: 0 }
+        }
+        const mesh = this.#integrateMesh(sample)
+        // The export turns the triangles later, so a mesh can still have the direction of its surface.
+        const [forward, backward] = [1, -1].map((direction) => this.#subtractWires(mesh, direction))
+        const [forwardGap, backwardGap] = [forward, backward].map((rest) => this.#relate(rest))
+        const isForward = forwardGap <= backwardGap
+        const gap = Math.min(forwardGap, backwardGap)
+        const isExact = gap <= MAXIMUM_GAP
+        // The integrals of symmetrical wires can vanish. Then they do not tell the direction.
+        const isUndecided = Math.max(forwardGap, backwardGap) <= MAXIMUM_GAP
+        return {
+            endsAtWires: (isExact || this.#hasWiresAsBorder(sample)) && (isUndecided || this.#isOnMaterialSide(sample, isForward)),
+            hasReversedWire: !isExact && this.#isReversalBetter(isForward ? forward : backward, isForward ? 1 : -1),
+            gap
+        }
+    }
+
+    /**
+     * Measures the area of a mesh.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of a face.
+     * @returns {number} Sum of all triangle areas.
+     */
+    static measureArea({ positions, indices }) {
+        let area = 0
+        for (let index = 0; index < indices.length; index += 3) {
+            const [a, b, c] = [positions[indices[index]], positions[indices[index + 1]], positions[indices[index + 2]]]
+            area += Math.hypot(...BoundaryCheck.#areaVector(a, b, c))
+        }
+        return area
+    }
+
+    /**
+     * Tests on which side of the wires a mesh lies. This matters only on a surface without a border.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @param {boolean} isForward Whether the triangles have the direction of the wires.
+     * @returns {boolean} Whether the mesh covers the part of the surface that the wires enclose.
+     */
+    #isOnMaterialSide(sample, isForward) {
+        const chart = new SurfaceChart(this.#surface, RELATIVE_POINT_TOLERANCE * this.#deflection)
+        return (
+            !chart.isClosed ||
+            chart.isDoubled ||
+            BoundaryCheck.#isAlongNormal(sample, chart) === (isForward === (this.#face.sameSense !== false))
+        )
+    }
+
+    /**
+     * Compares the direction of the triangles with that of the surface.
+     *
+     * Some triangles of a coarse mesh can run against a thin tube. Therefore, triangles from the whole mesh decide together.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @param {SurfaceChart} chart Parameter plane of the surface.
+     * @returns {boolean} Whether the triangles run counterclockwise around the surface normal.
+     */
+    static #isAlongNormal({ positions, indices }, chart) {
+        const step = 3 * Math.ceil(indices.length / (3 * DIRECTION_SAMPLES))
+        let flux = 0
+        for (let index = 0; index < indices.length; index += step) {
+            const corners = [0, 1, 2].map((corner) => positions[indices[index + corner]])
+            const center = [0, 1, 2].map((axis) => (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3)
+            const { normal } = chart.evaluate(chart.project(center))
+            flux += BoundaryCheck.#areaVector(...corners).reduce((sum, value, axis) => sum + value * normal[axis], 0)
+        }
+        return flux >= 0
+    }
+
+    /**
+     * Lists the sides of all wire polygons.
+     * @returns {[number[], number[]][]} Start and end of every side. The material lies on the left according to the file.
+     */
+    #listWireSides() {
+        return this.#polygons.flatMap((polygon) => BoundaryCheck.#listPolygonSides(polygon))
+    }
+
+    /**
+     * Lists the sides of one wire polygon.
+     * @param {{positions: number[][], direction: number}} polygon Closed polygon, with the direction -1 when the wire runs backward.
+     * @returns {[number[], number[]][]} Start and end of every side.
+     */
+    static #listPolygonSides({ positions, direction }) {
+        return positions.map((position, index) => {
+            const next = positions[(index + 1) % positions.length]
+            return direction > 0 ? [position, next] : [next, position]
+        })
+    }
+
+    /**
+     * Lists the sides of all triangles.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @returns {[number[], number[]][]} Start and end of every side.
+     */
+    static #listMeshSides({ positions, indices }) {
+        return Array.from(indices, (from, index) => [positions[from], positions[indices[index % 3 === 2 ? index - 2 : index + 1]]])
+    }
+
+    /**
+     * Subtracts the integrals along all wires from those over a mesh.
+     * @param {Float64Array} mesh Integrals over the mesh.
+     * @param {number} direction 1 when the triangles have the direction of the wires, otherwise -1.
+     * @returns {Float64Array} Remaining integrals, zero when both agree.
+     */
+    #subtractWires(mesh, direction) {
+        return mesh.map((value, index) => value - direction * this.#integrals.reduce((sum, wire) => sum + wire[index], 0))
+    }
+
+    /**
+     * Relates integrals to those over a strip along the wires. Its width is the deflection.
+     * @param {Float64Array} integrals Difference between a mesh and the wires.
+     * @returns {number} Largest ratio.
+     */
+    #relate(integrals) {
+        const strip = this.#perimeter * this.#deflection
+        // The linear fields grow with the distance from the origin.
+        return integrals.reduce(
+            (largest, value, index) => Math.max(largest, Math.abs(value) / (index < 3 ? strip : strip * this.#extent)),
+            0
+        )
+    }
+
+    /**
+     * Tests whether the mesh fits better to the wires when one of them is turned around.
+     * @param {Float64Array} rest Difference between the integrals over the mesh and along the wires.
+     * @param {number} direction Direction of the triangles in this difference.
+     * @returns {boolean} Whether one wire runs against the open sides of the mesh.
+     */
+    #isReversalBetter(rest, direction) {
+        const gap = REVERSED_WIRE_GAIN * this.#relate(rest)
+        return this.#integrals.some((wire) => this.#relate(rest.map((value, index) => value + 2 * direction * wire[index])) < gap)
+    }
+
+    /**
+     * Compares the course of the open mesh sides with that of the wires.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @returns {boolean} Whether each open side runs along a wire and each wire along open sides.
+     */
+    #hasWiresAsBorder(sample) {
+        // Two polygons of one curve are at most two deflections apart. The lower limit bounds the work for tiny deflections.
+        const size = Math.max(2 * this.#deflection, this.#perimeter / MAXIMUM_CELL_COUNT)
+        const border = this.#removeOpposites(BoundaryCheck.#listMeshSides(sample))
+        const length = border.reduce((sum, [start, end]) => sum + BoundaryCheck.#distance(start, end), 0)
+        if (length > 2 * this.#perimeter) {
+            return false
+        }
+        const meshCells = this.#collectCells(border, size)
+        const wireCells = this.#collectCells(this.#removeOpposites(this.#listWireSides()), size)
+        return BoundaryCheck.#areCovered(meshCells, wireCells) && BoundaryCheck.#areCovered(wireCells, meshCells)
+    }
+
+    /**
+     * Removes pairs of sides that run along each other in opposite directions. Two triangles share such a side, and a wire runs
+     * along a seam twice.
+     * @param {[number[], number[]][]} sides Start and end of every side.
+     * @returns {[number[], number[]][]} Sides without a counterpart.
+     */
+    #removeOpposites(sides) {
+        const unit = this.#deflection / 1000
+        const nodes = new Map()
+        /**
+         * Numbers a position. Nodes on both sides of a seam have the same position.
+         * @param {number[]} position Start or end of a side.
+         * @returns {number} Number of the position.
+         */
+        const identify = (position) => {
+            const key = position.map((value) => Math.round(value / unit)).join()
+            if (!nodes.has(key)) {
+                nodes.set(key, nodes.size)
+            }
+            return nodes.get(key)
+        }
+        const open = new Map()
+        for (const side of sides) {
+            const [from, to] = side.map(identify)
+            const opposites = open.get(`${to},${from}`)
+            if (opposites?.length > 0) {
+                opposites.pop()
+            } else if (from !== to) {
+                const key = `${from},${to}`
+                open.set(key, [...(open.get(key) ?? []), side])
+            }
+        }
+        return [...open.values()].flat()
+    }
+
+    /**
+     * Collects the cells of a cubic grid through which polygon sides run.
+     * @param {[number[], number[]][]} sides Start and end of every side.
+     * @param {number} size Width of a cell.
+     * @returns {Map<string, number[]>} Cell indices by key.
+     */
+    #collectCells(sides, size) {
+        const cells = new Map()
+        for (const [start, end] of sides) {
+            const steps = Math.max(1, Math.ceil(BoundaryCheck.#distance(start, end) / size))
+            for (let step = 0; step <= steps; step += 1) {
+                const cell = start.map((value, axis) =>
+                    Math.floor((value + ((end[axis] - value) * step) / steps - this.#origin[axis]) / size)
+                )
+                cells.set(cell.join(), cell)
+            }
+        }
+        return cells
+    }
+
+    /**
+     * Tests whether a course runs next to another one.
+     * @param {Map<string, number[]>} cells Cells of the course to test.
+     * @param {Map<string, number[]>} others Cells of the other course.
+     * @returns {boolean} Whether each cell has a cell of the other course in its neighborhood.
+     */
+    static #areCovered(cells, others) {
+        const steps = [0, -1, 1]
+        return [...cells.values()].every(([x, y, z]) =>
+            steps.some((dx) => steps.some((dy) => steps.some((dz) => others.has(`${x + dx},${y + dy},${z + dz}`))))
+        )
+    }
+
+    /**
+     * Integrates all fields along a wire.
+     * @param {{positions: number[][], direction: number}} polygon Closed polygon with its direction.
+     * @returns {Float64Array} Line integrals that equal those over a surface inside the wire.
+     */
+    #integrateWire(polygon) {
+        const integrals = new Float64Array(INTEGRAL_COUNT)
+        for (const [start, end] of BoundaryCheck.#listPolygonSides(polygon)) {
+            BoundaryCheck.#addSide(integrals, start, end, this.#origin)
+        }
+        return integrals
+    }
+
+    /**
+     * Integrates all fields over a mesh.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh in document units.
+     * @returns {Float64Array} Area vector, followed by the moments xAy, yAx, yAz, zAy, zAx, xAz, xAx - yAy and yAy - zAz.
+     */
+    #integrateMesh({ positions, indices }) {
+        const integrals = new Float64Array(INTEGRAL_COUNT)
+        for (let index = 0; index < indices.length; index += 3) {
+            BoundaryCheck.#addTriangle(
+                integrals,
+                positions[indices[index]],
+                positions[indices[index + 1]],
+                positions[indices[index + 2]],
+                this.#origin
+            )
+        }
+        return integrals
+    }
+
+    /**
+     * Adds the integrals over a triangle.
+     * @param {Float64Array} integrals Integrals to change.
+     * @param {number[]} first First corner.
+     * @param {number[]} second Second corner.
+     * @param {number[]} third Third corner.
+     * @param {number[]} origin Reference point.
+     * @returns {void}
+     */
+    static #addTriangle(integrals, first, second, third, origin) {
+        const [ax, ay, az] = BoundaryCheck.#areaVector(first, second, third)
+        const x = (first[0] + second[0] + third[0]) / 3 - origin[0]
+        const y = (first[1] + second[1] + third[1]) / 3 - origin[1]
+        const z = (first[2] + second[2] + third[2]) / 3 - origin[2]
+        BoundaryCheck.#add(integrals, [ax, ay, az, x * ay, y * ax, y * az, z * ay, z * ax, x * az, x * ax - y * ay, y * ay - z * az])
+    }
+
+    /**
+     * Adds the line integrals whose sum over a closed wire equals the surface integrals.
+     * @param {Float64Array} integrals Integrals to change, in the same order as for triangles.
+     * @param {number[]} start Start of the side.
+     * @param {number[]} end End of the side.
+     * @param {number[]} origin Reference point.
+     * @returns {void}
+     */
+    static #addSide(integrals, start, end, origin) {
+        const [x, y, z] = [start[0] - origin[0], start[1] - origin[1], start[2] - origin[2]]
+        const [toX, toY, toZ] = [end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]]
+        const [dx, dy, dz] = [toX - x, toY - y, toZ - z]
+        // Half of the mean square along the side.
+        const squareX = (x * x + x * toX + toX * toX) / 6
+        const squareY = (y * y + y * toY + toY * toY) / 6
+        const squareZ = (z * z + z * toZ + toZ * toZ) / 6
+        BoundaryCheck.#add(integrals, [
+            (y * toZ - z * toY) / 2,
+            (z * toX - x * toZ) / 2,
+            (x * toY - y * toX) / 2,
+            -squareX * dz,
+            squareY * dz,
+            -squareY * dx,
+            squareZ * dx,
+            -squareZ * dy,
+            squareX * dy,
+            BoundaryCheck.#meanProduct(x, toX, y, toY) * dz,
+            BoundaryCheck.#meanProduct(y, toY, z, toZ) * dx
+        ])
+    }
+
+    /**
+     * Averages the product of two coordinates along a straight side.
+     * @param {number} first First coordinate at the start.
+     * @param {number} toFirst First coordinate at the end.
+     * @param {number} second Second coordinate at the start.
+     * @param {number} toSecond Second coordinate at the end.
+     * @returns {number} Mean product.
+     */
+    static #meanProduct(first, toFirst, second, toSecond) {
+        return (2 * (first * second + toFirst * toSecond) + first * toSecond + toFirst * second) / 6
+    }
+
+    /**
+     * Adds a list of values to the integrals.
+     * @param {Float64Array} integrals Integrals to change.
+     * @param {number[]} values Values in the order of the integrals.
+     * @returns {void}
+     */
+    static #add(integrals, values) {
+        for (let index = 0; index < values.length; index += 1) {
+            integrals[index] += values[index]
+        }
+    }
+
+    /**
+     * Computes the area vector of a triangle.
+     * @param {number[]} first First corner.
+     * @param {number[]} second Second corner.
+     * @param {number[]} third Third corner.
+     * @returns {number[]} Vector along the normal of the counterclockwise side, as long as the area.
+     */
+    static #areaVector(first, second, third) {
+        const [ux, uy, uz] = [second[0] - first[0], second[1] - first[1], second[2] - first[2]]
+        const [vx, vy, vz] = [third[0] - first[0], third[1] - first[1], third[2] - first[2]]
+        return [(uy * vz - uz * vy) / 2, (uz * vx - ux * vz) / 2, (ux * vy - uy * vx) / 2]
+    }
+
+    /**
+     * Measures the distance between two points.
+     * @param {number[]} first First point.
+     * @param {number[]} second Second point.
+     * @returns {number} Distance.
+     */
+    static #distance(first, second) {
+        return Math.hypot(second[0] - first[0], second[1] - first[1], second[2] - first[2])
+    }
+}

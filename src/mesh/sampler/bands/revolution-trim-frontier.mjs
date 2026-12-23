@@ -8,6 +8,19 @@ import { allocateRevolutionWire } from '../ruled-surfaces/revolution-wire-alloca
 import { createMeshClassifier } from '../triangulation/mesh-classifier.mjs'
 import { withLackingPcurveTolerances } from '../pcurves/lacking-pcurve-tolerances.mjs'
 import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../bspline/refinement/orchestrator.mjs'
+import { buildRevolutionMultiwireFrontier } from './revolution-multiwire-frontier.mjs'
+
+/**
+ * Meshes a revolution face whose material lies between an outer wire and its holes.
+ * @param {object} face Transferred face with at least two wires.
+ * @param {object} surface Surface of revolution.
+ * @param {object} settings Occurrence meshing settings.
+ * @returns {object|null} Revolution mesh, or null when a wire cannot be allocated.
+ */
+export function sampleRevolutionMultiwireFrontier(face, surface, settings) {
+    const wire = buildRevolutionMultiwireFrontier(face, surface, settings)
+    return wire && meshRevolutionFrontier(face, settings, wire)
+}
 
 /**
  * Preserves the transferred revolution parameterization after analytic geometry recognition.
@@ -77,7 +90,6 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
             )
         }
     }
-    const boundaryUvs = frontier.map((sample) => sample.uv)
     // The source replay may have used another periodic projection branch to
     // discover its vertex identities. Classify material only after the retained
     // the stored pcurves have established the actual parameter-space frontier.
@@ -101,10 +113,40 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
         return null
     }
     const classifier = polygonOrder.map((node) => frontier[node])
+    const classifierSamples = computedClassification?.boundarySamples ?? classifier
+    return meshRevolutionFrontier(face, settings, {
+        scale,
+        workingSurface,
+        wireSettings,
+        edges: allocationEdges,
+        frontier,
+        constraintEdges: allocationConstraintEdges,
+        boundaryConstraintEdges,
+        classifierSamples,
+        innerBoundaryUvs: [],
+        rangeSamples: classifierSamples,
+        classify: computedClassification?.classify ?? null,
+        trace: { healed, sourceIndexes: allocationSourceIndexes, replay, classifier }
+    })
+}
+
+/**
+ * Inserts range nodes and deflection control nodes into an allocated revolution frontier.
+ * @param {object} face Transferred face.
+ * @param {object} settings Occurrence meshing settings.
+ * @param {{scale: number, workingSurface: object, wireSettings: object, edges: object[], frontier: object[], constraintEdges: number[][],
+ *     boundaryConstraintEdges: number[][], classifierSamples: object[], innerBoundaryUvs: number[][][], rangeSamples: object[],
+ *     classify: (function(number[]): number)|null, trace?: object}} wire Allocated nodes, their directed links, the outer
+ *     classifier wire, the hole classifier wires and the samples of all wires in the order of the range splitter.
+ * @returns {object|null} Revolution mesh, or null when the frontier cannot be triangulated.
+ */
+function meshRevolutionFrontier(face, settings, wire) {
+    const { scale, workingSurface, wireSettings, edges, frontier, boundaryConstraintEdges, classifierSamples, classify, trace } = wire
+    const boundaryUvs = frontier.map((sample) => sample.uv)
     // Mesh generation registers links in curve-parameter order, but link insertion
     // reverses a REVERSED edge's endpoints to keep its material-side direction.
     const boundaryPairByUndirectedKey = new Map(boundaryConstraintEdges.map((pair) => [undirectedLinkKey(pair), pair]))
-    const storedConstraintEdges = allocationConstraintEdges.map((pair) => boundaryPairByUndirectedKey.get(undirectedLinkKey(pair)))
+    const storedConstraintEdges = wire.constraintEdges.map((pair) => boundaryPairByUndirectedKey.get(undirectedLinkKey(pair)))
     if (storedConstraintEdges.some((pair) => !pair)) {
         return null
     }
@@ -116,7 +158,7 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
         linearDeflection:
             Math.max(
                 settings.faceChordTolerance ?? settings.linearDeflection,
-                ...allocationEdges.flatMap((edge) =>
+                ...edges.flatMap((edge) =>
                     [edge.startVertexId, edge.endVertexId].map((id) => 2 * (wireSettings.vertexToleranceById.get(id) ?? 0))
                 )
             ) * scale,
@@ -128,10 +170,9 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
                 axis < 3 ? row.map((value, column) => (column === 3 ? value * scale : value)) : row.slice()
             )
     }
-    const classifierSamples = computedClassification?.boundarySamples ?? classifier
     const classifierUvs = classifierSamples.map((sample) => sample.uv)
-    const interior = BoundaryRangeSplitter.collectInteriorUvs(workingSurface, workingSettings, classifierSamples, {
-        includeOutside: Boolean(computedClassification)
+    const interior = BoundaryRangeSplitter.collectInteriorUvs(workingSurface, workingSettings, wire.rangeSamples, {
+        includeOutside: Boolean(classify)
     })
     let triangulation = refineConstrainedBsplinePolygonInteriorUvsByDeflection(
         workingSurface,
@@ -166,32 +207,36 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
             constraintEdges: storedConstraintEdges,
             constraintBoundaryEdges: boundaryConstraintEdges,
             domainBoundaryUvs: classifierUvs,
-            ...(computedClassification ? {
-                /**
-                 * Computes domain contains UV for revolution trim frontier.
-                 * @param {unknown} uv Point in the support surface’s UV parameter space.
-                 * @returns {boolean} Whether the operation succeeds.
-                 */
-                domainContainsUv: (uv) => computedClassification.classify(uv) === 0 } : {}),
+            domainInnerBoundaryUvs: wire.innerBoundaryUvs,
+            ...(classify
+                ? {
+                      /**
+                       * Computes domain contains UV for revolution trim frontier.
+                       * @param {unknown} uv Point in the support surface’s UV parameter space.
+                       * @returns {boolean} Whether the operation succeeds.
+                       */
+                      domainContainsUv: (uv) => classify(uv) === 0
+                  }
+                : {}),
             // Node insertion omits each terminal curve point when
             // measuring classifier bounds, including on an open frontier.
-            rangeScaleSourceUvs: classifierUvs,
+            rangeScaleSourceUvs: wire.rangeSamples.map((sample) => sample.uv),
             boundaryNodePositions: frontier.map((sample) => sample.position)
         }
     )
-    if (globalThis.process?.env?.TRACE_CAD_REVOLUTION_TRIM) {
+    if (trace && globalThis.process?.env?.TRACE_CAD_REVOLUTION_TRIM) {
         console.error(
             JSON.stringify({
                 faceId: face.id,
-                edgeIds: allocationSourceIndexes.map((index) => allocationEdges[index].id),
-                edgeParameters: replay.edgeParameters,
-                edgePolygons: replay.edgePolygons,
+                edgeIds: trace.sourceIndexes.map((index) => edges[index].id),
+                edgeParameters: trace.replay.edgeParameters,
+                edgePolygons: trace.replay.edgePolygons,
                 boundaryUvs,
                 boundaryPositions: frontier.map((sample) => sample.position),
                 constraintEdges: storedConstraintEdges,
                 constraintBoundaryEdges: boundaryConstraintEdges,
                 workingSurface,
-                classifier: classifier.map((sample) => sample.uv),
+                classifier: trace.classifier.map((sample) => sample.uv),
                 interior,
                 refined: triangulation?.interiorUvs,
                 decisions: triangulation?.controlNodeDecisions,
@@ -209,7 +254,7 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
                     lengthUnitScale: workingSettings.lengthUnitScale,
                     workingSurfaceTransform: workingSettings.workingSurfaceTransform
                 },
-                chains: healed.map((chain) => ({
+                chains: trace.healed.map((chain) => ({
                     sourceIndex: chain.sourceIndex,
                     pcurve: chain.samples[0]?.pcurve,
                     parameters: chain.samples.map((sample) => sample.parameter),

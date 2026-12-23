@@ -80,23 +80,48 @@ export class MeshRepairCheckerWires {
                           : edge.end
                     return AnalyticGeometry.projectToSurface(face.surface, position).map((value) => value * scale)
                 })
-            // Boundary repair joins endpoints only when the current
-            // topological edge has a common vertex with both neighbors. A repaired open
-            // chain must retain its unmatched endpoints instead of closing in UV.
-            const previous = bound[(index + bound.length - 1) % bound.length]
-            const next = bound[(index + 1) % bound.length]
-            return parts.map((part, partIndex) => ({
-                edgeId: part.key ?? edge.id,
-                points: makePoints(part),
-                topologyConnected:
-                    (partIndex > 0 || MeshRepairCheckerWires.#sharesVertex(previous, edge, settings)) &&
-                    (partIndex < parts.length - 1 || MeshRepairCheckerWires.#sharesVertex(edge, next, settings))
-            }))
+            return parts.map((part, partIndex) => ({ edgeId: part.key ?? edge.id, points: makePoints(part), edge, index, partIndex }))
         })
-        if (PlanarWireReversal.resolvePlanarOwnerWireReversal(face, boundIndex)) {
+        const reversed = PlanarWireReversal.resolvePlanarOwnerWireReversal(face, boundIndex)
+        if (reversed) {
             ordered.reverse()
         }
-        return MeshRepairCheckerWires.#connectChainEndpoints(ordered)
+        return MeshRepairCheckerWires.#connectChainEndpoints(MeshRepairCheckerWires.#orderChains(ordered, reversed, settings))
+    }
+
+    /**
+     * Sorts the intervals of a planar wire by their UV endpoints, as mesh initialization does before boundary repair.
+     * Cutting a shared edge inserts its children in the order of the owner that was cut. A neighbor which visits the
+     * edge the other way round stores them in the wrong sequence.
+     * @param {{edgeId: number|symbol, points: number[][], edge: object, index: number, partIndex: number}[]} chains Intervals in the
+     * traversal of the forward face, each with the occurrence and part it stems from.
+     * @param {boolean} reversed Whether this traversal runs against the stored occurrences.
+     * @param {{lengthUnitScale?: number, vertexToleranceById?: Map<number, number>}} settings Working units and vertex tolerances.
+     * @returns {{edgeId: number|symbol, points: number[][], topologyConnected: boolean}[]} Intervals in wire order.
+     */
+    static #orderChains(chains, reversed, settings) {
+        const order = EdgeSampleChainUtils.orderWireIndices(
+            chains.map(({ edge, points }) => {
+                const ends = [{ uv: points[0] }, { uv: points.at(-1) }]
+                return (edge.curveMatchesEdgeOrientation === false) === reversed ? ends : ends.reverse()
+            })
+        )
+        const sorted = order.length === chains.length ? order.map(({ sourceIndex }) => chains[sourceIndex]) : chains
+        // Boundary repair joins endpoints only when the current topological edge has a common vertex with both
+        // neighbors. A repaired open chain must retain its unmatched endpoints instead of closing in UV.
+        const joined = sorted.map((chain, position) => {
+            const next = sorted[(position + 1) % sorted.length]
+            const [first, second] = reversed ? [next, chain] : [chain, next]
+            return (
+                (first.index === second.index && second.partIndex === first.partIndex + 1) ||
+                MeshRepairCheckerWires.#sharesVertex(first.edge, second.edge, settings)
+            )
+        })
+        return sorted.map(({ edgeId, points }, position) => ({
+            edgeId,
+            points,
+            topologyConnected: joined.at(position - 1) && joined[position]
+        }))
     }
 
     /**

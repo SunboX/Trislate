@@ -189,12 +189,10 @@ export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {
                       ...settings,
                       ...(lineDomain ? { workingCurveDomain: lineDomain.workingCurveDomain } : {})
                   }) ??
-                  (curve.type === 'line'
-                      ? AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve({ ...curve, domain }, surface, {
-                            ...settings,
-                            workingCurveDomain: lineDomain.workingCurveDomain
-                        })
-                      : null))
+                  AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve({ ...curve, domain }, surface, {
+                      ...settings,
+                      ...(lineDomain ? { workingCurveDomain: lineDomain.workingCurveDomain } : {})
+                  }))
             if (pcurve && curve.type === 'line') {
                 domain = retained?.edgeDomain ?? lineDomain.workingCurveDomain
             }

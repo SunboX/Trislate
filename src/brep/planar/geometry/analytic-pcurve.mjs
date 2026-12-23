@@ -83,22 +83,28 @@ export class PlanarAnalyticPcurve {
         const secondRadius = (curve.type === 'parabola' ? 0 : curve.type === 'circle' ? curve.radius : curve.minorRadius) * scale
         const firstVector = PlanarAnalyticPcurve.#projectVector(plane, curve.xAxis)
         const secondVector = PlanarAnalyticPcurve.#projectVector(plane, curve.yAxis)
+        /**
+         * Approximates the projected conic when no conic of the plane keeps its parameter.
+         * @returns {object|null} Polynomial pcurve, or unavailable projection.
+         */
+        const approximate = () =>
+            approximatePlanarConic(
+                { ...curve, origin, radius: firstRadius, majorRadius: firstRadius, minorRadius: secondRadius },
+                plane,
+                options.adaptorBounds
+            )
         if (
             Vector3.dot(firstVector, firstVector) < 1e-14 ||
             Vector3.dot(secondVector, secondVector) < 1e-14 ||
             PlanarAnalyticPcurve.#squaredCrossLength(firstVector, secondVector) < 1e-14
         ) {
-            return approximatePlanarConic(
-                { ...curve, origin, radius: firstRadius, majorRadius: firstRadius, minorRadius: secondRadius },
-                plane,
-                options.adaptorBounds
-            )
+            return approximate()
         }
         const firstDirection = PlanarAnalyticPcurve.#normalize(firstVector)
         const secondDirection = PlanarAnalyticPcurve.#normalize(secondVector)
         // Curve projection requires orthogonal projected axes when preserving the parameter.
         if (Math.abs(Math.PI / 2 - PlanarAnalyticPcurve.#directionAngle(firstDirection, secondDirection)) > 1e-12) {
-            return null
+            return approximate()
         }
         const projectedOrigin = PlanarAnalyticPcurve.#projectPoint(plane, origin)
         const firstPoint = PlanarAnalyticPcurve.#projectPoint(plane, PlanarAnalyticPcurve.#offsetPoint(origin, firstRadius, curve.xAxis))
@@ -111,7 +117,8 @@ export class PlanarAnalyticPcurve {
             : PlanarAnalyticPcurve.#distance(projectedOrigin, secondPoint)
         const isCircle = !nonperiodic && Math.abs(majorRadius - projectedMinorRadius) < 1e-7
         if (!nonperiodic && !isCircle && majorRadius < projectedMinorRadius) {
-            return null
+            // An ellipse starts at its major axis. This projection starts at the minor axis.
+            return approximate()
         }
         const minorRadius = isCircle ? majorRadius : projectedMinorRadius
         const normal = PlanarAnalyticPcurve.#normalize(Vector3.cross(firstDirection, secondDirection))

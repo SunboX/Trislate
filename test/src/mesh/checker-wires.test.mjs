@@ -121,20 +121,38 @@ function referenceBuild(face, bound, boundIndex, curves, settings) {
                       : edge.end
                 return { uv: AnalyticGeometry.projectToSurface(face.surface, position).map((value) => value * scale) }
             })
-        const previous = bound[(index + bound.length - 1) % bound.length]
-        const next = bound[(index + 1) % bound.length]
-        return parts.map((part, partIndex) => ({
-            edgeId: part.key ?? edge.id,
-            samples: makeSamples(part),
-            topologyConnected:
-                (partIndex > 0 || referenceSharesVertex(previous, edge, settings)) &&
-                (partIndex < parts.length - 1 || referenceSharesVertex(edge, next, settings))
-        }))
+        return parts.map((part, partIndex) => ({ edgeId: part.key ?? edge.id, samples: makeSamples(part), edge, index, partIndex }))
     })
-    if (PlanarWireReversal.resolvePlanarOwnerWireReversal(face, boundIndex)) {
+    const reversed = PlanarWireReversal.resolvePlanarOwnerWireReversal(face, boundIndex)
+    if (reversed) {
         ordered.reverse()
     }
-    return EdgeSampleChainUtils.healOwnedEndpointCopies(ordered).map((chain) => ({
+    // The nodes of an edge run along its curve. The wire order needs the ends in the direction of the traversal.
+    const ends = ordered.map(({ edge, samples }) => {
+        const alongCurve = [samples[0], samples.at(-1)]
+        const alongWire = edge.curveMatchesEdgeOrientation === false ? alongCurve.toReversed() : alongCurve
+        return reversed ? alongWire.toReversed() : alongWire
+    })
+    const sorted = EdgeSampleChainUtils.orderWireIndices(ends).map(({ sourceIndex }) => ordered[sourceIndex])
+    /**
+     * Tests whether a vertex joins two consecutive intervals in the stored wire order.
+     * @param {object} first Interval in the sorted wire.
+     * @param {object} second Following interval.
+     * @returns {boolean} Whether both are neighboring parts of one occurrence or their edges share a vertex.
+     */
+    const isJoined = (first, second) => {
+        const [before, after] = reversed ? [second, first] : [first, second]
+        const isNextPart = before.index === after.index && after.partIndex === before.partIndex + 1
+        return isNextPart || referenceSharesVertex(before.edge, after.edge, settings)
+    }
+    const connected = sorted.map(({ edgeId, samples }, position) => ({
+        edgeId,
+        samples,
+        topologyConnected:
+            isJoined(sorted[(position + sorted.length - 1) % sorted.length], sorted[position]) &&
+            isJoined(sorted[position], sorted[(position + 1) % sorted.length])
+    }))
+    return EdgeSampleChainUtils.healOwnedEndpointCopies(connected).map((chain) => ({
         edgeId: chain.edgeId,
         points: chain.samples.map((sample) => sample.uv)
     }))
@@ -346,3 +364,49 @@ test('planar checker wires match the reference common-vertex and endpoint replay
         )
     }
 })
+
+for (const reversedBound of [false, true]) {
+    test(`planar checker wires sort the parts of a divided edge that a neighbor stored in its own order, reversed bound ${reversedBound}`, () => {
+        const corners = [
+            [0, 0, 0],
+            [4, 0, 0],
+            [4, 3, 0],
+            [0, 3, 0]
+        ]
+        const curves = new Map()
+        const bound = corners.map((start, index) => {
+            const end = corners[(index + 1) % corners.length]
+            const length = Math.hypot(...end.map((value, axis) => value - start[axis]))
+            const curve = { type: 'line', origin: start, direction: end.map((value, axis) => (value - start[axis]) / length) }
+            curves.set(index + 1, { curve, start: 0, end: length, parameters: [0, length] })
+            return { id: index + 1, curveType: 'LINE', startVertexId: index, endVertexId: (index + 1) % corners.length, start, end }
+        })
+        // The first edge has three parts. The owner that was cut runs against this wire.
+        const parts = [
+            [0, 1],
+            [1, 2.5],
+            [2.5, 4]
+        ].map((parameters) => ({ key: Symbol(parameters.join('-')), parameters }))
+        curves.get(1).parts = parts.toReversed()
+        const surface = { type: 'plane', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1] }
+        const face = { surface, faceSameSense: true, faceBoundSameSenses: [!reversedBound] }
+        const wire = MeshRepairCheckerWires.build(face, bound, 0, curves, {})
+        assert.equal(wire.length, 6)
+        const ids = wire.map(({ edgeId }) => edgeId)
+        const first = ids.indexOf(parts[0].key)
+        const expected = [parts[0].key, parts[1].key, parts[2].key, 2, 3, 4]
+        assert.deepEqual(
+            expected.map((_, index) => ids.at((first + (reversedBound ? -index : index)) % ids.length)),
+            expected
+        )
+        // Each part keeps its own nodes, so no end was pulled to another corner.
+        for (const [index, { parameters }] of parts.entries()) {
+            const { points } = wire.find(({ edgeId }) => edgeId === parts[index].key)
+            assert.deepEqual(
+                points.map(([u]) => u).sort((left, right) => left - right),
+                parameters
+            )
+            assert.ok(points.every(([, v]) => v === 0))
+        }
+    })
+}

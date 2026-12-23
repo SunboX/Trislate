@@ -23,6 +23,7 @@ import { EdgePointOverrides } from './sampling/overrides/point.mjs'
 import { EdgeSegmentOverrides } from './sampling/overrides/segment.mjs'
 import { DenseExtrusionStrips } from './extrusion/dense-strips.mjs'
 import { CircularBoundGeometry } from './geometry/circular-bound-descriptors.mjs'
+import { GeneralFaceMesher } from './general/face-mesher.mjs'
 import { PlanarGeometry } from './planar/geometry-utils.mjs'
 import { sampleCylinderFaceFrontier } from './cylinder/face-frontier.mjs'
 import { removeSmallCylinderWires } from './cylinder/small-wires.mjs'
@@ -31,6 +32,7 @@ import { MeshingFailure } from './triangulation/mesh-failure.mjs'
 import { withBsplineSurfaceEvaluationContext } from '../../brep/surfaces/bspline/evaluation/surface-evaluation-context.mjs'
 import { LengthUnitUtils } from '../settings/length-unit-utils.mjs'
 import { sampleConicalTrimFrontier } from './bands/conical/trim-frontier.mjs'
+import { sampleRevolutionMultiwireFrontier } from './bands/revolution-trim-frontier.mjs'
 import {
     sampleDirectPureBsplineHoledClassifierPatch
 } from './bspline/direct-patches/index.mjs'
@@ -271,15 +273,25 @@ export class SurfaceSampler {
             }
             return sample
         } catch (error) {
-            // Base triangulation catches mesh-data failures before committing the face.
-            if (error instanceof MeshingFailure) {
-                if (globalThis.process?.env?.TRACE_CAD_IMPORT_FAILURE === '1') {
-                    console.error('TRACE_FACE_MESH_FAILURE', face.id, error)
-                }
-                return PlanarGeometry.createEmptySample()
-            }
+            return SurfaceSampler.#createSampleAfterFailure(face, error)
+        }
+    }
+
+    /**
+     * Leaves a face empty whose mesh data became invalid. Base triangulation catches such failures before committing the face.
+     * @param {object} face Face descriptor from topology extraction.
+     * @param {unknown} error Caught exception. Any other failure is thrown again.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Empty sample.
+     * @private
+     */
+    static #createSampleAfterFailure(face, error) {
+        if (!(error instanceof MeshingFailure)) {
             throw error
         }
+        if (globalThis.process?.env?.TRACE_CAD_IMPORT_FAILURE === '1') {
+            console.error('TRACE_FACE_MESH_FAILURE', face.id, error)
+        }
+        return PlanarGeometry.createEmptySample()
     }
 
     /**
@@ -509,13 +521,11 @@ export class SurfaceSampler {
             // tolerance propagation; shared edge tessellation keeps its own budget.
             faceChordTolerance: MeshShapeTolerances.resolveFaceDeflection(face, settings)
         }
-        // Face discretization skips mesh repair failures before selecting any surface
-        // algorithm. Returning here also prevents fallback samplers filling them.
-        if (surface?.type === 'sphere' && SphericalEdgeAmplification.hasSphericalAmplificationFailure(face, faceSettings)) {
-            return PlanarGeometry.createEmptySample()
-        }
-        if (['plane', 'bspline_surface', 'linear_extrusion'].includes(surface?.type) && PlanarEdgeAmplification.hasSharedEdgeAmplificationFailure(face, faceSettings)) {
-            return PlanarGeometry.createEmptySample()
+        // Face discretization skips mesh repair failures before selecting any surface algorithm.
+        if (SurfaceSampler.#hasCrossingEdges(face, surface, faceSettings)) {
+            const emptySample = PlanarGeometry.createEmptySample()
+            // The polygons of a curved face can also seem to cross at the seam of its surface. The general mesher tests them once more.
+            return surface.type === 'plane' ? emptySample : SurfaceSampler.#completeCurvedFace(face, surface, faceSettings, emptySample)
         }
         const curveBoundedSurfaceSample = BoundedSurfaceSampling.sampleCurveBoundedSurfaceFace(face, surface, faceSettings)
         if (curveBoundedSurfaceSample.indices.length > 0) {
@@ -538,6 +548,65 @@ export class SurfaceSampler {
             return planarSample
         }
 
+        let curvedSample
+        try {
+            curvedSample = SurfaceSampler.#sampleCurvedFace(face, surface, faceSettings)
+        } catch (error) {
+            curvedSample = SurfaceSampler.#createSampleAfterFailure(face, error)
+        }
+        return SurfaceSampler.#completeCurvedFace(face, surface, faceSettings, curvedSample)
+    }
+
+    /**
+     * Tests whether the polygons of the edges still cross after the mesh repair amplified them.
+     * @param {object} face Face descriptor from topology extraction.
+     * @param {object|null} surface Resolved support surface descriptor.
+     * @param {object} faceSettings Meshing settings of the face.
+     * @returns {boolean} Whether the mesh repair gave up on this face.
+     * @private
+     */
+    static #hasCrossingEdges(face, surface, faceSettings) {
+        if (surface?.type === 'sphere') {
+            return SphericalEdgeAmplification.hasSphericalAmplificationFailure(face, faceSettings)
+        }
+        return (
+            ['plane', 'bspline_surface', 'linear_extrusion'].includes(surface?.type) &&
+            PlanarEdgeAmplification.hasSharedEdgeAmplificationFailure(face, faceSettings)
+        )
+    }
+
+    /**
+     * Replaces the mesh of a curved face when it does not cover the face.
+     * @param {object} face Face descriptor from topology extraction.
+     * @param {object|null} surface Resolved support surface descriptor.
+     * @param {object} faceSettings Meshing settings of the face.
+     * @param {{positions: number[][], normals: number[][], indices: number[]}} curvedSample Mesh of a specialized sampler, which can be empty.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Mesh of the face, or an empty sample.
+     * @private
+     */
+    static #completeCurvedFace(face, surface, faceSettings, curvedSample) {
+        const sample = GeneralFaceMesher.complete(face, surface, faceSettings, curvedSample)
+        if (sample !== curvedSample) {
+            // Either no sampler knows this combination of wires, or its mesh does not cover the face.
+            FaceSamplerTrace.traceFace(face, 'general-face', sample, faceSettings)
+        } else if (sample.indices.length === 0) {
+            // Face meshing marks a face without a usable wire, mesh algorithm or frontier as
+            // Meshing failure and stores no triangulation. It never closes such a face with a flat polygon.
+            FaceSamplerTrace.traceFace(face, 'unmeshed', sample)
+        }
+        return sample
+    }
+
+    /**
+     * Selects the sampler for the surface type and the wires of a curved face.
+     * @param {object} face Face descriptor from topology extraction.
+     * @param {object|null} surface Resolved support surface descriptor.
+     * @param {object} faceSettings Meshing settings of the face.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sampled face geometry, empty when no sampler handles
+     *     the face or when its replay stops.
+     * @private
+     */
+    static #sampleCurvedFace(face, surface, faceSettings) {
         if (surface?.type === 'linear_extrusion' && face.bounds.length === 1) {
             const extrusionSample = DenseExtrusionStrips.sampleDenseLinearExtrusionBsplineStrip(face, surface, faceSettings)
             if (extrusionSample.replayComplete || extrusionSample.indices.length > 0) {
@@ -618,6 +687,22 @@ export class SurfaceSampler {
             if (periodicBandSample.indices.length > 0) {
                 FaceSamplerTrace.traceToroidalTwoBound(face, 'periodic-two-bound', periodicBandSample)
                 return periodicBandSample
+            }
+        }
+
+        if (surface?.type === 'torus' && face.bounds.length > 1) {
+            const multiwireSample = TrimmedTorusPatches.sampleRectangularPatch(face, surface, faceSettings)
+            if (multiwireSample.indices.length > 0) {
+                FaceSamplerTrace.traceFace(face, 'ordered-toroidal-multiwire', multiwireSample, faceSettings)
+                return multiwireSample
+            }
+        }
+
+        if (surface?.type === 'surface_of_revolution' && face.bounds.length > 1) {
+            const multiwireSample = sampleRevolutionMultiwireFrontier(face, surface, faceSettings)
+            if (multiwireSample?.indices.length > 0) {
+                FaceSamplerTrace.traceFace(face, 'ordered-revolution-multiwire', multiwireSample, faceSettings)
+                return multiwireSample
             }
         }
 
@@ -711,11 +796,7 @@ export class SurfaceSampler {
             }
         }
 
-        // Face meshing marks a face without a usable wire, mesh algorithm or frontier as
-        // Meshing failure and stores no triangulation. It never closes such a face with a flat polygon.
-        const emptySample = PlanarGeometry.createEmptySample()
-        FaceSamplerTrace.traceFace(face, 'unmeshed', emptySample)
-        return emptySample
+        return PlanarGeometry.createEmptySample()
     }
 }
 

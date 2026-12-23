@@ -738,7 +738,7 @@ export class BsplineRailSampling {
                 }
                 const interval = resolveCylinderPcurveDomain(state.edge, curve, settings)
                 if (interval) {
-                    const pcurve = CylinderEndpointPcurve.buildOrderedPcurve(curve, projectionSurface, interval.domain, {
+                    const projection = {
                         ...settings,
                         workingCurveDomain: interval.workingCurveDomain,
                         endpointProjectionCache: BsplineRailSampling.resolveStoredPcurveProjectionEndpointCache(
@@ -747,7 +747,11 @@ export class BsplineRailSampling {
                             state.surface
                         ),
                         endpointProjectionSeeds
-                    })
+                    }
+                    const { domain } = interval
+                    const pcurve =
+                        CylinderEndpointPcurve.buildOrderedPcurve(curve, projectionSurface, domain, projection) ??
+                        AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve({ ...curve, domain }, projectionSurface, projection)
                     state.endpointUvs = resolveStoredPcurveEndpointUvs(pcurve)
                 }
                 return

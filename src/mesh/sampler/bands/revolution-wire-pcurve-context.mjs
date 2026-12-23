@@ -5,7 +5,7 @@ import { BsplineWireShifts } from '../bspline/wires/shifts.mjs'
 import { RevolutionPcurveInterpolation } from '../bspline/projected-pcurves/revolution-interpolation.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { LineRevolutionGeometry } from '../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
-import { BsplinePcurveWalk } from '../bspline/projected-pcurves/projection-walk.mjs'
+import { unwrapRevolutionEndpointProbes } from '../bspline/projected-pcurves/endpoints/revolution-probes.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
 import { CircleSampleParameters } from '../sampling/circular-sample-parameters.mjs'
@@ -177,14 +177,7 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                 if (projected.some((uv) => !uv)) {
                     return null
                 }
-                const savedIndex = endpointSeeds[1] ? 3 : endpointSeeds[0] ? 0 : -1
-                BsplinePcurveWalk.unwrapEndpointProbes(
-                    projected,
-                    0,
-                    Math.PI * 2,
-                    savedIndex,
-                    savedIndex < 0 ? 0 : endpointSeeds[savedIndex === 3 ? 1 : 0][0]
-                )
+                unwrapRevolutionEndpointProbes(projected, source.basisCurve, endpointSeeds)
                 const [firstUv, lastUv] = [projected[0], projected[3]]
                 const check = checkProjectedEndpointLineSamples(workingSurface, firstUv, lastUv, probes, {
                     modelPrecision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale,
@@ -239,14 +232,7 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                 if (projected.some((uv) => !uv)) {
                     return null
                 }
-                const savedIndex = endpointSeeds[1] ? 3 : endpointSeeds[0] ? 0 : -1
-                BsplinePcurveWalk.unwrapEndpointProbes(
-                    projected,
-                    0,
-                    Math.PI * 2,
-                    savedIndex,
-                    savedIndex < 0 ? 0 : endpointSeeds[savedIndex === 3 ? 1 : 0][0]
-                )
+                unwrapRevolutionEndpointProbes(projected, source.basisCurve, endpointSeeds)
                 const check = checkProjectedEndpointLineSamples(workingSurface, projected[0], projected[3], probes, {
                     modelPrecision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale,
                     lengthUnitScale: 1

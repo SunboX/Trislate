@@ -7,6 +7,7 @@ import { StructuredBsplinePolygon } from '../../../bspline/polygons/sample.mjs'
 import { buildToroidalPolygonSample } from '../polygon-sample.mjs'
 import { resolveToroidalNaturalBoundary } from '../natural-boundary.mjs'
 import { buildToroidalNaturalWire } from '../natural-wire.mjs'
+import { TorusMultiwireFrontier } from '../multiwire-frontier.mjs'
 
 /** Samples and triangulates toroidal wires from retained pcurves. */
 export class TorusStoredWire {
@@ -16,7 +17,7 @@ export class TorusStoredWire {
      * Meshing allocates and heals the actual pcurve chains before the torus range splitter sees
      * their parameters. Keeping those chains avoids replacing small line-origin residuals with
      * an ideal rectangle, which changes Delaunay diagonals even when the 3D nodes agree.
-     * @param {object} face Single-wire topological face.
+     * @param {object} face Topological face with one or more wires.
      * @param {object} surface Toroidal support surface.
      * @param {object} settings Meshing settings.
      * @returns {object|null} Sampled geometry, or null for another pcurve structure.
@@ -72,14 +73,13 @@ export class TorusStoredWire {
 
     /**
      * Builds the pcurve classifier and curve-ordered node allocation for a supported torus wire.
-     * @param {object} face Single-wire face topology.
+     * @param {object} face Face topology with one or more wires.
      * @param {object} surface Toroidal support.
      * @param {object} settings Transfer and meshing settings.
      * @returns {object|null} Retained wire replay, or null when a curve cannot be projected.
      */
     static buildWireReplay(face, surface, settings) {
-        const edges = face?.bounds?.[0]?.edges ?? []
-        if (surface?.type !== 'torus' || face?.bounds?.length !== 1 || edges.length === 0) {
+        if (surface?.type !== 'torus' || !face?.bounds?.length || face.bounds.some((bound) => !bound.edges?.length)) {
             return null
         }
         // Pcurve construction's endpoint cache belongs to the whole wire. Analytic circles
@@ -95,9 +95,13 @@ export class TorusStoredWire {
                     TorusPcurveWire.translatePcurveChain(chain, natural.wireShifts[index])
                 }
             }
-            for (const entry of context.entries) {
-                entry.pcurve = context.wires.flatMap((wire) => wire.chains).find((chain) => chain.edge === entry.edge).pcurve
-            }
+            TorusMultiwireFrontier.publishTranslatedPcurves(context)
+        }
+        if (face.bounds.length > 1) {
+            const holes = natural && TorusMultiwireFrontier.buildHoles(face, surface, settings, context)
+            return natural
+                ? holes && buildToroidalNaturalWire(surface, settings, natural, holes)
+                : TorusMultiwireFrontier.build(face, surface, settings, context)
         }
         const retainedPcurvesByEdge = new Map(context.entries.map((entry) => [entry.edge, entry]))
         const wire = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense !== false, {

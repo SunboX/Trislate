@@ -3,6 +3,11 @@ import { LineRevolutionGeometry } from './line-revolution-parameters.mjs'
 import { Trigonometry } from '../numeric/trigonometry.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
 
+const TAU = Math.PI * 2
+const MERIDIAN_SEARCH_SAMPLES = 64
+const MERIDIAN_SEARCH_ITERATIONS = 60
+const ANGULAR_RESOLUTION = 1e-9
+
 /** Projects and refines parameters on a circular revolution. */
 export class CircularRevolutionParameters {
     /**
@@ -12,7 +17,7 @@ export class CircularRevolutionParameters {
      * @param {object} surface Circular revolution in working coordinates.
      * @param {number[]} point Working point.
      * @param {{precision?: number}} [options={}] geometric analysis working precision.
-     * @returns {number[]|null} Closest surface parameters, or null when analytical projection is unavailable.
+     * @returns {number[]|null} Closest surface parameters, or null for another meridian or a point on the axis.
      */
     static projectOntoGeometry(surface, point, options = {}) {
         const curve = surface.basisCurve
@@ -24,7 +29,7 @@ export class CircularRevolutionParameters {
         // Test two axis points against the square of 100 times the angular tolerance.
         const axisPoint = surface.origin.map((value, i) => value + 100 * axis[i])
         if ([surface.origin, axisPoint].some((p) => Vector3.dot(CircularRevolutionParameters.#subtract(p, curve.origin), z) ** 2 >= 1e-20)) {
-            return null
+            return CircularRevolutionParameters.#projectOntoTiltedMeridian(surface, point)
         }
         const pp = point.map((value, i) => value + axis[i] * -Vector3.dot(CircularRevolutionParameters.#subtract(point, surface.origin), axis))
         const ppDelta = CircularRevolutionParameters.#subtract(pp, surface.origin)
@@ -115,7 +120,108 @@ export class CircularRevolutionParameters {
         while (best.u > Math.PI * 2) {
             best.u -= Math.PI * 2
         }
-        return [best.u, best.v]
+        const half = CircularRevolutionParameters.resolveSphericalHalf(surface, precision)
+        const [halfU, halfV] = half ? CircularRevolutionParameters.moveIntoHalf([best.u, best.v], half) : [best.u, best.v]
+        return [halfU, half && halfV < 0 ? halfV + TAU : halfV]
+    }
+
+    /**
+     * Finds the part of a full circle that is enough when the circle turns around one of its diameters.
+     * Both halves then reach every point of the sphere at the same distance, and only rounding would choose between them.
+     * @param {object} surface Revolution.
+     * @param {number} precision Distance below which a point lies on the axis.
+     * @returns {number[]|null} Parameters of the two points on the axis with the start of the circle between them, or null for every
+     *     other revolution.
+     */
+    static resolveSphericalHalf({ basisCurve, origin, zAxis }, precision) {
+        const [first, last] = basisCurve?.domain ?? [0, TAU]
+        if (basisCurve?.type !== 'circle' || last - first < TAU - ANGULAR_RESOLUTION) {
+            return null
+        }
+        const axis = CircularRevolutionParameters.#normalize(zAxis)
+        const offset = CircularRevolutionParameters.#subtract(basisCurve.origin, origin)
+        const height = Vector3.dot(offset, axis)
+        const radial = offset.map((value, i) => value - height * axis[i])
+        const tilt = basisCurve.radius * Vector3.dot(axis, basisCurve.zAxis)
+        if (Vector3.dot(radial, radial) > precision * precision || Math.abs(tilt) > precision) {
+            return null
+        }
+        const pole = Math.atan2(Vector3.dot(axis, basisCurve.yAxis), Vector3.dot(axis, basisCurve.xAxis))
+        const start = pole > 0 ? pole - Math.PI : pole
+        return start + Math.PI <= ANGULAR_RESOLUTION ? [0, Math.PI] : [start, start + Math.PI]
+    }
+
+    /**
+     * Replaces parameters on the second half of a circle around a point of the axis by those of the same place on the first half.
+     * @param {number[]} uv Surface parameters in any period.
+     * @param {number[]} half Range of the first half.
+     * @returns {number[]} Parameters with V in this range.
+     */
+    static moveIntoHalf([u, v], [first, last]) {
+        const inside = v - Math.floor((v - first) / TAU) * TAU
+        // Beyond a point on the axis, the surface continues on the opposite side of the axis.
+        return inside <= last ? [u, inside] : [u < Math.PI ? u + Math.PI : u - Math.PI, 2 * last - inside]
+    }
+
+    /**
+     * Projects onto a revolution whose axis leaves the plane of the circle.
+     * A rotation keeps the distance to the axis and the height along it. The closest point therefore minimizes the
+     * distance in these two coordinates over the circle, and the rotation angle follows from the directions around the axis.
+     * @param {object} surface Circular revolution in working coordinates.
+     * @param {number[]} point Working point.
+     * @returns {number[]} Closest surface parameters.
+     */
+    static #projectOntoTiltedMeridian(surface, point) {
+        const target = CircularRevolutionParameters.#cylindricalState(surface, point)
+        /**
+         * Measures how the squared distance to the target changes along the circle.
+         * @param {number} v Circle parameter.
+         * @returns {{distance: number, slope: number, radial: number[]}} Squared distance, half its derivative and the radial offset from the axis.
+         */
+        const measure = (v) => {
+            const circle = CircularRevolutionParameters.#circleState(surface.basisCurve, v)
+            const { radial, radius, height } = CircularRevolutionParameters.#cylindricalState(surface, circle.point)
+            const [radiusError, heightError] = [radius - target.radius, height - target.height]
+            const radiusSlope = radius > 0 ? Vector3.dot(radial, circle.first) / radius : 0
+            return {
+                distance: radiusError * radiusError + heightError * heightError,
+                slope: radiusError * radiusSlope + heightError * Vector3.dot(surface.zAxis, circle.first),
+                radial
+            }
+        }
+        const step = TAU / MERIDIAN_SEARCH_SAMPLES
+        const distances = Array.from({ length: MERIDIAN_SEARCH_SAMPLES }, (unused, index) => measure(index * step).distance)
+        const nearest = distances.indexOf(Math.min(...distances))
+        // The slope changes its sign at the minimum between the two neighbors of the nearest sample.
+        let [lower, upper] = [(nearest - 1) * step, (nearest + 1) * step]
+        for (let iteration = 0; iteration < MERIDIAN_SEARCH_ITERATIONS; iteration += 1) {
+            const middle = (lower + upper) / 2
+            if (measure(middle).slope < 0) {
+                lower = middle
+            } else {
+                upper = middle
+            }
+        }
+        const v = (lower + upper) / 2
+        const { radial } = measure(v)
+        const u =
+            target.radius > 0 && Vector3.dot(radial, radial) > 0
+                ? CircularRevolutionParameters.#angle(radial, target.radial, surface.zAxis)
+                : 0
+        return [u, v].map((parameter) => (parameter < 0 ? parameter + TAU : parameter))
+    }
+
+    /**
+     * Splits a point into its offsets from and along the axis of revolution.
+     * @param {object} surface Revolution in working coordinates.
+     * @param {number[]} point Working point.
+     * @returns {{radial: number[], radius: number, height: number}} Offset perpendicular to the axis, its length and the height along the axis.
+     */
+    static #cylindricalState(surface, point) {
+        const offset = CircularRevolutionParameters.#subtract(point, surface.origin)
+        const height = Vector3.dot(offset, surface.zAxis)
+        const radial = offset.map((value, i) => value - height * surface.zAxis[i])
+        return { radial, radius: Math.sqrt(Vector3.dot(radial, radial)), height }
     }
 
     /**

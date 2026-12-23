@@ -22,6 +22,7 @@ import { PlanarAmplificationCurves } from './amplification-curves.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { transferPolyloopLine } from '../../../brep/curves/polyloop-line.mjs'
 import { resolvePlanarModelOuterWire } from './model-wire-order.mjs'
+import { resolvePcurvePieces } from '../bspline/wires/pcurve-pieces.mjs'
 import { hasSmallAmplificationOuterWire } from '../wires/amplification-outer-wire.mjs'
 import { resolvePeriodicMissingSeamEllipseCuts } from '../periodic/ellipse-edge-sampling.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/analytic-edge-domain.mjs'
@@ -376,6 +377,10 @@ export class PlanarEdgeAmplification {
                 face.surface,
                 settings
             )
+            if (composed?.some((wire) => wire.edges.some(PlanarEdgeAmplification.#isSplinePiece))) {
+                faces.delete(identity)
+                continue
+            }
             if (composed) {
                 face.originalBoundEdges = face.faceBoundEdges
                 face.faceBoundEdges = composed.map((wire) =>
@@ -409,6 +414,9 @@ export class PlanarEdgeAmplification {
                           }
                       ))
                 if (!stored && (!wire || wire.edges.length !== edges.length)) {
+                    return null
+                }
+                if (!stored && wire.healedEdgeSampleChains.some((chain) => resolvePcurvePieces(chain.samples).length > 1)) {
                     return null
                 }
                 return (stored ?? wire.healedEdgeSampleChains).map((chain) => {
@@ -852,6 +860,16 @@ export class PlanarEdgeAmplification {
             })
         }
         return retained
+    }
+
+    /**
+     * Tests for one piece of a spline edge that a seam divides. The checker keeps one curve interval per shared spline edge
+     * and cannot describe the pieces, so their face stays unchecked. Circles and ellipses have replacement intervals of their own.
+     * @param {{curveType?: string, physicalEdgeIdentity?: number|object}} edge Edge occurrence of a composed wire.
+     * @returns {boolean} Whether the occurrence covers only a part of its spline edge.
+     */
+    static #isSplinePiece(edge) {
+        return edge.curveType === 'B_SPLINE_CURVE_WITH_KNOTS' && typeof edge.physicalEdgeIdentity === 'object'
     }
 
     /**

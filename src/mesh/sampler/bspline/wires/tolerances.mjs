@@ -8,6 +8,7 @@ import { resolveTransferredCurveVertexTolerance } from '../../wires/transferred-
 import { measureSharedParameterPcurveTolerance } from '../../pcurves/shared-parameter-validation.mjs'
 import { ParameterMeasurements } from '../../pcurves/shared-parameter-measurements.mjs'
 import { PlainCoordinates } from '../../../../brep/placement/plain-coordinates.mjs'
+import { resolvePcurvePieces } from './pcurve-pieces.mjs'
 
 /** 3D curve types whose retained adaptors edge validation measures during wire replay. */
 const VALIDATED_CURVE_TYPES = new Set(['bspline_curve', 'line', 'circle', 'ellipse'])
@@ -75,49 +76,28 @@ export class BsplineWireTolerances {
      * @returns {void}
      */
     static updateWireTolerances(edges, chains, surface, settings, state) {
-        // STEP transfer multiplies both control nets by the declared unit factor before edge validation
-        // measures them; this is the scale BsplinePcurveWalk.resolveProjectedPcurveWorkingGeometry applies.
-        const bsplineScale = Math.max(Number(settings?.lengthUnitScale) || 1, 1e-12)
         // The trace switch cannot change while this synchronous pass runs.
         const traceVertex = globalThis.process?.env?.TRACE_CAD_WIRE_TOLERANCE_VERTEX
         for (let i = 0; i < edges.length; i += 1) {
             const edge = edges[i]
-            const pcurve = chains[i][0]?.pcurve
             const curve = AnalyticGeometry.describeCurve(edge.curve)
-            if (!VALIDATED_CURVE_TYPES.has(curve?.type) || !VALIDATED_PCURVE_TYPES.has(pcurve?.type)) {
+            if (!VALIDATED_CURVE_TYPES.has(curve?.type)) {
                 continue
             }
-            const parameters = BsplineWireTolerances.#ascendingPair(chains[i][0].parameter, chains[i].at(-1).parameter)
-            const spline = curve.type === 'bspline_curve'
-            const scale = spline ? bsplineScale : state.scale
-            // An analytic curve is transferred with the unit factor as stated in the settings, without the clamp of `scale`.
-            const measurements = spline || settings.lengthUnitScale === scale ? ParameterMeasurements.of(curve, surface) : null
-            const known = measurements && ParameterMeasurements.find(measurements, surface, pcurve, parameters, scale)
-            let tolerance
-            if (known) {
-                tolerance = known.tolerance
-            } else {
-                const workingCurve = spline
-                    ? BsplineWireTolerances.#resolveWorkingBsplineCurve(curve, scale)
-                    : transferParametricEdge(edge, settings).curve
-                const workingSurface = spline
-                    ? BsplineWireTolerances.#resolveWorkingBsplineSurface(surface, scale)
-                    : resolveOrderedWorkingBsplineSurface(surface, scale)
-                // Use the same 3D curve to check the approximation error on every incident face.
-                // Only the private, unobserved validation path owns a stable curve and a fresh adaptor.
-                const reference = spline && measurements
-                    ? BsplineWireTolerances.#referenceForInterval(measurements, parameters, scale)
-                    : null
-                tolerance = measureSharedParameterPcurveTolerance(
-                    workingCurve,
-                    workingSurface,
-                    pcurve,
-                    { domain: parameters },
-                    createValidationSurfaceContext(workingSurface),
-                    reference
-                )
-                if (measurements) {
-                    ParameterMeasurements.retain(measurements, surface, pcurve, parameters, scale, tolerance)
+            let tolerance = null
+            for (const { pcurve, first, last } of resolvePcurvePieces(chains[i])) {
+                if (VALIDATED_PCURVE_TYPES.has(pcurve?.type)) {
+                    const parameters = BsplineWireTolerances.#ascendingPair(first, last)
+                    const measured = BsplineWireTolerances.#measureTolerance(
+                        edge,
+                        curve,
+                        pcurve,
+                        parameters,
+                        surface,
+                        settings,
+                        state.scale
+                    )
+                    tolerance = measured === null ? tolerance : Math.max(measured, tolerance ?? 0)
                 }
             }
             if (tolerance === null) {
@@ -141,6 +121,51 @@ export class BsplineWireTolerances {
             BsplineWireTolerances.#updateMaximum(state.vertexToleranceById, edge.startVertexId, retained)
             BsplineWireTolerances.#updateMaximum(state.vertexToleranceById, edge.endVertexId, retained)
         }
+    }
+
+    /**
+     * Measures the largest distance between an edge curve and one of its parameter curves.
+     * @param {object} edge Owner-local source occurrence.
+     * @param {object} curve Descriptor of its 3D curve.
+     * @param {object} pcurve Retained parameter curve of the edge, or of one of its pieces.
+     * @param {(number|undefined)[]} parameters Increasing interval on which the parameter curve is valid.
+     * @param {object} surface Source-unit support.
+     * @param {object} settings Transfer settings.
+     * @param {number} documentScale Working units per document unit of the healing tolerances.
+     * @returns {number|null} Distance in working units, or null when it cannot be measured.
+     */
+    static #measureTolerance(edge, curve, pcurve, parameters, surface, settings, documentScale) {
+        const spline = curve.type === 'bspline_curve'
+        // STEP transfer multiplies both control nets by the declared unit factor before edge validation
+        // measures them; this is the scale BsplinePcurveWalk.resolveProjectedPcurveWorkingGeometry applies.
+        const scale = spline ? Math.max(Number(settings?.lengthUnitScale) || 1, 1e-12) : documentScale
+        // An analytic curve is transferred with the unit factor as stated in the settings, without the clamp of `scale`.
+        const measurements = spline || settings.lengthUnitScale === scale ? ParameterMeasurements.of(curve, surface) : null
+        const known = measurements && ParameterMeasurements.find(measurements, surface, pcurve, parameters, scale)
+        if (known) {
+            return known.tolerance
+        }
+        const workingCurve = spline
+            ? BsplineWireTolerances.#resolveWorkingBsplineCurve(curve, scale)
+            : transferParametricEdge(edge, settings).curve
+        const workingSurface = spline
+            ? BsplineWireTolerances.#resolveWorkingBsplineSurface(surface, scale)
+            : resolveOrderedWorkingBsplineSurface(surface, scale)
+        // Use the same 3D curve to check the approximation error on every incident face.
+        // Only the private, unobserved validation path owns a stable curve and a fresh adaptor.
+        const reference = spline && measurements ? BsplineWireTolerances.#referenceForInterval(measurements, parameters, scale) : null
+        const tolerance = measureSharedParameterPcurveTolerance(
+            workingCurve,
+            workingSurface,
+            pcurve,
+            { domain: parameters },
+            createValidationSurfaceContext(workingSurface),
+            reference
+        )
+        if (measurements) {
+            ParameterMeasurements.retain(measurements, surface, pcurve, parameters, scale, tolerance)
+        }
+        return tolerance
     }
 
     /**

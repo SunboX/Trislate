@@ -4,6 +4,7 @@ import { BsplineOwnerTolerance } from '../../../mesh/sampler/bspline/owner-toler
 import { PcurveWireHealing } from '../../../mesh/sampler/pcurves/wire-healing.mjs'
 import { AdjacentPlanarWireHealing } from '../healing/adjacent-wire-healing.mjs'
 import { TorusBsplineOwners } from '../../../mesh/sampler/torus/trimmed-faces/bspline-owners.mjs'
+import { isToroidalWireReversed } from '../../../mesh/sampler/torus/trimmed-faces/natural-boundary.mjs'
 import { RetainedOwnerPcurve } from '../../pcurves/retained-owner-pcurve.mjs'
 import { SphericalWirePcurves } from '../../../mesh/sampler/sphere/patches/wire-pcurves.mjs'
 import { BsplineWireTolerances } from '../../../mesh/sampler/bspline/wires/tolerances.mjs'
@@ -291,6 +292,8 @@ export class PlanarWirePublication {
                                 }))
                             )
                           : null
+                const toroidalReversed =
+                    surface?.type === 'torus' && isToroidalWireReversed(face, surface, resolveFaceRepairSettings(face, settings))
                 const apexBound = transferred
                     ? buildPeriodicConicalApexBound(face, transferred.wires, surface, transferred.settings)
                     : null
@@ -315,7 +318,8 @@ export class PlanarWirePublication {
                             shellWireRebuilt:
                                 transferred?.wires[index]?.rebuilt === true ||
                                 bound.edges.some((edge) => edge.sourceCurveType && edge.sourceCurveType !== 'POLY_LOOP' && !edge.pcurve),
-                            shellWireReversed: extrusion?.reversed ?? periodic.get(index) ?? reversals?.[index] === true,
+                            shellWireReversed:
+                                extrusion?.reversed ?? periodic.get(index) ?? (toroidalReversed || reversals?.[index] === true),
                             firstTransferWireShifted: transferred?.wires[index]?.firstTransferWireShifted === true,
                             ...(transferred?.wires[index]?.conicalLackingBounds
                                 ? { conicalLackingBounds: transferred.wires[index].conicalLackingBounds }

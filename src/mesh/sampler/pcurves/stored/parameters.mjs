@@ -51,7 +51,9 @@ export class StoredPcurveParameters {
             return null
         }
 
-        return forwardScore <= reverseScore ? domain.slice() : [domain[1], domain[0]]
+        // Both ends of a closed edge are one point, so the distances are equal. Its pcurve shares the parameters of the 3D curve.
+        const isReversed = forwardScore === reverseScore ? edge.curveMatchesEdgeOrientation === false : forwardScore > reverseScore
+        return isReversed ? [domain[1], domain[0]] : domain.slice()
     }
 
     /**
@@ -184,7 +186,10 @@ export class StoredPcurveParameters {
                 )
             })
         )
-        if (projectedDomain.some((parameter) => !Number.isFinite(parameter))) {
+        // The two ends of a closed edge are one point. When the pcurve starts and ends on opposite sides of a seam, both
+        // projections find the same end of the lifted curve. The edge then runs along the whole pcurve.
+        const isCollapsed = Math.abs(projectedDomain[1] - projectedDomain[0]) <= StoredPcurveParameters.#UV_COINCIDENCE_TOLERANCE
+        if (isCollapsed || projectedDomain.some((parameter) => !Number.isFinite(parameter))) {
             return rawPcurveDomain
         }
 

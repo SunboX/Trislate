@@ -1,5 +1,6 @@
 import { inspectShellOrientation } from './shell-orientation.mjs'
 import { resolvePeriodicShellEdgeOrientations } from './periodic-shell-edge-orientations.mjs'
+import { PlanarWireReversal } from '../../planar/wires/wire-orientation-state.mjs'
 
 /**
  * Groups shell faces with the ordered edge walk and stack traversal.
@@ -115,12 +116,11 @@ function collectShellFaceEdges(face, polygonEdgeOrientations) {
     const healedOrientations = resolvePeriodicShellEdgeOrientations(face)
     for (const bound of face.bounds ?? []) {
         let edges = bound.edges ?? []
+        // A repaired wire stores its occurrences for the forward face, independent of the STEP bound flag.
+        const wireReversed = PlanarWireReversal.resolveWireReversal(face, bound)
         // Prepend reversed wire children to the traversal. Publish the resulting
         // order only if the wire actually needed repair.
-        if (
-            (bound.shellWireRebuilt || bound.shellWireReversed) &&
-            ((face.sameSense !== false) !== (bound.sameSense !== false)) !== surfaceReversed
-        ) {
+        if ((bound.shellWireRebuilt || bound.shellWireReversed) && wireReversed !== surfaceReversed) {
             edges = edges.toReversed()
         }
         if (bound.shellWireReversed) {
@@ -138,7 +138,9 @@ function collectShellFaceEdges(face, polygonEdgeOrientations) {
                 continue
             }
             const edgeForward = (edge.sameSense !== false) === (edge.curveSameSense !== false)
-            const boundForward = bound.sameSense !== false
+            // Topology traversal composes the working wire with its face. For an EDGE_LOOP that has not
+            // been repaired, the two face terms cancel and leave its original STEP orientation.
+            const boundForward = wireReversed !== (face.sameSense !== false)
             // Compose the ORIENTED_EDGE orientation with EDGE_CURVE.same_sense.
             // STEP face transfer reverses EDGE_LOOP wires when the face is reversed, so the
             // face orientation cancels again during topology traversal's cumulative edge traversal.

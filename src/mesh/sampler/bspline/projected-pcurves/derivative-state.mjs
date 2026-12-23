@@ -758,6 +758,22 @@ export class ProjectionGeometry {
     }
 
     /**
+     * Resolves the parameter period of the meridian that generates a surface of revolution.
+     *
+     * @param {object} basisCurve Meridian descriptor.
+     * @returns {number|null} Period, or `null` for an open meridian.
+     */
+    static resolveMeridianPeriod(basisCurve) {
+        const domain = basisCurve?.domain ?? null
+        const span = domain ? domain[1] - domain[0] : Math.PI * 2
+        if (basisCurve?.type === 'circle' || basisCurve?.type === 'ellipse') {
+            // A trimmed conic is an open meridian, although its supporting curve is periodic.
+            return Math.abs(span - Math.PI * 2) <= 1e-9 ? Math.PI * 2 : null
+        }
+        return basisCurve?.periodic === true && domain ? span : null
+    }
+
+    /**
      * Resolves the periodic axes for one projected face-local UV curve.
      *
      * @param {object} surface Hosting surface descriptor.
@@ -775,12 +791,13 @@ export class ProjectionGeometry {
             return [true, false]
         }
 
-        if (
-            surface?.type === 'cylinder' ||
-            surface?.type === 'cone' ||
-            surface?.type === 'sphere' ||
-            surface?.type === 'surface_of_revolution'
-        ) {
+        if (surface?.type === 'surface_of_revolution') {
+            // A complete circular meridian closes the support along V as well. Its parameter is an angle,
+            // so projected curves that cross the start of the circle continue by a whole turn.
+            return [true, ProjectionGeometry.resolveMeridianPeriod(surface.basisCurve) === Math.PI * 2]
+        }
+
+        if (surface?.type === 'cylinder' || surface?.type === 'cone' || surface?.type === 'sphere') {
             return [true, false]
         }
 

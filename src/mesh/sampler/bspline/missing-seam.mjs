@@ -169,6 +169,12 @@ export class BsplineSeamComposition {
         if (pieces.some((rail) => !rail)) {
             return null
         }
+        // A rail that turns back at the seam meets it more often than it crosses it. The seam starts at the crossing.
+        for (const rail of pieces) {
+            if (!BsplineSeamComposition.#keepSeamCrossing(rail, axis, anchor, period)) {
+                return null
+            }
+        }
         // Merge the two parameter values of a closed vertex by
         // averaging their row parameters, rather than choosing one endpoint.
         const rows = pieces.map((rail) => {
@@ -428,7 +434,7 @@ export class BsplineSeamComposition {
     }
 
     /**
-     * Splits one monotone stored pcurve at the patch boundaries and retains the solver ranges.
+     * Splits one stored pcurve at the patch boundaries and retains the solver ranges.
      * @param {object} rail Input rail supplying `edge`, `samples`, `junctionEvents`.
      * @param {object} surface Support surface descriptor for this operation.
      * @param {object} settings Meshing settings for the current face or occurrence with `lengthUnitScale`, `workingRepairPrecision`, `repairPrecision`.
@@ -454,11 +460,16 @@ export class BsplineSeamComposition {
         const endpointCodes = endpointDeviations.map((deviation) => (Math.abs(deviation) <= 1e-10 ? 0 : Math.sign(deviation)))
         // Wire splitting along a line keeps its cutting line fixed and translates the actual curve
         // coefficients. Moving the line instead changes the implicit residual and
-        // Newton root at near-endpoint intersections. For this monotone branch the
-        // exact curve bounding box calculation axis extrema are the two retained parameter endpoints.
+        // Newton root at near-endpoint intersections. The axis extrema of a monotone curve are
+        // its two retained parameter endpoints. A curve that turns back reaches further.
         const endpointCoordinates = original.map((parameter) => evaluation.evaluateParameters(parameter)[axis])
-        const minimum = Math.min(...endpointCoordinates)
-        const maximum = Math.max(...endpointCoordinates)
+        const bounds = BsplineSeamComposition.#pcurveBounds(rail.samples)
+        let minimum = Math.min(...endpointCoordinates)
+        let maximum = Math.max(...endpointCoordinates)
+        if (bounds?.min[axis] < minimum - 1e-9 || bounds?.max[axis] > maximum + 1e-9) {
+            minimum = Math.min(minimum, bounds.min[axis])
+            maximum = Math.max(maximum, bounds.max[axis])
+        }
         const initialShift = BsplineSeamComposition.#adjustByPeriod(minimum, 0.5 * (anchor - period + anchor), period)
         const maximumDeviation = maximum + initialShift - anchor
         const nextShift = maximumDeviation > 0 ? -period : period
@@ -473,7 +484,7 @@ export class BsplineSeamComposition {
                 origin[axis] = anchor
                 const direction = [0, 0]
                 direction[1 - axis] = 1
-                roots = intersectMonotonePcurveWithLine(intersectionCurve, original, { origin, direction })
+                roots = intersectMonotonePcurveWithLine(intersectionCurve, original, { origin, direction }, { allowNonMonotone: true })
             }
             if (!roots) {
                 return null
@@ -678,6 +689,43 @@ export class BsplineSeamComposition {
             ordered.seamVertex = cutVertices.get(root) ?? endpoint?.position ?? cut?.position
         }
         return ordered
+    }
+
+    /**
+     * Limits the seam rows of a rail to the place where it changes from one end of the patch to the other.
+     * Everywhere else a rail that meets the seam line returns to the same side, and its pieces stay connected without a seam.
+     * @param {object[] & {computedSeamRows?: number[], seamVertex?: number[]}} rail Placed pieces in traversal order. Its seam
+     *     rows and seam vertex are replaced when the rail also touches the seam line.
+     * @param {number} axis Periodic surface coordinate.
+     * @param {number} anchor Coordinate of the seam line.
+     * @param {number} period Support period.
+     * @returns {boolean} Whether at most one seam starts at this rail.
+     */
+    static #keepSeamCrossing(rail, axis, anchor, period) {
+        const junctions = rail.map((piece, index) => {
+            const end = BsplineSeamComposition.#orderingEndpoint(piece, true, axis)
+            const start = BsplineSeamComposition.#orderingEndpoint(rail[(index + 1) % rail.length], false, axis)
+            return {
+                row: 0.5 * (end[1 - axis] + start[1 - axis]),
+                crossing: Math.abs(end[axis] - start[axis]) > 0.5 * period,
+                onSeam: Math.abs(BsplineSeamComposition.#adjustByPeriod(end[axis], anchor, period) + end[axis] - anchor) < 1e-9,
+                position: BsplineSeamComposition.#orientedSamples(piece).at(-1).position
+            }
+        })
+        const crossings = junctions.filter((junction) => junction.crossing)
+        const touches = junctions.filter((junction) => junction.onSeam && !junction.crossing)
+        if (!touches.length) {
+            return true
+        }
+        if (crossings.length !== 1) {
+            return false
+        }
+        const [{ row: crossingRow, position }] = crossings
+        rail.computedSeamRows = (rail.computedSeamRows ?? []).filter((row) =>
+            touches.every((touch) => Math.abs(row - crossingRow) < Math.abs(row - touch.row))
+        )
+        rail.seamVertex = position
+        return true
     }
 
     /**

@@ -3,7 +3,7 @@ import { DegeneratePcurveSamples } from './projected-degenerate-samples.mjs'
 import { ProjectionCurveSamples } from './projection-curve-samples.mjs'
 import { StraightPcurve } from './straight-pcurve.mjs'
 import { PcurveInterpolation } from './pcurve-interpolation.mjs'
-import { BsplinePcurveWalk } from './projection-walk.mjs'
+import { unwrapRevolutionEndpointProbes } from './endpoints/revolution-probes.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
 import { PcurveProjectionWalk } from './interpolation-band-matrix.mjs'
@@ -32,7 +32,7 @@ export class RevolutionPcurveInterpolation {
      */
     static buildInterpolatedProjectedSurfaceOfRevolutionCurveOnSurface(curve, surface, options = {}) {
         let endpointProjection = null
-        if (['bspline_curve', 'line'].includes(surface.basisCurve?.type)) {
+        if (['bspline_curve', 'line', 'circle'].includes(surface.basisCurve?.type)) {
             endpointProjection = RevolutionPcurveInterpolation.#prepareBsplineRevolutionEndpointPcurve(curve, surface, options)
             if (endpointProjection?.pcurve) {
                 return endpointProjection.pcurve
@@ -112,14 +112,7 @@ export class RevolutionPcurveInterpolation {
         if (projected.some((uv) => !uv)) {
             return null
         }
-        const savedIndex = options.endpointProjectionSeeds?.[1] ? 3 : options.endpointProjectionSeeds?.[0] ? 0 : -1
-        const recompute = BsplinePcurveWalk.unwrapEndpointProbes(
-            projected,
-            0,
-            Math.PI * 2,
-            savedIndex,
-            savedIndex < 0 ? 0 : options.endpointProjectionSeeds[savedIndex === 0 ? 0 : 1][0]
-        )
+        const recompute = unwrapRevolutionEndpointProbes(projected, workingSurface.basisCurve, options.endpointProjectionSeeds)
         const check = checkProjectedEndpointLineSamples(workingSurface, projected[0], projected[3], samples, {
             modelPrecision: projectionOptions.modelPrecision,
             lengthUnitScale: 1
@@ -208,62 +201,39 @@ export class RevolutionPcurveInterpolation {
             seedUv = nextSeedUv
         }
 
-        if (surface.basisCurve?.type === 'bspline_curve') {
-            DegeneratePcurveSamples.projectSamples(
-                { ...workingSurface, uDomain: [0, Math.PI * 2], vDomain: workingSurface.basisCurve.domain },
-                workingCurve,
-                samples,
-                workingOptions
+        if (['bspline_curve', 'circle'].includes(surface.basisCurve?.type)) {
+            const { basisCurve } = workingSurface
+            const vPeriodic = ProjectionGeometry.resolveMeridianPeriod(basisCurve) !== null
+            const boundedSurface = {
+                ...workingSurface,
+                uDomain: [0, Math.PI * 2],
+                vDomain: basisCurve.domain ?? [0, Math.PI * 2],
+                uPeriodic: true,
+                vPeriodic
+            }
+            DegeneratePcurveSamples.projectSamples(boundedSurface, workingCurve, samples, workingOptions)
+            correctProjectedCurveExtremities(boundedSurface, workingCurve, samples, workingOptions, (point, seed) =>
+                PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, seed, workingOptions)
             )
-            correctProjectedCurveExtremities(
-                {
-                    ...workingSurface,
-                    uDomain: [0, Math.PI * 2],
-                    vDomain: workingSurface.basisCurve.domain,
-                    uPeriodic: true,
-                    vPeriodic: workingSurface.basisCurve.periodic === true
-                },
-                workingCurve,
-                samples,
-                workingOptions,
-                (point, seed) => PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, seed, workingOptions)
-            )
-            const endpoints3d = workingSurface.basisCurve.domain.map((parameter) =>
-                BsplineCurve.evaluateParametricPosition(workingSurface.basisCurve, parameter)
-            )
-            // Test profile closure at the basis curve endpoints. For a B-spline,
-            // compare their separation at machine precision.
-            const closed = endpoints3d[0].reduce((sum, value, axis) => sum + (value - endpoints3d[1][axis]) ** 2, 0) <= Number.EPSILON
             const firstFromCache = Boolean(options.endpointProjectionSeeds?.[0]) && !endpointIsoUvs[0]
-            return normalizeClosedProjectionWalk(
-                {
-                    ...workingSurface,
-                    uDomain: [0, Math.PI * 2],
-                    vDomain: workingSurface.basisCurve.domain,
-                    uPeriodic: true,
-                    vPeriodic: workingSurface.basisCurve.periodic === true
-                },
-                samples,
-                {
-                    ...workingOptions,
-                    closedAxes: [true, closed],
-                    firstEndpointFromCache: firstFromCache,
-                    cachedFirstUv: options.endpointProjectionRecompute ? options.endpointProjectionSeeds?.[0] : endpoints[0],
-                    /**
-                     * Evaluates point.
-                     * @param {number} parameter Parameter on the input curve, in its own parameterization.
-                     * @returns {number[]} XYZ position at the requested parameter.
-                     */
-                    evaluatePoint: (parameter) => ProjectionCurveSamples.evaluateParametricPosition(workingCurve, parameter),
-                    /**
-                     * Projects point.
-                     * @param {unknown} point Point used for this evaluation or geometric test.
-                     * @returns {number[]} Point.
-                     */
-                    projectPoint: (point) =>
-                        PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, null, workingOptions)
-                }
-            )
+            return normalizeClosedProjectionWalk(boundedSurface, samples, {
+                ...workingOptions,
+                closedAxes: [true, vPeriodic || RevolutionPcurveInterpolation.#isClosedMeridian(basisCurve, boundedSurface.vDomain)],
+                firstEndpointFromCache: firstFromCache,
+                cachedFirstUv: options.endpointProjectionRecompute ? options.endpointProjectionSeeds?.[0] : endpoints[0],
+                /**
+                 * Evaluates the source trim in working units.
+                 * @param {number} parameter Parameter on the input curve, in its own parameterization.
+                 * @returns {number[]} XYZ position at the requested parameter.
+                 */
+                evaluatePoint: (parameter) => ProjectionCurveSamples.evaluateParametricPosition(workingCurve, parameter),
+                /**
+                 * Projects a point without continuing a previous sample.
+                 * @param {number[]} point Point in working units.
+                 * @returns {number[]} Surface parameters.
+                 */
+                projectPoint: (point) => PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, null, workingOptions)
+            })
         }
         const unwrappedUvs = PeriodicUv.unwrapCoordinates(
             samples.map((sample) => ({ uv: sample.uv })),
@@ -273,6 +243,18 @@ export class RevolutionPcurveInterpolation {
             parameter: sample.parameter,
             uv: unwrappedUvs[sampleIndex]
         }))
+    }
+
+    /**
+     * Tests profile closure at the ends of the meridian.
+     * For a B-spline, compare their separation at machine precision.
+     * @param {object} basisCurve Meridian in working units.
+     * @param {number[]} domain Natural parameter interval of the meridian.
+     * @returns {boolean} Whether both ends meet.
+     */
+    static #isClosedMeridian(basisCurve, domain) {
+        const ends = domain.map((parameter) => ProjectionCurveSamples.evaluateParametricPosition(basisCurve, parameter))
+        return ends[0].reduce((sum, value, axis) => sum + (value - ends[1][axis]) ** 2, 0) <= Number.EPSILON
     }
 
     /**

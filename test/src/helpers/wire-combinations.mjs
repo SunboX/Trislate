@@ -1,0 +1,334 @@
+import { GeneratedStepFaces } from './generated-step-faces.mjs'
+import { RevolvedPatch } from './revolved-patch.mjs'
+
+const TAU = 2 * Math.PI
+const CYLINDER_RADIUS = 2.5
+const CONE_ANGLE = 0.4
+const SPHERE_RADIUS = 3
+const TORUS_RADII = [5, 1.2]
+
+/**
+ * A surface around the Z axis with wires on it.
+ * @typedef {object} Support
+ * @property {RevolvedPatch} patch Writer for parallels and meridians.
+ * @property {string} surface Surface reference.
+ * @property {number[]} range Profile parameters between which the wires run.
+ * @property {number[]} [whole] Profile parameters of the whole surface when it has no border.
+ * @property {number[]} [cap] Profile parameters between a pole and one parallel.
+ * @property {boolean} [isDoubled] Whether the surface passes every place twice.
+ */
+
+/**
+ * The wires of a face.
+ * @typedef {object} Variant
+ * @property {number} [width] Angle between both ends of the outer wire. A full turn makes a band. Without it, the face has holes only.
+ * @property {number[][]} [holes] First and last angle from the start of the face, first and last height as shares of the range.
+ * @property {boolean} [holesFirst] Whether the file lists the holes before the outer wire.
+ * @property {boolean} [seam] Whether one wire runs along both parallels of the band and twice along a seam.
+ * @property {boolean} [cap] Whether the band ends at a pole, so that it has only one wire.
+ */
+
+/** @type {Record<string, Variant>} */
+const variants = {
+    patch: { width: 1.9 },
+    'patch with a hole': { width: 1.9, holes: [[0.4, 1.1, 0.3, 0.6]] },
+    'patch after its hole': { width: 1.9, holes: [[0.4, 1.1, 0.3, 0.6]], holesFirst: true },
+    'patch with two holes': {
+        width: 1.9,
+        holes: [
+            [0.2, 0.8, 0.3, 0.6],
+            [1.1, 1.6, 0.2, 0.8]
+        ]
+    },
+    'wide patch': { width: 5.4 },
+    'wide patch with a hole': { width: 5.4, holes: [[2.4, 3.1, 0.3, 0.6]] },
+    band: { width: TAU },
+    'band with a hole': { width: TAU, holes: [[0.4, 1.1, 0.3, 0.6]] },
+    'band after its hole': { width: TAU, holes: [[0.4, 1.1, 0.3, 0.6]], holesFirst: true },
+    'band with a seam': { width: TAU, seam: true },
+    'band with a seam and a hole': { width: TAU, seam: true, holes: [[0.4, 1.1, 0.3, 0.6]] },
+    'band with a seam and two holes': {
+        width: TAU,
+        seam: true,
+        holes: [
+            [0.4, 1.1, 0.3, 0.6],
+            [2.4, 4.1, 0.2, 0.7]
+        ]
+    },
+    cap: { width: TAU, cap: true },
+    'surface with a hole': { holes: [[0.4, 1.1, 0.3, 0.6]] },
+    'surface with two holes': {
+        holes: [
+            [0.4, 1.1, 0.3, 0.6],
+            [2.4, 4.1, 0.2, 0.7]
+        ]
+    }
+}
+
+/** @type {Record<string, (file: GeneratedStepFaces) => Support>} */
+const supports = {
+    cylinder: (file) => SupportWriter.cylinder(file, file.add(`CYLINDRICAL_SURFACE('',${file.placement()},${CYLINDER_RADIUS})`)),
+    cone: (file) => SupportWriter.cone(file, file.add(`CONICAL_SURFACE('',${file.placement()},${CYLINDER_RADIUS},${CONE_ANGLE})`)),
+    sphere: (file) => SupportWriter.sphere(file, () => file.add(`SPHERICAL_SURFACE('',${file.placement()},${SPHERE_RADIUS}.)`)),
+    torus: (file) =>
+        SupportWriter.torus(file, () => file.add(`TOROIDAL_SURFACE('',${file.placement()},${TORUS_RADII[0]}.,${TORUS_RADII[1]})`)),
+    'revolved line': (file) => {
+        const patch = RevolvedPatch.straight(file, [2, 0], [3.1, 2.2])
+        return { patch, surface: patch.revolution(), range: [0.3, 2.3] }
+    },
+    'revolved circle': (file) => SupportWriter.torus(file, (patch) => patch.revolution(), 0.3),
+    'revolved diameter circle': (file) => ({ ...SupportWriter.sphere(file, (patch) => patch.revolution()), isDoubled: true }),
+    'revolved spline': (file) => {
+        const poles = [
+            [3, 0],
+            [4.2, 0.4],
+            [4.4, 1.9],
+            [3.1, 2.6]
+        ]
+        const patch = RevolvedPatch.cubic(file, poles)
+        return { patch, surface: patch.revolution(), range: [0.1, 0.9] }
+    },
+    'extruded circle': (file) =>
+        SupportWriter.cylinder(file, SupportWriter.extrusion(file, file.add(`CIRCLE('',${file.placement()},${CYLINDER_RADIUS})`))),
+    'extruded spline': (file) =>
+        SupportWriter.cylinder(file, SupportWriter.extrusion(file, SupportWriter.splineCircle(file, CYLINDER_RADIUS))),
+    'spline cylinder': (file) =>
+        SupportWriter.cylinder(file, SupportWriter.splineSurface(file, SupportWriter.line([CYLINDER_RADIUS, -1], [CYLINDER_RADIUS, 5]))),
+    'spline cone': (file) => {
+        const [low, high] = [-1, 5].map((height) => [CYLINDER_RADIUS + height * Math.tan(CONE_ANGLE), height])
+        return SupportWriter.cone(file, SupportWriter.splineSurface(file, SupportWriter.line(low, high)))
+    },
+    'spline sphere': (file) =>
+        SupportWriter.sphere(file, () => SupportWriter.splineSurface(file, SupportWriter.arc(0, SPHERE_RADIUS, -Math.PI / 2, 2))),
+    'spline torus': (file) => SupportWriter.torus(file, () => SupportWriter.splineSurface(file, SupportWriter.arc(...TORUS_RADII, 0, 4)))
+}
+
+/**
+ * Writes single faces with the usual combinations of wires on surfaces around an axis.
+ *
+ * The measures of each face follow from its surface and its wires alone. They do not depend on any importer.
+ */
+export class WireCombinations {
+    /**
+     * Lists all combinations that are possible.
+     * @returns {[string, string][]} Name of the surface and name of the wires.
+     */
+    static list() {
+        return Object.keys(supports).flatMap((support) => {
+            const { whole, cap } = supports[support](new GeneratedStepFaces())
+            return Object.entries(variants)
+                .filter(([, variant]) => (variant.cap ? cap && support !== 'spline cone' : variant.width || whole))
+                .map(([name]) => [support, name])
+        })
+    }
+
+    /**
+     * Writes one face.
+     * @param {string} support Name of the surface.
+     * @param {string} name Name of the wires.
+     * @param {{start?: number, sameSense?: boolean}} [options={}] Angle at which the wires start, and the direction of the face against
+     *     its surface.
+     * @returns {{bytes: Uint8Array, area: number, vector: number[], border: number}} STEP file, area of the face, integral of the face
+     *     normal over it and length of its border.
+     */
+    static build(support, name, { start = 0.4, sameSense = true } = {}) {
+        const file = new GeneratedStepFaces()
+        const surface = supports[support](file)
+        const variant = variants[name]
+        const [low, high] = surface.range
+        const holes = (variant.holes ?? []).map(([firstU, lastU, firstV, lastV]) => ({
+            us: [start + firstU, start + lastU],
+            vs: [firstV, lastV].map((share) => low + (high - low) * share)
+        }))
+        const holeWires = holes.map(({ us, vs }) => GeneratedStepFaces.reverse(surface.patch.rectangle(us, vs)))
+        const outerWires = WireCombinations.#writeOuterWires(surface, variant, start)
+        const wires = variant.holesFirst ? [...holeWires, ...outerWires] : [...outerWires, ...holeWires]
+        file.face(surface.surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        return { bytes: file.bytes(), ...WireCombinations.#measure(surface, variant, start, holes, sameSense ? 1 : -1) }
+    }
+
+    /**
+     * Writes the wires around the outside of a face.
+     * @param {Support} support Surface.
+     * @param {Variant} variant Kind of face.
+     * @param {number} start First angle.
+     * @returns {import('./generated-step-faces.mjs').DirectedEdge[][]} One wire, two for a band without a seam, or none.
+     */
+    static #writeOuterWires({ patch, range: [low, high], whole }, { width, seam, cap }, start) {
+        if (!width) {
+            return []
+        }
+        if (width < TAU) {
+            return [patch.rectangle([start, start + width], [low, high])]
+        }
+        const lower = () => patch.parallel(low, start, start + TAU)
+        const upper = () => patch.parallel(high, start + TAU, start)
+        if (cap) {
+            // The pole of a cone lies below the wires and that of a sphere above.
+            return [[whole ? lower() : upper()]]
+        }
+        if (!seam) {
+            return [[lower()], [upper()]]
+        }
+        const [edge, forward] = patch.meridian(start, low, high)
+        return [[lower(), [edge, forward], upper(), [edge, !forward]]]
+    }
+
+    /**
+     * Measures a face.
+     * @param {Support} support Surface.
+     * @param {Variant} variant Kind of face.
+     * @param {number} start First angle.
+     * @param {{us: number[], vs: number[]}[]} holes Parts between two meridians and two parallels.
+     * @param {number} direction 1 when the face has the direction of its surface, otherwise -1.
+     * @returns {{area: number, vector: number[], border: number}} Area, integral of the face normal and length of the border.
+     */
+    static #measure({ patch, range, whole, cap, isDoubled }, variant, start, holes, direction) {
+        const parts = holes.map(({ us, vs }) => patch.measure(us, vs))
+        const holeBorder = parts.reduce((sum, { parallels, meridian }) => sum + parallels[0] + parallels[1] + 2 * meridian, 0)
+        if (isDoubled && !variant.width && holes.length === 1) {
+            // Such a surface has both normals at every place. A single wire then bounds its inner part, whatever direction it has.
+            const [{ area, vector }] = parts
+            return { area, vector: vector.map((value) => direction * value), border: holeBorder }
+        }
+        const vs = variant.cap ? cap : variant.width ? range : whole
+        const outer = patch.measure([start, start + (variant.width ?? TAU)], vs)
+        const rings = variant.width ? outer.parallels[0] + outer.parallels[1] : 0
+        return {
+            area: parts.reduce((sum, { area }) => sum - area, outer.area),
+            vector: [0, 1, 2].map((axis) => direction * parts.reduce((sum, { vector }) => sum - vector[axis], outer.vector[axis])),
+            border: holeBorder + rings + (variant.width < TAU ? 2 * outer.meridian : 0)
+        }
+    }
+}
+
+/** Writes the surfaces and their patches. */
+class SupportWriter {
+    /**
+     * Describes a cylinder.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {string} surface Surface reference.
+     * @returns {Support} Support.
+     */
+    static cylinder(file, surface) {
+        return { patch: RevolvedPatch.straight(file, [CYLINDER_RADIUS, 0], [CYLINDER_RADIUS, 1]), surface, range: [0.4, 3.1] }
+    }
+
+    /**
+     * Describes a cone.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {string} surface Surface reference.
+     * @returns {Support} Support.
+     */
+    static cone(file, surface) {
+        const patch = RevolvedPatch.straight(file, [CYLINDER_RADIUS, 0], [CYLINDER_RADIUS + Math.tan(CONE_ANGLE), 1])
+        return { patch, surface, range: [0.4, 3.1], cap: [-CYLINDER_RADIUS / Math.sin(CONE_ANGLE), 3.1] }
+    }
+
+    /**
+     * Describes a sphere.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {(patch: RevolvedPatch) => string} writeSurface Writer for the surface.
+     * @returns {Support} Support.
+     */
+    static sphere(file, writeSurface) {
+        const patch = RevolvedPatch.circular(file, 0, SPHERE_RADIUS)
+        const half = Math.PI / 2
+        return { patch, surface: writeSurface(patch), range: [-0.7, 1.1], whole: [-half, half], cap: [-0.7, half] }
+    }
+
+    /**
+     * Describes a torus.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {(patch: RevolvedPatch) => string} writeSurface Writer for the surface.
+     * @param {number} [phase=0] Angle at which the profile starts.
+     * @returns {Support} Support.
+     */
+    static torus(file, writeSurface, phase = 0) {
+        const patch = RevolvedPatch.circular(file, ...TORUS_RADII, phase)
+        return { patch, surface: writeSurface(patch), range: [-0.7, 1.4], whole: [0, TAU] }
+    }
+
+    /**
+     * Writes an extrusion along the axis.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {string} curve Reference of the closed profile.
+     * @returns {string} Surface reference.
+     */
+    static extrusion(file, curve) {
+        return file.add(`SURFACE_OF_LINEAR_EXTRUSION('',${curve},${file.add(`VECTOR('',${file.direction([0, 0, 1])},1.)`)})`)
+    }
+
+    /**
+     * Returns a straight spline profile.
+     * @param {number[]} start Radius and height of the first pole.
+     * @param {number[]} end Radius and height of the last pole.
+     * @returns {{degree: number, poles: number[][], knots: string[]}} Profile with radius, height and weight of each pole.
+     */
+    static line(start, end) {
+        return {
+            degree: 1,
+            poles: [
+                [...start, 1],
+                [...end, 1]
+            ],
+            knots: ['(2,2)', '(0.,1.)']
+        }
+    }
+
+    /**
+     * Returns a circular spline profile of quarter circles.
+     * @param {number} center Distance of the center from the axis.
+     * @param {number} radius Circle radius.
+     * @param {number} start First angle.
+     * @param {number} count Number of quarters.
+     * @returns {{degree: number, poles: number[][], knots: string[]}} Profile with radius, height and weight of each pole.
+     */
+    static arc(center, radius, start, count) {
+        const poles = Array.from({ length: 2 * count + 1 }, (unused, index) => {
+            const angle = start + (index * Math.PI) / 4
+            // Every second pole is a corner of the square around the circle.
+            const weight = index % 2 === 0 ? 1 : Math.SQRT1_2
+            return [center + (radius * Math.cos(angle)) / weight, (radius * Math.sin(angle)) / weight, weight]
+        })
+        const multiplicities = Array.from({ length: count + 1 }, (unused, index) => (index === 0 || index === count ? 3 : 2))
+        const values = Array.from({ length: count + 1 }, (unused, index) => (index / count).toFixed(6))
+        return { degree: 2, poles, knots: [`(${multiplicities.join()})`, `(${values.join()})`] }
+    }
+
+    /**
+     * Writes a circle around the axis as a rational spline.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {number} radius Circle radius.
+     * @returns {string} Curve reference.
+     */
+    static splineCircle(file, radius) {
+        const { degree, poles, knots } = SupportWriter.arc(0, radius, 0, 4)
+        const points = poles.map(([x, y]) => file.point([x, y, 0])).join()
+        const weights = poles.map(([, , weight]) => weight.toFixed(12)).join()
+        return file.add(
+            `(BOUNDED_CURVE()B_SPLINE_CURVE(${degree},(${points}),.UNSPECIFIED.,.T.,.F.)` +
+                `B_SPLINE_CURVE_WITH_KNOTS(${knots.join()},.UNSPECIFIED.)CURVE()GEOMETRIC_REPRESENTATION_ITEM()` +
+                `RATIONAL_B_SPLINE_CURVE((${weights}))REPRESENTATION_ITEM(''))`
+        )
+    }
+
+    /**
+     * Writes the revolution of a spline profile as a rational spline surface. U runs around the axis and V along the profile.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {{degree: number, poles: number[][], knots: string[]}} profile Profile with radius, height and weight of each pole.
+     * @returns {string} Surface reference.
+     */
+    static splineSurface(file, profile) {
+        const around = SupportWriter.arc(0, 1, 0, 4)
+        const points = around.poles.map(
+            ([x, y]) => `(${profile.poles.map(([radius, height]) => file.point([radius * x, radius * y, height])).join()})`
+        )
+        const weights = around.poles.map(([, , weight]) => `(${profile.poles.map(([, , other]) => (weight * other).toFixed(12)).join()})`)
+        return file.add(
+            `(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,${profile.degree},(${points.join()}),.UNSPECIFIED.,.F.,.F.,.F.)` +
+                `B_SPLINE_SURFACE_WITH_KNOTS(${around.knots[0]},${profile.knots[0]},${around.knots[1]},${profile.knots[1]},.UNSPECIFIED.)` +
+                `GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((${weights.join()}))REPRESENTATION_ITEM('')SURFACE())`
+        )
+    }
+}

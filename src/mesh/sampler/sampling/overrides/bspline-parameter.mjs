@@ -1,6 +1,6 @@
 import { PlanarEdgeAmplification } from '../../planar/edge-amplification.mjs'
 import { BsplineSampleParameters } from '../../bspline/sample-parameters.mjs'
-import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { isPolygonForward } from './polygon-direction.mjs'
 
 /**
  * Reads the same oriented retained parameters as the shared edge-point override.
@@ -17,11 +17,9 @@ export function resolveBsplineEdgeParameterOverride(edge, settings, points) {
     }
     const override = settings?.edgePointOverrides?.get(edge.id)
     if (override?.parameters?.length === points.length && override.parameters.every(Number.isFinite)) {
-        if (PlanarGeometry.pointsEqual(override.start, edge.start) && PlanarGeometry.pointsEqual(override.end, edge.end)) {
-            return override.parameters.slice()
-        }
-        if (PlanarGeometry.pointsEqual(override.start, edge.end) && PlanarGeometry.pointsEqual(override.end, edge.start)) {
-            return override.parameters.slice().reverse()
+        const forward = isPolygonForward(override, edge)
+        if (forward !== null) {
+            return forward ? override.parameters.slice() : override.parameters.toReversed()
         }
     }
     return points.map((point) => BsplineSampleParameters.getRetainedParameter(point, edge.curve))

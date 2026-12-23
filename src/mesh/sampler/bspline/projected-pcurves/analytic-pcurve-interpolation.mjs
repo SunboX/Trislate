@@ -229,13 +229,14 @@ export class AnalyticPcurveInterpolation {
     }
 
     /**
-     * Builds the single interpolated cubic pcurve for a B-spline edge on a cylinder.
+     * Builds the single interpolated cubic pcurve for an edge on a cylinder whose endpoint chord does not follow the curve.
      *
      * Project the same uniform lattice of `23 + 22n` source parameters used for spheres and tori.
      * Unwrap the angular coordinate before fitting a single cubic. A segmented fit can change
-     * classification even when the 3D polygon is unchanged.
+     * classification even when the 3D polygon is unchanged. A circle needs this fit as soon as its plane
+     * is tilted against the cylinder axis by more than the transfer precision allows.
      *
-     * @param {object} curve B-spline edge curve descriptor.
+     * @param {object} curve Line, circle or B-spline edge curve descriptor with its edge interval as domain.
      * @param {object} surface Hosting cylindrical surface descriptor.
      * @param {import('./cache/types.mjs').CylinderFitOptions} [options={}] Working units, repair tolerance and endpoint continuation.
      * @param {import('./cache/types.mjs').CylinderFitCapture|null} [capture=null] Receives the completed interpolated representation
@@ -261,7 +262,9 @@ export class AnalyticPcurveInterpolation {
                           : resolveTransferredLineDirection(curve, workingUnitScale),
                       domain: options.workingCurveDomain ?? curve.domain.map((value) => value * workingUnitScale)
                   }
-                : { controlPoints: curve.controlPoints.map((point) => point.map((component) => component * workingUnitScale)) })
+                : curve.type === 'circle'
+                  ? { origin: curve.origin.map((value) => value * workingUnitScale), radius: curve.radius * workingUnitScale }
+                  : { controlPoints: curve.controlPoints.map((point) => point.map((component) => component * workingUnitScale)) })
         }
         const workingSurface = {
             ...surface,

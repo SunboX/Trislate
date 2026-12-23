@@ -11,7 +11,7 @@ import { WorkingPoint } from '../../geometry/working-point.mjs'
 import { PeriodicReplacementRange } from '../../periodic/replacement-range.mjs'
 import { WorkingTangentialCurve } from '../../bspline/rails/working-tangential-curve-evaluation.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
-import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { isPolygonForward } from './polygon-direction.mjs'
 import { resolvePeriodicMissingSeamEllipseCuts } from '../../periodic/ellipse-edge-sampling.mjs'
 
 /** Resolves owner-specific edge points and their retained overrides. */
@@ -337,8 +337,8 @@ export class EdgePointAccess {
             })
         }
 
-        const forward = PlanarGeometry.pointsEqual(override.start, edge.start) && PlanarGeometry.pointsEqual(override.end, edge.end)
-        if (forward || (PlanarGeometry.pointsEqual(override.start, edge.end) && PlanarGeometry.pointsEqual(override.end, edge.start))) {
+        const forward = isPolygonForward(override, edge)
+        if (forward !== null) {
             const polygons = override.circularPolygons
             if (!polygons) {
                 return forward ? override.points : override.points.toReversed()

@@ -271,7 +271,7 @@ export class CylinderWirePcurveContext {
                                       )) ??
                           // Pcurve construction continues with the isoparametric test and
                           // interpolation when line fitting rejects the endpoint chord.
-                          (surface.type === 'cylinder' && curve.type === 'line'
+                          (surface.type === 'cylinder' && ['line', 'circle'].includes(curve.type)
                               ? AnalyticPcurveInterpolation.buildInterpolatedCylindricalPcurve(
                                     projectionCurve,
                                     workingSurface,

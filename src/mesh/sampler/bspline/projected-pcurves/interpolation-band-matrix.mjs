@@ -5,6 +5,7 @@ import { WorkingExtrusionGeometry } from '../../extrusion/working-geometry.mjs'
 import { CachedSurfaceEvaluation } from '../../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { ExtrusionIsoProjection } from '../../../../brep/surfaces/analytic/adaptors/analytic-extrusion-isos.mjs'
 import { WorkingTangentialCurve } from '../rails/working-tangential-curve-evaluation.mjs'
+import { CircularRevolutionParameters } from '../../../../brep/surfaces/analytic/adaptors/circular-revolution-parameters.mjs'
 import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/line-revolution-parameters.mjs'
 import { WorkingUv } from '../../geometry/working-uv.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
@@ -591,6 +592,15 @@ export class PcurveProjectionWalk {
             return Array.isArray(previousUv)
                 ? BsplineRevolutionParameters.refineProjection(surface, point, previousUv, projectionOptions)
                 : BsplineRevolutionParameters.projectOntoGeometry(surface, point, projectionOptions)
+        }
+        if (surface?.type === 'surface_of_revolution' && surface.basisCurve?.type === 'circle') {
+            const projectionOptions = { precision: options.modelPrecision }
+            const uv = Array.isArray(previousUv)
+                ? CircularRevolutionParameters.refineProjection(surface, point, previousUv, projectionOptions)
+                : CircularRevolutionParameters.projectOntoGeometry(surface, point, projectionOptions)
+            if (uv) {
+                return uv
+            }
         }
         if (surface?.type === 'surface_of_revolution' && surface.basisCurve?.type === 'line' && Array.isArray(previousUv)) {
             return LineRevolutionGeometry.refineLineRevolutionParameters(surface, point, previousUv, { precision: options.modelPrecision })
