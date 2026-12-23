@@ -48,6 +48,8 @@ per module even when the file is cached. A module therefore holds a complete sub
 - Keep generated tables and modules with their own license notice in separate files.
 - Keep the paths that applications load by address: `src/index.mjs`, `src/api/`, `src/browser/` and `src/mesh/jobs/mesh-worker.mjs`.
 
+[Module loading in 1.2.0](plans/2026-12-23-module-loading-1.2.0.md) has the measurements behind these rules.
+
 ## JavaScript importer
 
 | I’m looking for | Start here |

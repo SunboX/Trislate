@@ -5,6 +5,7 @@ Measure allocations in Node, confirm execution time in Chrome and compare indivi
 the [WebAssembly reference build](source-layout.md#comparison-builds). The [browser benchmark guide](browser-benchmarking.md) covers the
 interactive pages and cold starts.
 
+The [1.2.0 loading measurements](plans/2026-12-23-module-loading-1.2.0.md) show how long a worker takes from its start to the first model and what a gallery page displays.
 The [0.0.95 gallery measurements](plans/2026-12-22-gallery-imports-0.0.95.md) cover first imports on the comparison page in all formats and folders.
 The [0.0.94 STEP measurements](plans/2026-12-22-step-import-0.0.94.md) compare concurrent gallery loads with isolated STEP imports.
 Earlier reports cover [0.0.84 wire intersections](plans/2026-12-19-step-import-0.0.84.md), cold imports in [0.0.83](plans/2026-12-19-step-import-0.0.83.md), [0.0.82](plans/2026-12-19-step-import-0.0.82.md), [0.0.81](plans/2026-12-19-step-import-0.0.81.md) and [0.0.80](plans/2026-12-19-step-import-0.0.80.md), and [0.0.79 gallery and warm imports](plans/2026-12-19-step-import-0.0.79.md).

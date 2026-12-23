@@ -186,7 +186,8 @@ npm run bench:headless -- cold 'engines=src,wasm&models=step-scenes/box.step,ste
 ```
 
 Loading time follows the number of modules. In a test with 780 modules on a local server, empty files needed
-240 ms and the real modules 266 ms. Removing all comments did not change the time.
+240 ms and the real modules 266 ms. Removing all comments did not change the time. Combining the modules by subject
+[halved the loading time](plans/2026-12-23-module-loading-1.2.0.md).
 
 ## Check the measured modules
 
