@@ -10,6 +10,9 @@
 - **Inspection tools.** Map a clicked triangle back to its CAD face to highlight the whole surface or inspect its color.
 - **Preview generators.** Choose coarser meshes for thumbnails and finer ones for close-ups.
 
+For an example application, open [ECAD Forge](https://ecadforge.app/). It shows Altium, KiCad, Gerber and CircuitJSON designs in the browser
+and uses Trislate to read the STEP models of the components for its 3D view. The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
+
 ## Quick start
 
 Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package contains the plain ES modules that you find in [`src/`](src/) and the guides.

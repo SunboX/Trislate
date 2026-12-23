@@ -285,9 +285,15 @@ h1 {
     margin-top: 0.32em;
 }
 
+/* A section across both columns. Its icon column is as wide as 14% of one column without the gutter. */
+.wide {
+    --icon-column: calc(7% - 0.07 * var(--gutter));
+    grid-column: 1 / -1;
+}
+
 .topic {
     display: grid;
-    grid-template-columns: 14% 1fr auto;
+    grid-template-columns: var(--icon-column, 14%) 1fr auto;
     align-items: center;
     gap: clamp(0.6rem, 1.1vw, 1rem);
     min-height: clamp(5.25rem, 6.25vw, 5.85rem);

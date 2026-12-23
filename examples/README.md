@@ -41,6 +41,12 @@ For a single HTML file with an embedded model, download the [standalone viewer](
 The browser examples load Trislate 1.2.2 from jsDelivr. The 3D views also load Three.js 0.188.0 and OrbitControls.
 The gallery and Three.js pages fetch their sample files from the site serving the page.
 
+## Example application
+
+[ECAD Forge](https://ecadforge.app/) opens Altium, KiCad, Gerber and CircuitJSON designs in the browser.
+Its 3D view reads the STEP models of the components with Trislate and places them on the board.
+The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
+
 ## Run the site locally
 
 From the repository root, build into a fresh output directory and serve it over HTTP.
