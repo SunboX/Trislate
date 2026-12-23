@@ -28,6 +28,45 @@ import { retainTransferredCircularPolygon } from '../../periodic/circular-workin
 /** Samples the edges of ruled faces in the active meshing context. */
 export class RuledEdgeSampling {
     /**
+     * Polygons sampled so far for the face that is being meshed, by edge occurrence.
+     * @type {{settings: object, polygons: Map<object, {surface: object|null, points: number[][]}>}|null}
+     */
+    static #face = null
+
+    /**
+     * Keeps the edge polygons that one face samples with its own settings record until the face is complete.
+     * Nothing changes the edges or the settings of a face while it is meshed, so a later step can read these
+     * polygons with `recallEdgePoints`. A settings record with a callback can run foreign code in between.
+     * Its polygons are not kept.
+     * @template T
+     * @param {object} settings Settings record created for this face.
+     * @param {function(): T} operation Synchronous meshing of the face.
+     * @returns {T} Result of the operation.
+     */
+    static withFacePolygons(settings, operation) {
+        const outer = RuledEdgeSampling.#face
+        RuledEdgeSampling.#face = hasCallbackSetting(settings) ? null : { settings, polygons: new Map() }
+        try {
+            return operation()
+        } finally {
+            RuledEdgeSampling.#face = outer
+        }
+    }
+
+    /**
+     * Returns the polygon of an edge that the current face already sampled, or samples the edge now.
+     * @param {object} edge Topological edge descriptor.
+     * @param {object|null} surface Current surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @returns {number[][]} Retained 3D edge points in edge direction. They are shared and must not be changed.
+     */
+    static recallEdgePoints(edge, surface, settings) {
+        const face = RuledEdgeSampling.#face
+        const sampled = face?.settings === settings ? face.polygons.get(edge) : undefined
+        return sampled?.surface === surface && sampled ? sampled.points : RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+    }
+
+    /**
      * Binds edge discretization's circle queries to one read-only wire traversal. A different occurrence
      * budget receives its own repaired owners. An individual edge can still raise its deflection.
      * @param {object} settings Face or occurrence meshing parameters.
@@ -79,6 +118,23 @@ export class RuledEdgeSampling {
      * @returns {number[][]} Retained 3D edge points.
      */
     static sampleEdgePoints(edge, surface, settings, edgeWalk = null) {
+        const points = RuledEdgeSampling.#sampleOccurrence(edge, surface, settings, edgeWalk)
+        const face = RuledEdgeSampling.#face
+        if (face?.settings === settings) {
+            face.polygons.set(edge, { surface, points })
+        }
+        return points
+    }
+
+    /**
+     * Samples one edge occurrence without looking for an earlier polygon.
+     * @param {object} edge Topological edge descriptor.
+     * @param {object} surface Current surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @param {{settings: object, owners: {preparedOwners: WeakMap}}|null} edgeWalk Circle preparation shared by this wire.
+     * @returns {number[][]} Retained 3D edge points.
+     */
+    static #sampleOccurrence(edge, surface, settings, edgeWalk) {
         if (edge?.curveType === 'ELLIPSE') {
             const override = EdgePointAccess.resolveEdgePointOverride(edge, EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings))
             if (override?.length >= 2) {

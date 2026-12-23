@@ -1,3 +1,4 @@
+import { RuledEdgeSampling } from './ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { RuledFaceSampling } from './ruled-surfaces/boundaries/patches/face-base.mjs'
 import { BoundedSurfaceSampling } from './geometry/curve-bounded-surface-faces.mjs'
 import { MeshShapeTolerances } from './wires/shape-tolerances.mjs'
@@ -548,13 +549,15 @@ export class SurfaceSampler {
             return planarSample
         }
 
-        let curvedSample
-        try {
-            curvedSample = SurfaceSampler.#sampleCurvedFace(face, surface, faceSettings)
-        } catch (error) {
-            curvedSample = SurfaceSampler.#createSampleAfterFailure(face, error)
-        }
-        return SurfaceSampler.#completeCurvedFace(face, surface, faceSettings, curvedSample)
+        return RuledEdgeSampling.withFacePolygons(faceSettings, () => {
+            let curvedSample
+            try {
+                curvedSample = SurfaceSampler.#sampleCurvedFace(face, surface, faceSettings)
+            } catch (error) {
+                curvedSample = SurfaceSampler.#createSampleAfterFailure(face, error)
+            }
+            return SurfaceSampler.#completeCurvedFace(face, surface, faceSettings, curvedSample)
+        })
     }
 
     /**

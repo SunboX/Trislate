@@ -75,7 +75,7 @@ export class ParameterLoops {
     static samplePolygon(bound, surface, settings) {
         const positions = []
         for (const edge of bound.edges) {
-            const polygon = RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+            const polygon = RuledEdgeSampling.recallEdgePoints(edge, surface, settings)
             for (const position of ParameterLoops.#runsBackward(polygon, edge) ? polygon.toReversed() : polygon) {
                 if (positions.length === 0 || !PlanarGeometry.pointsEqual(positions.at(-1), position)) {
                     positions.push(position)
