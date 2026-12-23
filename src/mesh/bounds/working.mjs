@@ -7,6 +7,7 @@ import {
     resolveClampedBsplineSupport,
     resolveConicalRangeSupportBounds
 } from '../sampler/geometry/bounds/curve-geometry-bounds.mjs'
+import { Vector3 } from '../../brep/placement/vector3-utils.mjs'
 import { AnalyticGeometry } from '../../brep/surfaces/analytic/core.mjs'
 import { CircularRailSampling } from '../sampler/bands/circular-rail-parameters.mjs'
 import { resolveStepNonperiodicConicWorkingRange, resolveStepLineEdgeEndpoints } from '../../brep/transfer/edge-ranges.mjs'
@@ -157,6 +158,187 @@ function resolveWorkingPlanarBounds(face, scale, matrix, options = {}) {
         }
     }
     return box
+}
+
+/**
+ * Encloses faces in simple boxes, so that a face inside of the box of a shape needs no exact bounds.
+ *
+ * The exact bounds of a curved face follow from its repaired pcurves. Wherever these run, a sphere or torus face stays on
+ * its complete surface, a cylinder or cone face between the heights of its edges, and a B-spline face in the hull of its
+ * control points, whose weights are positive. Only the faces that reach the outside of a shape determine its box.
+ */
+class FaceEnclosure {
+    // The bounds of a torus follow the tangents of its circles at intervals of 45 degrees.
+    static #TORUS_TANGENT_FACTOR = 1 / Math.cos(Math.PI / 8)
+    static #RULED_SURFACES = new Set(['cylinder', 'cone'])
+    static #CLOSED_SURFACES = new Set(['sphere', 'torus', 'bspline_surface'])
+
+    /**
+     * Arranges the faces of a shape so that the ones which determine its box come first.
+     * @param {object[]} faces Topology faces.
+     * @param {number} scale Source-to-working length factor.
+     * @param {number[][]|null} matrix Rigid placement with working translation, or null when every face needs exact bounds.
+     * @returns {{face: object, surface: object|null, reach: number[]|null}[]} All faces with their support. `reach` holds the
+     * upper bounds of the face along +X, +Y, +Z, -X, -Y and -Z in placed working units.
+     */
+    static arrange(faces, scale, matrix) {
+        const open = []
+        const enclosed = []
+        for (const face of faces) {
+            const surface = AnalyticGeometry.describeSurface(face?.surface?.entity ?? null)
+            const reach = matrix && surface && face.bounds?.length ? FaceEnclosure.#resolveReach(face, surface, scale, matrix) : null
+            const target = reach ? enclosed : open
+            target.push({ face, surface, reach })
+        }
+        for (let side = 0; side < 6 && side < enclosed.length; side += 1) {
+            let furthest = side
+            for (let index = side + 1; index < enclosed.length; index += 1) {
+                if (enclosed[index].reach[side] > enclosed[furthest].reach[side]) {
+                    furthest = index
+                }
+            }
+            const entry = enclosed[furthest]
+            enclosed[furthest] = enclosed[side]
+            enclosed[side] = entry
+        }
+        return open.concat(enclosed)
+    }
+
+    /**
+     * Tests whether a face cannot extend a box.
+     * @param {number[]} reach Upper bounds of the face in the six directions.
+     * @param {{min: number[], max: number[]}} box Box of other faces in the same coordinates.
+     * @returns {boolean} Whether the face keeps a distance from all sides that exceeds the rounding of its exact bounds.
+     */
+    static isInside(reach, box) {
+        for (let axis = 0; axis < 3; axis += 1) {
+            const rounding = 1e-9 * Math.max(Math.abs(box.min[axis]), Math.abs(box.max[axis]))
+            if (!(reach[axis] < box.max[axis] - rounding && reach[axis + 3] < -box.min[axis] - rounding)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /**
+     * Bounds a curved face without its pcurves.
+     * @param {object} face Transferred face with at least one wire.
+     * @param {object} surface Support in source units.
+     * @param {number} scale Source-to-working length factor.
+     * @param {number[][]} matrix Rigid placement with working translation.
+     * @returns {number[]|null} Upper bounds in the six directions, or null for a face whose extent does not follow from its support.
+     */
+    static #resolveReach(face, surface, scale, matrix) {
+        if (face.unboundedFace || face.computedNaturalBoundary || face.storedTriangulation || surface.sourceSurfaceOfRevolution) {
+            return null
+        }
+        const heights = FaceEnclosure.#RULED_SURFACES.has(surface.type) ? FaceEnclosure.#resolveHeights(face, surface) : null
+        // The two sheets of a spindle torus have bounds of their own.
+        if ((!heights && !FaceEnclosure.#CLOSED_SURFACES.has(surface.type)) || surface.majorRadius < surface.minorRadius) {
+            return null
+        }
+        const reach = [0, 0, 0, 0, 0, 0]
+        let margin = 0
+        for (let axis = 0; axis < 3; axis += 1) {
+            const row = matrix[axis]
+            let lowest = Infinity
+            let highest = -Infinity
+            if (surface.type === 'bspline_surface') {
+                for (const poles of surface.controlPoints) {
+                    for (const pole of poles) {
+                        const value = Vector3.dot(row, pole)
+                        lowest = Math.min(lowest, value)
+                        highest = Math.max(highest, value)
+                    }
+                }
+                // A projected trim can leave the domain of the surface within its precision. The exact bounds then follow
+                // the continuation of the surface. A tenth of the size of the face exceeds any such step by far.
+                margin = Math.max(margin, 0.1 * (highest - lowest))
+            } else {
+                const center = Vector3.dot(row, surface.origin)
+                const cosine = Vector3.dot(row, surface.zAxis)
+                const sine = Math.sqrt(Math.max(0, 1 - cosine * cosine))
+                if (surface.type === 'sphere') {
+                    lowest = center - Math.abs(surface.radius)
+                    highest = center + Math.abs(surface.radius)
+                } else if (surface.type === 'torus') {
+                    const minor = Math.abs(surface.minorRadius)
+                    const extent =
+                        (Math.abs(surface.majorRadius) + minor) * FaceEnclosure.#TORUS_TANGENT_FACTOR * sine + minor * Math.abs(cosine)
+                    lowest = center - extent
+                    highest = center + extent
+                } else {
+                    for (const height of heights) {
+                        const radius = Math.abs(surface.radius + (surface.type === 'cone' ? height * Math.tan(surface.semiAngle) : 0))
+                        lowest = Math.min(lowest, center + height * cosine - radius * sine)
+                        highest = Math.max(highest, center + height * cosine + radius * sine)
+                    }
+                }
+            }
+            reach[axis] = highest * scale + row[3]
+            reach[axis + 3] = -lowest * scale - row[3]
+        }
+        return margin > 0 ? reach.map((value) => value + margin * scale) : reach
+    }
+
+    /**
+     * Bounds the edges of a cylinder or cone face along its axis.
+     * @param {object} face Transferred face.
+     * @param {object} surface Cylinder or cone in source units.
+     * @returns {number[]|null} Lowest and highest height above the origin of the support, or null for a face without edges or with
+     *     other edge curves.
+     */
+    static #resolveHeights(face, surface) {
+        // Repair removes a vertex beside the apex. Without any edge, the face then covers its complete unlimited surface.
+        if (face.bounds.every((bound) => bound.edges.length === 0)) {
+            return null
+        }
+        const base = Vector3.dot(surface.origin, surface.zAxis)
+        let lowest = Infinity
+        let highest = -Infinity
+        let approximated = false
+        /**
+         * Adds a point or a curve around it.
+         * @param {number[]} point Point or center in source units.
+         * @param {number} [extent=0] Extent of the curve along the axis.
+         * @returns {void}
+         */
+        const add = (point, extent = 0) => {
+            const height = Vector3.dot(point, surface.zAxis) - base
+            lowest = Math.min(lowest, height - extent)
+            highest = Math.max(highest, height + extent)
+        }
+        for (const bound of face.bounds) {
+            if (bound.loopType === 'vertex') {
+                if (!bound.vertex) {
+                    return null
+                }
+                add(bound.vertex)
+            }
+            for (const edge of bound.edges) {
+                add(edge.start)
+                add(edge.end)
+                const curve = AnalyticGeometry.describeCurve(edge.curve)
+                if (curve?.type === 'circle' || curve?.type === 'ellipse') {
+                    const major = curve.type === 'circle' ? curve.radius : curve.majorRadius
+                    const minor = curve.type === 'circle' ? curve.radius : curve.minorRadius
+                    add(
+                        curve.origin,
+                        Math.hypot(major * Vector3.dot(curve.xAxis, surface.zAxis), minor * Vector3.dot(curve.yAxis, surface.zAxis))
+                    )
+                } else if (curve?.type === 'bspline_curve') {
+                    curve.controlPoints.forEach((pole) => add(pole))
+                } else if (curve && curve.type !== 'line') {
+                    return null
+                }
+                approximated ||= curve?.type === 'ellipse' || curve?.type === 'bspline_curve'
+            }
+        }
+        // The control points of a projected ellipse or spline can lie outside of the curve. The other edges follow the
+        // surface within the precision of the file.
+        const margin = (highest - lowest) * (approximated ? 1 : 0.01) + 0.01 * Math.abs(surface.radius)
+        return [lowest - margin, highest + margin]
+    }
 }
 
 /** Scopes cached working-space bounds for transferred support. */
@@ -315,8 +497,11 @@ export class WorkingSurfaceBounds {
         const ranges = WorkingSurfaceBounds.#workingFaceRanges(ownerFaces, scale, options)
         const owners = { faces: ownerFaces, inputs: options.edgeOwnerSamplingInputs }
         let computedZeroGap = true
-        for (const face of faces) {
-            const surface = AnalyticGeometry.describeSurface(face?.surface?.entity ?? null)
+        for (const { face, surface, reach } of FaceEnclosure.arrange(faces, scale, scaledPlacement ? null : matrix)) {
+            if (reach && FaceEnclosure.isInside(reach, box)) {
+                computedZeroGap = false
+                continue
+            }
             let apexRange
             if (surface?.type === 'cone' && !surface.vDomain && face.bounds.length &&
                 face.bounds.every((bound) => bound.loopType === 'vertex' && !bound.edges.length)) {
