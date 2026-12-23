@@ -92,6 +92,12 @@ wires of its face. When a specialized sampler missed a part of the face, the gen
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
 The [wire combinations](../test/src/compat/generated-wire-combinations.test.mjs) test bands, patches, caps and holes on every support.
 
+Two steps look at the curves of a face before they calculate anything expensive. The
+[mesh face checker](../src/mesh/sampler/triangulation/mesh-face-checker.mjs) finds crossings between the edge polygons of planar
+faces. When the lines and circles of a face keep enough distance from each other, it can rule them out without building the polygons. The
+[bounds of a shape](../src/mesh/bounds/working.mjs) leave out curved faces that lie inside the box of the other faces.
+[First imports in 1.2.2](plans/2026-12-23-first-imports-1.2.2.md) shows what these steps save.
+
 The [VRML tokenizer](../src/vrml/tokens.mjs) reads the bytes of a file once and stores its tokens in typed
 arrays. The [parser](../src/vrml/parser.mjs) refers to node bodies and number lists by token indices, so a
 reused definition is read again from the same tokens.
