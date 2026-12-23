@@ -53,7 +53,7 @@ See the [performance tools](performance-tooling.md) for profiling and the
 | Face sampling or tessellation for a particular support | [`src/mesh/sampler/`](../src/mesh/sampler/) |
 | Result hierarchy, mesh transforms, or standalone wire export | [`src/serialize/`](../src/serialize/) |
 | VRML tokens, scene syntax or indexed mesh construction | [`src/vrml/`](../src/vrml/) |
-| Browser import cache or transferable result buffers | [`src/browser/`](../src/browser/) |
+| Browser import cache, import worker or transferable result buffers | [`src/browser/`](../src/browser/) |
 | Generated STEP and VRML examples | [STEP generator](../tools/generate-step-scenes.mjs) and [VRML generator](../test/helpers/vrml-scenes.mjs) |
 | In-memory geometry and error recovery cases | [Independent feature tests](performance-tooling.md#independent-feature-tests) |
 
@@ -69,6 +69,15 @@ and `torus/` hold support-specific algorithms. Shared edge sampling, pcurves, pe
 domains, wires, and triangulation live in sibling directories. Parallel dispatch and its
 worker are in [`mesh/jobs/`](../src/mesh/jobs/). The browser resolves the worker URL relative to
 the module that starts it.
+
+The [general face mesher](../src/mesh/sampler/general/face-mesher.mjs) covers curved faces that no specialized
+sampler knows. It unrolls the wires into the [parameter plane](../src/mesh/sampler/general/surface-chart.mjs),
+finds the [regions between them](../src/mesh/sampler/general/trimmed-regions.mjs) and divides the
+[triangles of each region](../src/mesh/sampler/general/region-mesh.mjs) until they follow the surface.
+The [boundary check](../src/mesh/sampler/general/boundary-check.mjs) compares the open sides of a finished mesh with the
+wires of its face. When a specialized sampler missed a part of the face, the general mesher replaces its mesh.
+Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
+The [wire combinations](../test/src/compat/generated-wire-combinations.test.mjs) test bands, patches, caps and holes on every support.
 
 The [VRML tokenizer](../src/vrml/tokens.mjs) reads the bytes of a file once and stores its tokens in typed
 arrays. The [parser](../src/vrml/parser.mjs) refers to node bodies and number lists by token indices, so a

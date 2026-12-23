@@ -1,6 +1,6 @@
 {
     "name": "trislate",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Import STEP, VRML, IGES solids and ASCII BREP assemblies as indexed triangle meshes in Node.js and the browser. Pure JavaScript, zero runtime dependencies.",
     "license": "GPL-3.0-or-later",
     "main": "./src/index.mjs",

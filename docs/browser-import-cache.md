@@ -68,7 +68,9 @@ self.postMessage({ result: payload.result }, payload.transfer)
 
 This helper copies geometry into independently owned Float64 position/normal arrays and Uint32 indices when integer values fit exactly. Unsupported index sequences retain their original representation. Positions and normals retain full precision until the viewer converts them to Float32 for the GPU. Hierarchy, names, colors, face records, diagnostics and other metadata remain in the result. Only the new buffers enter the transfer list, so original reader results, borrowed views and cache snapshots are not detached. Use `restoreImportResultArrays` to return to ordinary arrays after transfer.
 
-A worker can defer reader initialization until the wrapper invokes its reader callback. On a hit, the wrapper restores the geometry and skips that callback. The worker can then transfer the restored result using the same helper it uses for a fresh import.
+The ready-made [import worker](importing.md#read-files-in-a-worker) answers with this payload. It reads every file without a cache.
+
+A worker of your own can defer reader initialization until the wrapper invokes its reader callback. On a hit, the wrapper restores the geometry and skips that callback. The worker can then transfer the restored result using the same helper it uses for a fresh import.
 
 ## Storage policy
 

@@ -1,4 +1,4 @@
-import { ReadFile, prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/src/index.mjs'
+import { ReadFile, prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.1.0/src/index.mjs'
 
 // A dedicated worker keeps a large file from blocking camera interaction with other models.
 // Only the local File crosses the worker boundary. Its name is never resolved as a URL.

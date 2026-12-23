@@ -2,7 +2,7 @@
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-**[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+**[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.1.0](https://github.com/SunboX/Trislate/releases/tag/v1.1.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -12,7 +12,7 @@
 
 ## Quick start
 
-Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package includes the prebuilt ES modules, source and guides.
+Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package contains the plain ES modules that you find in [`src/`](src/) and the guides.
 
 ```sh
 npm install trislate
@@ -50,7 +50,7 @@ Try the [gear from the banner](test/testfiles/step-scenes/gear.step). The script
 
 ## Browser via jsDelivr
 
-Save this as `index.html` and open it in a browser. The page loads Trislate 1.0.0 from jsDelivr and
+Save this as `index.html` and open it in a browser. The page loads Trislate 1.1.0 from jsDelivr and
 turns a VRML square into two triangles. You can try it without npm, a build step or a CAD file.
 
 ```html
@@ -60,7 +60,7 @@ turns a VRML square into two triangles. You can try it without npm, a build step
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.1.0/src/index.mjs'
 
     // Each group of three numbers is a corner (x, y, z).
     // coordIndex connects corners 0 through 3 in order. The -1 ends the polygon.
@@ -129,6 +129,7 @@ The guides below are also installed in `node_modules/trislate/docs/`. Start with
 | Draw a model | [Meshes, colors and assemblies](docs/importing.md#use-the-result) |
 | Highlight a face | [Triangle lookup](docs/importing.md#select-a-face-from-a-triangle) |
 | Set mesh detail | [Units and tessellation](docs/importing.md#units-and-tessellation) |
+| Read files in a worker | [Import worker](docs/importing.md#read-files-in-a-worker) |
 | Load large STEP files | [Progress and workers](docs/importing.md#progress-and-workers) |
 | Reopen a model | [Browser caching](docs/browser-import-cache.md#reusable-apis) |
 | Build and test | [Development](docs/source-layout.md#development) |

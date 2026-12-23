@@ -8,8 +8,8 @@ The result contains plain JavaScript arrays that you can pass to your renderer o
 ## Install
 
 Run `npm install trislate` to install the [npm package](https://www.npmjs.com/package/trislate).
-To pin [release 1.0.0](https://github.com/SunboX/Trislate/releases/tag/v1.0.0), run
-`npm install --save-exact trislate@1.0.0`. The package name resolves to the source modules.
+To pin [release 1.1.0](https://github.com/SunboX/Trislate/releases/tag/v1.1.0), run
+`npm install --save-exact trislate@1.1.0`. The package name resolves to the source modules.
 Trislate has no build step. Import the named readers directly.
 
 ```js
@@ -28,7 +28,7 @@ The [generated scenes](../test/testfiles/README.md) are separate from the npm pa
 ### Import directly from jsDelivr
 
 Save the following page as `index.html`, open it in your browser and choose a STEP, IGES, BREP or VRML file.
-The browser loads the ES modules from jsDelivr. The URL pins version `1.0.0` so new releases
+The browser loads the ES modules from jsDelivr. The URL pins version `1.1.0` so new releases
 do not change the example. The selected file stays on your device.
 
 ```html
@@ -39,7 +39,7 @@ do not change the example. The selected file stays on your device.
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.0.0/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.1.0/src/index.mjs'
 
     const input = document.querySelector('input')
     const output = document.querySelector('output')
@@ -100,6 +100,46 @@ The importer consists of several hundred small modules, so loading time depends 
   `Cache-Control: max-age=31536000, immutable` when the URL contains the version, as jsDelivr does. Avoid `no-store`.
 - **Serve them over HTTP/2 or HTTP/3.** Browsers limit HTTP/1.1 to six parallel requests per host.
 - **Keep one worker.** Each new worker loads the modules again. Start it when the page opens and send all files to it.
+  The package contains a [worker for this](#read-files-in-a-worker).
+
+### Read files in a worker
+
+An import blocks the thread it runs in, so a page should read larger models in a worker.
+[`import-worker.mjs`](../src/browser/import-worker.mjs) is a complete module worker. With the modules
+hosted as described above, start it once and send it every file.
+
+```js
+const worker = new Worker('./trislate/browser/import-worker.mjs', { type: 'module' })
+const pending = new Map()
+let lastId = 0
+
+worker.addEventListener('message', ({ data: { id, result } }) => {
+    pending.get(id)(result)
+    pending.delete(id)
+})
+
+async function importFile(file) {
+    const format = file.name.split('.').pop()
+    const buffer = await file.arrayBuffer()
+    const id = ++lastId
+    const result = new Promise((resolve) => pending.set(id, resolve))
+    // The second argument moves the bytes to the worker instead of copying them.
+    worker.postMessage({ id, format, buffer, params: { linearDeflection: 0.0015 } }, [buffer])
+    return result
+}
+```
+
+| Request field | Meaning |
+| --- | --- |
+| `format`, `buffer`, `params` | The first three arguments of [`ReadFile`](#readers). |
+| `options` | The fourth argument. Callbacks such as `onProgress` cannot be sent to a worker. |
+| `id` | Optional number or string that comes back with the answer. |
+
+The worker reads one file after the other and answers in the same order with `{ id, result }`. The result has the
+[usual fields](#use-the-result), but positions and normals are `Float64Array` and indices `Uint32Array`, which move to
+the page without a copy. Pass `new Float32Array(mesh.attributes.position.array)` to your renderer.
+A failed import returns `result.success === false`, with a message in `result.error` when there is one,
+and the worker continues with the next file. Listen for the `error` event of the worker as well: it fires when the browser cannot load the modules.
 
 ## Supported formats
 
@@ -198,8 +238,8 @@ Both endpoints are inclusive. Multiply by three to access the triangle's entries
 A face with `last < first` has no triangles. A face's linear RGB color overrides the mesh color,
 including on placed parts. A `null` override means the mesh color applies.
 
-For a viewer that runs imports in a worker, the [transfer helpers](browser-import-cache.md#binary-worker-output)
-pack ordinary geometry arrays into transferable buffers.
+The [import worker](#read-files-in-a-worker) returns binary geometry arrays. For a worker of your own, the
+[transfer helpers](browser-import-cache.md#binary-worker-output) pack ordinary arrays into transferable buffers.
 
 ## Rendering with Three.js
 
@@ -211,7 +251,7 @@ Closing it releases its geometry. A failed import keeps the previous model avail
 Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges. **Model details** shows file size, bounds and CAD face count.
 Import time measures the reader call, excluding downloads, worker startup and drawing.
 The gallery loads example files from GitHub Pages as you scroll. It stores only your theme preference in local storage.
-The browser loads Trislate 1.0.0, Three.js 0.188.0 and its viewer helpers from jsDelivr.
+The browser loads Trislate 1.1.0, Three.js 0.188.0 and its viewer helpers from jsDelivr.
 
 Try the focused [CAD colors](https://sunbox.github.io/Trislate/examples/three/colors.html),
 [face picking](https://sunbox.github.io/Trislate/examples/three/picking.html) and
@@ -330,7 +370,8 @@ positions or normals cause a failed import with an error message.
 ## Progress and workers
 
 STEP imports run serially by default. Use `onProgress` to track the import from 0 to 1.
-Set `parallelMesh` to distribute the meshing stage across browser workers.
+Set `parallelMesh` to distribute the meshing stage across browser workers. To keep a whole import off the page,
+use the [import worker](#read-files-in-a-worker).
 
 ```js
 import { ReadStepFile } from 'trislate'
