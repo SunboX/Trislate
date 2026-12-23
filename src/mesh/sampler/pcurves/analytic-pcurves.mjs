@@ -10,11 +10,12 @@ import { transferCurveGeometry } from '../../../brep/transfer/parametric-edge-tr
 import { resolveStepNonperiodicConicWorkingRange, TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
 import { resolveFaceRepairSettings, orderMeshingPcurveOwners } from '../wires/shape-tolerances.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { hasBoundedSpeedRatio } from '../../../brep/surfaces/bspline/curves/curve-cache-evaluation.mjs'
 import { WorkingUv } from '../geometry/working-point.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { AnalyticPcurveProjection } from './projected-analytic-curve-on-bspline-surface.mjs'
 import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
-import { resolveTransferredLineDirection } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { resolveTransferredLineDirection, StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
 import { BsplineOwnerTolerance } from '../bspline/owner-seams.mjs'
@@ -758,6 +759,9 @@ export function resolveOwnerPcurveTolerance(edge, surface, options) {
 
 /** Projects 3D curves directly onto elementary surfaces to build pcurves. */
 export class AnalyticCurveProjection {
+    /** Ratio between the mean speeds of two knot spans above which pcurve construction projects the curve directly. */
+    static #UNEVEN_SPEED_RATIO = 1500
+
     /**
      * Projects an unevenly parameterized B-spline using the analytic curve projection fitter.
      *
@@ -778,6 +782,18 @@ export class AnalyticCurveProjection {
             return null
         }
         const scale = LengthUnitUtils.workingUnitScale(Number(options.lengthUnitScale) || 1)
+        const [first, last] = domain
+        // Nearly every curve is evenly parameterized and ends here. The owners of an edge ask again for the same interval
+        // throughout healing and meshing, so an importer-owned curve remembers the intervals that need no direct projection.
+        const state = StepMeshingScope.getUnobservedGeometryState(curve)
+        const evenIntervals = state && (state.evenIntervals ??= [])
+        if (evenIntervals?.some((known) => known.first === first && known.last === last && known.scale === scale)) {
+            return null
+        }
+        if (hasBoundedSpeedRatio(curve, first, last, AnalyticCurveProjection.#UNEVEN_SPEED_RATIO)) {
+            evenIntervals?.push({ first, last, scale })
+            return null
+        }
         const workingCurve = { ...ConeEndpointPcurve.scaleConeSourceCurve(curve, scale), domain: domain.slice() }
         const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
         if (!AnalyticCurveProjection.#hasSeamFreeControlHull(workingCurve, workingSurface)) {
@@ -787,6 +803,7 @@ export class AnalyticCurveProjection {
             AnalyticCurveProjection.hasUnevenParameterization(workingCurve, domain)
         )
         if (!uneven) {
+            evenIntervals?.push({ first, last, scale })
             return null
         }
         return PcurveCache.resolvePcurve(
@@ -844,7 +861,7 @@ export class AnalyticCurveProjection {
             }
             first = last
         }
-        return maximumMean / minimumMean > 1500 && minimumSpeed > 1e-7
+        return maximumMean / minimumMean > AnalyticCurveProjection.#UNEVEN_SPEED_RATIO && minimumSpeed > 1e-7
     }
 
     /**

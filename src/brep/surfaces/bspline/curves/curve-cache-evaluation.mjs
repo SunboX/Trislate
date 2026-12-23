@@ -3,6 +3,66 @@ import { BsplineEvaluationTrace, BsplineSurfacePolynomial } from '../evaluation/
 import { StepMeshingScope } from '../../../transfer/step-meshing-scope.mjs'
 
 /**
+ * Proves that the spans of a polynomial B-spline are traversed at similar mean speeds, without evaluating a point.
+ *
+ * On each span the derivative is a weighted mean of as many control vectors as the curve has degrees. Its squared length is
+ * the same weighted mean of the scalar products of all pairs of these vectors, so it lies between the smallest and the
+ * largest of them. Both bounds hold for the length of any polygon between points of a span, divided by its parameter length.
+ * @param {import('./types.mjs').PointCurve} curve Source poles, expanded knots and optional weights.
+ * @param {number} first Start of the interval.
+ * @param {number} last End of the interval.
+ * @param {number} limit Ratio between the largest and the smallest mean speed that must not be reached.
+ * @returns {boolean} Whether the ratio stays below the limit for every sampling. False leaves the question open, for example
+ *     for a rational curve, a span that turns by more than a right angle or an interval too short for its coordinates.
+ */
+export function hasBoundedSpeedRatio(curve, first, last, limit) {
+    const { controlPoints: poles, degree, knotVector: knots } = curve
+    const count = poles?.length
+    if (curve.weights || knots?.length !== count + degree + 1 || !(first >= knots[degree] && first < last && last <= knots[count])) {
+        return false
+    }
+    const vectors = new Float64Array(3 * count)
+    let ready = 0
+    let largest = 0
+    let smallest = Infinity
+    let shortest = Infinity
+    for (let span = degree; span < count; span += 1) {
+        const length = Math.min(knots[span + 1], last) - Math.max(knots[span], first)
+        if (!(length > 0)) {
+            continue
+        }
+        if (span > degree && knots[span - degree] === knots[span]) {
+            // The curve can jump at this knot, and a sample beside it can read either end of the gap.
+            return false
+        }
+        shortest = Math.min(shortest, length)
+        // Adjacent spans share all control vectors but the last ones, so only pairs with a new vector remain.
+        for (let index = Math.max(ready, span - degree); index < span; index += 1) {
+            const factor = degree / (knots[index + degree + 1] - knots[index + 1])
+            const start = poles[index]
+            const end = poles[index + 1]
+            const x = (vectors[3 * index] = factor * (end[0] - start[0]))
+            const y = (vectors[3 * index + 1] = factor * (end[1] - start[1]))
+            const z = (vectors[3 * index + 2] = factor * (end[2] - start[2]))
+            largest = Math.max(largest, x * x + y * y + z * z)
+            for (let other = span - degree; other <= index; other += 1) {
+                smallest = Math.min(smallest, x * vectors[3 * other] + y * vectors[3 * other + 1] + z * vectors[3 * other + 2])
+            }
+        }
+        ready = span
+    }
+    let reach = 0
+    for (const pole of poles) {
+        reach = Math.max(reach, Math.abs(pole[0]), Math.abs(pole[1]), Math.abs(pole[2]))
+    }
+    // Evaluated points deviate from the curve by rounding, which weighs most on the shortest span. The error bound is far
+    // above that deviation, and half of the limit covers the rounding of the bounds themselves. A negative product and
+    // invalid coordinates give NaN, which fails the comparison.
+    const error = (1e-10 * reach) / shortest
+    return Math.sqrt(largest) + error < 0.5 * limit * (Math.sqrt(smallest) - error)
+}
+
+/**
  * Evaluates a point on a complete, contiguous degree-one or degree-two B-spline span.
  * B-spline evaluation reduces adjacent poles by X * P + (1 - X) * Q. The homogeneous
  * weight follows the same reduction, with a single division per ordinate at the end.
