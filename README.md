@@ -142,3 +142,8 @@ The guides below are also installed in `node_modules/trislate/docs/`. Start with
 Trislate is available under the [GNU GPL v3.0 or later](LICENSE.md). For proprietary applications, see [commercial licensing](COMMERCIAL-LICENSE.md).
 
 Copyright (C) 2026 André Fiedler / SunboX. Preserve the [required notice](NOTICE) and [third-party notices](NOTICE.md) when redistributing Trislate.
+
+## Example application
+
+[ECAD Forge](https://ecadforge.app/) shows circuit boards in 3D. It reads the STEP models of their components with Trislate, right in the browser.
+The [source code](https://github.com/SunboX/ecadforge_app) is on GitHub.
