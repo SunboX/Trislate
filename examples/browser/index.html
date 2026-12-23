@@ -128,7 +128,7 @@
                 status.textContent = `Opening ${file.name}…`
                 try {
                     // Load the library from jsDelivr on first use. The browser keeps the selected file local.
-                    const { ReadFile } = await import('https://cdn.jsdelivr.net/npm/trislate@1.2.1/src/index.mjs')
+                    const { ReadFile } = await import('https://cdn.jsdelivr.net/npm/trislate@1.2.2/src/index.mjs')
                     // For a file named part.step, pass "step" to select the reader and arrayBuffer() to get the bytes.
                     const format = file.name.split('.').pop()
                     const model = await ReadFile(format, await file.arrayBuffer(), { fileName: file.name })

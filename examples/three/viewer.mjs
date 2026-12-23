@@ -4,7 +4,7 @@
 // The page's import map turns these short module names into URLs. Trislate uses its full URL below.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.1/src/index.mjs'
+import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.2/src/index.mjs'
 
 /** One model per page. The individual examples supply only their own interaction. */
 export class Viewer {

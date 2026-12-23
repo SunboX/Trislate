@@ -38,7 +38,7 @@ Each example adds one interaction. Use **Open model** on any page to try your ow
 | [Assembly parts](https://sunbox.github.io/Trislate/examples/three/assembly.html) | Isolate one part, then restore the assembly to see where it fits. | [HTML](three/assembly.html) · [JavaScript](three/assembly.mjs) |
 
 For a single HTML file with an embedded model, download the [standalone viewer](../docs/examples/three.html).
-The browser examples load Trislate 1.2.1 from jsDelivr. The 3D views also load Three.js 0.188.0 and OrbitControls.
+The browser examples load Trislate 1.2.2 from jsDelivr. The 3D views also load Three.js 0.188.0 and OrbitControls.
 The gallery and Three.js pages fetch their sample files from the site serving the page.
 
 ## Run the site locally

@@ -8,8 +8,8 @@ The result contains plain JavaScript arrays that you can pass to your renderer o
 ## Install
 
 Run `npm install trislate` to install the [npm package](https://www.npmjs.com/package/trislate).
-To pin [release 1.2.1](https://github.com/SunboX/Trislate/releases/tag/v1.2.1), run
-`npm install --save-exact trislate@1.2.1`. The package name resolves to the source modules.
+To pin [release 1.2.2](https://github.com/SunboX/Trislate/releases/tag/v1.2.2), run
+`npm install --save-exact trislate@1.2.2`. The package name resolves to the source modules.
 Trislate has no build step. Import the named readers directly.
 
 ```js
@@ -28,7 +28,7 @@ The [generated scenes](../test/testfiles/README.md) are separate from the npm pa
 ### Import directly from jsDelivr
 
 Save the following page as `index.html`, open it in your browser and choose a STEP, IGES, BREP or VRML file.
-The browser loads the ES modules from jsDelivr. The URL pins version `1.2.1` so new releases
+The browser loads the ES modules from jsDelivr. The URL pins version `1.2.2` so new releases
 do not change the example. The selected file stays on your device.
 
 ```html
@@ -39,7 +39,7 @@ do not change the example. The selected file stays on your device.
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.1/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.2.2/src/index.mjs'
 
     const input = document.querySelector('input')
     const output = document.querySelector('output')
@@ -286,7 +286,7 @@ Closing it releases its geometry. A failed import keeps the previous model avail
 Drag to orbit, scroll to zoom and turn on **Wireframe** to see triangle edges. **Model details** shows file size, bounds and CAD face count.
 Import time measures the reader call, excluding downloads, worker startup and drawing.
 The gallery loads example files from GitHub Pages as you scroll. It stores only your theme preference in local storage.
-The browser loads Trislate 1.2.1, Three.js 0.188.0 and its viewer helpers from jsDelivr.
+The browser loads Trislate 1.2.2, Three.js 0.188.0 and its viewer helpers from jsDelivr.
 
 Try the focused [CAD colors](https://sunbox.github.io/Trislate/examples/three/colors.html),
 [face picking](https://sunbox.github.io/Trislate/examples/three/picking.html) and
