@@ -2,7 +2,7 @@
 
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
-**[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.3.0](https://github.com/SunboX/Trislate/releases/tag/v1.3.0) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
+**[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.3.1](https://github.com/SunboX/Trislate/releases/tag/v1.3.1) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
 
 ## What you can build
 
@@ -53,7 +53,7 @@ Try the [gear from the banner](test/testfiles/step-scenes/gear.step). The script
 
 ## Browser via jsDelivr
 
-Save this as `index.html` and open it in a browser. The page loads Trislate 1.3.0 from jsDelivr and
+Save this as `index.html` and open it in a browser. The page loads Trislate 1.3.1 from jsDelivr and
 turns a VRML square into two triangles. You can try it without npm, a build step or a CAD file.
 
 ```html
@@ -63,7 +63,7 @@ turns a VRML square into two triangles. You can try it without npm, a build step
 <output>Loading Trislate…</output>
 
 <script type="module">
-    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.0/src/index.mjs'
+    import { ReadFile } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.1/src/index.mjs'
 
     // Each group of three numbers is a corner (x, y, z).
     // coordIndex connects corners 0 through 3 in order. The -1 ends the polygon.

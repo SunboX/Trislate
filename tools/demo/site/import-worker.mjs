@@ -1,5 +1,5 @@
-import { loadReader } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.0/src/api/load-reader.mjs'
-import { prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.0/src/browser/import-result-transfer.mjs'
+import { loadReader } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.1/src/api/load-reader.mjs'
+import { prepareImportResultTransfer } from 'https://cdn.jsdelivr.net/npm/trislate@1.3.1/src/browser/import-result-transfer.mjs'
 
 // A dedicated worker keeps a large file from blocking camera interaction with other models.
 // Only the local File crosses the worker boundary. Its name is never resolved as a URL.
