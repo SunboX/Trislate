@@ -234,13 +234,21 @@ export class PeriodicUv {
             }
         }
 
-        for (const uv of uvs) {
-            let value = PeriodicUv.normalizeValue(uv[axisIndex], period)
-            while (value < cutValue - 1e-9) {
-                value += period
+        const moved = normalized.map(({ value }) => {
+            let coordinate = value
+            while (coordinate < cutValue - 1e-9) {
+                coordinate += period
             }
-            uv[axisIndex] = value
+            return coordinate
+        })
+        // A chain that runs all the way around the surface covers the cut. It must not be torn apart there.
+        const shift = Math.round((moved[0] - uvs[0][axisIndex]) / period)
+        if (moved.some((coordinate, index) => Math.round((coordinate - uvs[index][axisIndex]) / period) !== shift)) {
+            return
         }
+        uvs.forEach((uv, index) => {
+            uv[axisIndex] = moved[index]
+        })
     }
 
     /**
