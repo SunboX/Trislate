@@ -106,6 +106,16 @@ test('a wire that only cuts a hole into a closed surface leaves the whole surfac
     }
 })
 
+test('a wire on a surface with a border or with two sides at every place keeps its range', () => {
+    for (const support of ['revolved line', 'revolved diameter circle', 'spline cylinder']) {
+        const loop = rectangle(supports[support].extents, [0.3, 0.5], [0.2, 0.4])
+        for (const wires of [[loop], [reverse(loop)]]) {
+            const { before, after } = resolve(support, wires)
+            assert.deepEqual(after, before, support)
+        }
+    }
+})
+
 test('a loop as wide as the surface keeps its range', () => {
     for (const support of ['revolved circle', 'spline torus', 'spline sphere']) {
         const loop = rectangle(supports[support].extents, [0.2, 1.2], [0.2, 0.6])

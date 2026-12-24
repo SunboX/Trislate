@@ -26,6 +26,8 @@ const TORUS_RADII = [5, 1.2]
  * @property {boolean} [holesFirst] Whether the file lists the holes before the outer wire.
  * @property {boolean} [seam] Whether one wire runs along both parallels of the band and twice along a seam.
  * @property {boolean} [cap] Whether the band ends at a pole, so that it has only one wire.
+ * @property {number} [shift] Angle from the start of the lower parallel of a band to that of the upper one.
+ * @property {number[]} [arcs] Number of edges along the lower and along the upper parallel of a band.
  */
 
 /** @type {Record<string, Variant>} */
@@ -55,6 +57,8 @@ const variants = {
             [2.4, 4.1, 0.2, 0.7]
         ]
     },
+    'band with shifted edges': { width: TAU, shift: 1.3 },
+    'band with divided edges': { width: TAU, shift: 0.6, arcs: [2, 1] },
     cap: { width: TAU, cap: true },
     'surface with a hole': { holes: [[0.4, 1.1, 0.3, 0.6]] },
     'surface with two holes': {
@@ -88,10 +92,24 @@ const supports = {
         const patch = RevolvedPatch.cubic(file, poles)
         return { patch, surface: patch.revolution(), range: [0.1, 0.9] }
     },
+    'revolved closed spline': (file) =>
+        SupportWriter.torus(file, () => {
+            const meridian = SupportWriter.splineCurve(
+                file,
+                SupportWriter.arc(...TORUS_RADII, 0, 4),
+                ([radius, height]) => [radius, 0, height],
+                false
+            )
+            return file.add(
+                `SURFACE_OF_REVOLUTION('',${meridian},${file.add(`AXIS1_PLACEMENT('',${file.point([0, 0, 0])},${file.direction([0, 0, 1])})`)})`
+            )
+        }),
     'extruded circle': (file) =>
         SupportWriter.cylinder(file, SupportWriter.extrusion(file, file.add(`CIRCLE('',${file.placement()},${CYLINDER_RADIUS})`))),
     'extruded spline': (file) =>
         SupportWriter.cylinder(file, SupportWriter.extrusion(file, SupportWriter.splineCircle(file, CYLINDER_RADIUS))),
+    'extruded unmarked spline': (file) =>
+        SupportWriter.cylinder(file, SupportWriter.extrusion(file, SupportWriter.splineCircle(file, CYLINDER_RADIUS, false))),
     'spline cylinder': (file) =>
         SupportWriter.cylinder(file, SupportWriter.splineSurface(file, SupportWriter.line([CYLINDER_RADIUS, -1], [CYLINDER_RADIUS, 5]))),
     'spline cone': (file) => {
@@ -235,7 +253,7 @@ export class WireCombinations {
      * @param {number} start First angle.
      * @returns {import('./generated-step-faces.mjs').DirectedEdge[][]} One wire, two for a band without a seam, or none.
      */
-    static #writeOuterWires({ patch, range: [low, high], whole }, { width, seam, cap }, start) {
+    static #writeOuterWires({ patch, range: [low, high], whole }, { width, seam, cap, shift = 0, arcs = [1, 1] }, start) {
         if (!width) {
             return []
         }
@@ -244,23 +262,38 @@ export class WireCombinations {
         }
         /**
          * Writes the border at the start of the range.
-         * @returns {import('./generated-step-faces.mjs').DirectedEdge} Circle in the direction of growing angles.
+         * @returns {import('./generated-step-faces.mjs').DirectedEdge[]} Edges in the direction of growing angles.
          */
-        const lower = () => patch.parallel(low, start, start + TAU)
+        const lower = () => WireCombinations.#divideParallel(patch, low, [start, start + TAU], arcs[0])
         /**
          * Writes the border at the end of the range.
-         * @returns {import('./generated-step-faces.mjs').DirectedEdge} Circle in the direction of falling angles.
+         * @returns {import('./generated-step-faces.mjs').DirectedEdge[]} Edges in the direction of falling angles.
          */
-        const upper = () => patch.parallel(high, start + TAU, start)
+        const upper = () => WireCombinations.#divideParallel(patch, high, [start + shift + TAU, start + shift], arcs[1])
         if (cap) {
             // The pole of a cone lies below the wires and that of a sphere above.
-            return [[whole ? lower() : upper()]]
+            return [whole ? lower() : upper()]
         }
         if (!seam) {
-            return [[lower()], [upper()]]
+            return [lower(), upper()]
         }
         const [edge, forward] = patch.meridian(start, low, high)
-        return [[lower(), [edge, forward], upper(), [edge, !forward]]]
+        return [[...lower(), [edge, forward], ...upper(), [edge, !forward]]]
+    }
+
+    /**
+     * Writes a full parallel.
+     * @param {RevolvedPatch} patch Writer for the edges.
+     * @param {number} v Profile parameter of the parallel.
+     * @param {number[]} angles First and last angle, one turn apart.
+     * @param {number} count Number of edges.
+     * @returns {import('./generated-step-faces.mjs').DirectedEdge[]} Edges from the first to the last angle.
+     */
+    static #divideParallel(patch, v, [first, last], count) {
+        const angles = Array.from({ length: count + 1 }, (unused, index) =>
+            index === count ? last : first + ((last - first) * index) / count
+        )
+        return angles.slice(1).map((angle, index) => patch.parallel(v, angles[index], angle))
     }
 
     /**
@@ -389,14 +422,26 @@ class SupportWriter {
      * Writes a circle around the axis as a rational spline.
      * @param {GeneratedStepFaces} file File under construction.
      * @param {number} radius Circle radius.
+     * @param {boolean} [isMarked=true] Whether the file says that the curve is closed.
      * @returns {string} Curve reference.
      */
-    static splineCircle(file, radius) {
-        const { degree, poles, knots } = SupportWriter.arc(0, radius, 0, 4)
-        const points = poles.map(([x, y]) => file.point([x, y, 0])).join()
+    static splineCircle(file, radius, isMarked = true) {
+        return SupportWriter.splineCurve(file, SupportWriter.arc(0, radius, 0, 4), ([x, y]) => [x, y, 0], isMarked)
+    }
+
+    /**
+     * Writes a closed rational spline.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {{degree: number, poles: number[][], knots: string[]}} profile Profile with two coordinates and the weight of each pole.
+     * @param {(pole: number[]) => number[]} place Function that returns the XYZ position of a pole.
+     * @param {boolean} isMarked Whether the file says that the curve is closed. Otherwise, only its poles show it.
+     * @returns {string} Curve reference.
+     */
+    static splineCurve(file, { degree, poles, knots }, place, isMarked) {
+        const points = poles.map((pole) => file.point(place(pole))).join()
         const weights = poles.map(([, , weight]) => weight.toFixed(12)).join()
         return file.add(
-            `(BOUNDED_CURVE()B_SPLINE_CURVE(${degree},(${points}),.UNSPECIFIED.,.T.,.F.)` +
+            `(BOUNDED_CURVE()B_SPLINE_CURVE(${degree},(${points}),.UNSPECIFIED.,${isMarked ? '.T.' : '.F.'},.F.)` +
                 `B_SPLINE_CURVE_WITH_KNOTS(${knots.join()},.UNSPECIFIED.)CURVE()GEOMETRIC_REPRESENTATION_ITEM()` +
                 `RATIONAL_B_SPLINE_CURVE((${weights}))REPRESENTATION_ITEM(''))`
         )

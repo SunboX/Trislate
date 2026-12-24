@@ -63,7 +63,10 @@ export class ClosedExtrusionShell {
         if (rails.some((rail) => rail.length < 2)) {
             return PlanarGeometry.createEmptySample()
         }
-        const boundary = ClosedExtrusionShell.#buildClosedExtrusionBoundary(rails, basis.domain?.[0] ?? 0, period, settings)
+        const boundary = ClosedExtrusionShell.#buildClosedExtrusionBoundary(rails, surface, period, resolvedSamplingSettings)
+        if (!boundary) {
+            return PlanarGeometry.createEmptySample()
+        }
         const boundedSurface = {
             ...surface,
             uDomain: boundary.uDomain,
@@ -240,16 +243,21 @@ export class ClosedExtrusionShell {
      * UV deduplication retains the two coincident XYZ nodes on opposite sides of the seam.
      *
      * @param {object[][]} rails Natural rail samples.
-     * @param {number} firstParameter Principal surface U lower bound.
+     * @param {object} surface Hosting linear extrusion.
      * @param {number} period Surface period.
-     * @param {object} settings Retained working-unit context.
-     * @returns {object} Boundary pool, classifier and constraint links.
+     * @param {{linearDeflection: number, lengthUnitScale?: number}} settings Meshing settings with the retained working-unit context.
+     * @returns {object|null} Boundary pool, classifier and constraint links, or `null` when no single seam joins the rails.
      */
-    static #buildClosedExtrusionBoundary(rails, firstParameter, period, settings) {
+    static #buildClosedExtrusionBoundary(rails, surface, period, settings) {
+        const firstParameter = surface.basisCurve.domain?.[0] ?? 0
+        // Missing seam repair chooses the stored pcurve's last parameter, adjusts it
+        // around the natural lower bound, then inserts that exact shell assembly grid.
+        const seam = ClosedExtrusionShell.#selectClosedExtrusionSeam(rails, firstParameter, period)
         const rows = rails.map((rail) => {
             const row = rail[0].uv[0] <= rail.at(-1).uv[0] ? rail : rail.slice().reverse()
             const center = 0.5 * (row[0].uv[0] + row.at(-1).uv[0])
-            const offset = center - (firstParameter + 0.5 * period)
+            // The rails lie between the two sides of the seam. It can start anywhere in the natural range.
+            const offset = center - (seam + 0.5 * period)
             const shift = Math.abs(offset) > 0.5 * period ? (offset > 0 ? -period : period) * Math.floor(Math.abs(offset) / period + 0.5) : 0
             const pcurve = row[0].pcurve
             // Topology repair shifts the stored pcurve, then meshing evaluates it. Shifting sampled UVs
@@ -264,11 +272,11 @@ export class ClosedExtrusionShell {
                       : [sample.uv[0] + shift, sample.uv[1]]
             }))
         })
-        // Missing seam repair chooses the stored pcurve's last parameter, adjusts it
-        // around the natural lower bound, then inserts that exact shell assembly grid.
+        if (!rows.every((row) => ClosedExtrusionShell.#joinsSeam(row, surface, [seam, seam + period], settings.linearDeflection))) {
+            return null
+        }
         // Mesh repair retains the pcurve endpoint selected at each junction. Distinct
         // rails can retain different U residuals on the same physical seam edge.
-        const seam = ClosedExtrusionShell.#selectClosedExtrusionSeam(rails, firstParameter, period)
         const firstIsLower = rows[0][0].uv[1] <= rows[1][0].uv[1]
         const first = firstIsLower ? rows[0] : rows[0].toReversed()
         const second = firstIsLower ? rows[1].toReversed() : rows[1]
@@ -361,6 +369,31 @@ export class ClosedExtrusionShell {
         }
         appendRail(secondIndices, rows[1])
         return { samples, constraintEdges, domainLoop: wire.map((index) => samples[index]), uDomain: [seam, seam + period] }
+    }
+
+    /**
+     * Tests whether a rail runs from one side of the seam to the other.
+     *
+     * The seam is one straight line of the extrusion. It cannot join a rail that starts at another place of the profile, and the
+     * boundary would cross itself where a rail turns back beyond the seam.
+     * @param {{uv: number[], position: number[]}[]} row Rail samples in the direction of growing U.
+     * @param {object} surface Hosting linear extrusion.
+     * @param {[number, number]} sides U coordinates of both sides of the seam.
+     * @param {number} tolerance Largest invisible distance between the end of a rail and the seam, in document units.
+     * @returns {boolean} Whether the seam closes the rail.
+     */
+    static #joinsSeam(row, surface, [first, last], tolerance) {
+        const ends = [
+            [row[0], first],
+            [row.at(-1), last]
+        ]
+        return (
+            row.slice(1, -1).every(({ uv: [u] }) => u > first && u < last) &&
+            ends.every(([{ uv, position }, u]) => {
+                const seam = AnalyticGeometry.evaluateSurfacePosition(surface, [u, uv[1]])
+                return PlanarGeometry.squaredDistance3D(position, seam) <= tolerance * tolerance
+            })
+        )
     }
 
     /**

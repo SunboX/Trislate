@@ -312,6 +312,7 @@ export class AnalyticPcurveInterpolation {
         }
 
         const periodicAxes = ProjectionGeometry.resolvePeriodicAxes(surface)
+        const profilePeriod = surface.type === 'linear_extrusion' ? ProjectionGeometry.resolveProfilePeriod(surface.basisCurve) : null
         // Test the chord first. Shell assembly uses its normalized supporting line for intersections.
         const probes = [samples[0], samples[1], samples.at(-2), samples.at(-1)].map(({ uv }) => uv.slice())
         let recompute = false
@@ -320,7 +321,8 @@ export class AnalyticPcurveInterpolation {
         for (let axis = 0; axis < periodicAxes.length; axis += 1) {
             if (periodicAxes[axis]) {
                 recompute =
-                    BsplinePcurveWalk.unwrapEndpointProbes(probes, axis, Math.PI * 2, savedIndex, savedUv?.[axis] ?? 0) || recompute
+                    BsplinePcurveWalk.unwrapEndpointProbes(probes, axis, profilePeriod ?? Math.PI * 2, savedIndex, savedUv?.[axis] ?? 0) ||
+                    recompute
             }
         }
         const endpointLine = checkProjectedEndpointLineSamples(surface, probes[0], probes[3], samples, settings)
@@ -343,14 +345,17 @@ export class AnalyticPcurveInterpolation {
                 LengthUnitUtils.workingUnitScale(Number(settings.lengthUnitScale) || 1)
             ])
         }
-        const projectedSamples =
-            surface.type === 'linear_extrusion' && ['circle', 'ellipse'].includes(surface.basisCurve?.type)
-                ? sampleAnalyticExtrusionProjectionWalk(curve, surface, samples, probes, recompute, settings)
-                : null
-        const unwrappedUvs = projectedSamples?.map((sample) => sample.uv) ?? unwrapProjectedPeriodicAnalyticPcurveUvs(samples, periodicAxes)
+        // The walk around a closed profile can insert samples beside its seam.
+        let projectedSamples
+        if (profilePeriod === null) {
+            const unwrappedUvs = unwrapProjectedPeriodicAnalyticPcurveUvs(samples, periodicAxes)
+            projectedSamples = samples.map((sample, sampleIndex) => ({ ...sample, uv: unwrappedUvs[sampleIndex] }))
+        } else {
+            projectedSamples = sampleAnalyticExtrusionProjectionWalk(curve, surface, samples, probes, recompute, settings)
+        }
         const interpolated = PcurveInterpolation.buildInterpolatedFromSamples(
             { ...curve, domain: [startParameter, endParameter] },
-            samples.map((sample, sampleIndex) => ({ parameter: sample.parameter, uv: unwrappedUvs[sampleIndex] }))
+            projectedSamples.map(({ parameter, uv }) => ({ parameter, uv }))
         )
         if (typeof process !== 'undefined' && process?.env?.DEBUG_PROJECTED_PCURVE_EDGE_ID === String(settings?.debugEdgeId ?? '')) {
             console.error(
@@ -358,14 +363,14 @@ export class AnalyticPcurveInterpolation {
                 JSON.stringify({
                     edgeId: settings.debugEdgeId,
                     domain: [startParameter, endParameter],
-                    samples: projectedSamples ?? samples,
+                    samples: projectedSamples,
                     probes,
                     recompute,
                     pcurve: interpolated
                 })
             )
         }
-        return interpolated ? { ...interpolated, projectionEndpointUvs: [unwrappedUvs[0], unwrappedUvs.at(-1)] } : null
+        return interpolated ? { ...interpolated, projectionEndpointUvs: [projectedSamples[0].uv, projectedSamples.at(-1).uv] } : null
     }
 
     /**

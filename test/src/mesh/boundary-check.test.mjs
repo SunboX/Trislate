@@ -123,7 +123,8 @@ test('a surface that continues without limit always has a border', () => {
         }
     }
     // The importer describes a line around an axis that it meets at an angle as a cone.
-    assert.deepEqual([...unlimited], ['cylinder', 'cone', 'revolved line', 'extruded circle', 'extruded spline'])
+    const extruded = ['extruded circle', 'extruded spline', 'extruded unmarked spline']
+    assert.deepEqual([...unlimited], ['cylinder', 'cone', 'revolved line', ...extruded])
     const plane = { type: 'plane', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1] }
     assert.equal(SurfaceChart.isUnlimited(plane), true)
     assert.equal(new SurfaceChart(plane, 1e-5).isClosed, false)

@@ -38,7 +38,8 @@ export class NaturalRange {
         // A loop as wide as the surface contains its seam or winds around it.
         const isNarrow = range.every(([low, high], axis) => high - low < 0.999 * extents[axis])
         const chart = isNarrow ? new SurfaceChart(surface, tolerance) : null
-        return chart?.isClosed && NaturalRange.#isHole(wires) ? chart.limits : range
+        // A surface that passes every place twice shows its other side at the second time. The direction of a loop then tells nothing.
+        return chart?.isClosed && !chart.isDoubled && NaturalRange.#isHole(wires) ? chart.limits : range
     }
 
     /**

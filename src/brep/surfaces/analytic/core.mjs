@@ -503,7 +503,9 @@ export class AnalyticGeometry {
             return null
         }
 
-        const basisCurve = AnalyticGeometry.#normalizeLineCurveForRevolution(AnalyticGeometry.describeCurve(surfaceEntity.linkedArgs?.[1] ?? null))
+        const basisCurve = AnalyticGeometry.#normalizeLineCurveForRevolution(
+            StepBsplineGeometry.closeProfile(AnalyticGeometry.describeCurve(surfaceEntity.linkedArgs?.[1] ?? null))
+        )
         const axisFrame = AnalyticGeometry.axisPlacementFrame(surfaceEntity.linkedArgs?.[2] ?? null)
         if (!basisCurve) {
             return null

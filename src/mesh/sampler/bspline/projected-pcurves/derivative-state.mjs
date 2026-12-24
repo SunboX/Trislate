@@ -775,6 +775,20 @@ export class ProjectionGeometry {
     }
 
     /**
+     * Resolves the parameter length after which the profile of an extrusion starts again.
+     * @param {object} basisCurve Profile descriptor.
+     * @returns {number|null} Period, or `null` for a profile without a period.
+     */
+    static resolveProfilePeriod(basisCurve) {
+        const isConic = basisCurve?.type === 'circle' || basisCurve?.type === 'ellipse'
+        if (!isConic && !basisCurve?.periodic && !basisCurve?.parameterPeriodic) {
+            return null
+        }
+        const [first, last] = basisCurve.domain ?? [0, Math.PI * 2]
+        return last - first
+    }
+
+    /**
      * Resolves the periodic axes for one projected face-local UV curve.
      *
      * @param {object} surface Hosting surface descriptor.

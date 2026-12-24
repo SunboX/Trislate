@@ -553,7 +553,7 @@ export class StepBsplineGeometry {
             return null
         }
 
-        const basisCurve = AnalyticGeometry.describeCurve(surfaceEntity.linkedArgs?.[1])
+        const basisCurve = StepBsplineGeometry.closeProfile(AnalyticGeometry.describeCurve(surfaceEntity.linkedArgs?.[1]))
         const extrusionVectorEntity = surfaceEntity.linkedArgs?.[2]
         const direction = GeometryMath.directionValue(extrusionVectorEntity?.linkedArgs?.[1], [0, 0, 1])
         const magnitude = Number(extrusionVectorEntity?.linkedArgs?.[2]) || 1
@@ -573,6 +573,26 @@ export class StepBsplineGeometry {
             stepDirection: direction,
             vectorMagnitude: magnitude
         }
+    }
+
+    /**
+     * Makes the closed profile of an extrusion or of a revolution periodic, even when the file does not mark it as closed.
+     *
+     * An edge can cross the place where the profile starts. Its parameters then run past the end of the profile, where a curve without
+     * a period leaves its shape.
+     * @param {object|null} profile Described profile. It is read only.
+     * @returns {object|null} Periodic copy of a closed spline. Any other profile stays as it is.
+     * @internal
+     */
+    static closeProfile(profile) {
+        if (profile?.type !== 'bspline_curve' || profile.periodic) {
+            return profile
+        }
+        const { degree, domain, knotVector, weights } = profile
+        const isTrimmed = domain[0] !== knotVector[degree] || domain[1] !== knotVector[knotVector.length - degree - 1]
+        // The first pole of a periodic spline is its last one as well, and it has a single weight.
+        const isJoined = !weights || weights[0] === weights.at(-1)
+        return isTrimmed || !isJoined ? profile : transferBsplineCurvePeriodicity(profile, true, StepGeometryScope.curveTransferScale())
     }
 
     /**

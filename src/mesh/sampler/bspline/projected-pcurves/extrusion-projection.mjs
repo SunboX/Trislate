@@ -403,7 +403,7 @@ function sampleInterpolatedProjectedLinearExtrusionCurveOnSurfaceUvs(curve, surf
         seedUv = WorkingUv.retain([nextWorkingUv[0], nextWorkingUv[1] / scale], nextWorkingUv, [1, scale])
     }
 
-    if (['circle', 'ellipse'].includes(surface.basisCurve.type) || surface.basisCurve.periodic || surface.basisCurve.parameterPeriodic) {
+    if (ProjectionGeometry.resolveProfilePeriod(surface.basisCurve) !== null) {
         // Project the raw sequence before correcting seam jumps. Choosing the final
         // seam branch early changes extrapolated seeds and fallback projection roots.
         const normalized = normalizeClosedProjectionWalk(
@@ -456,11 +456,11 @@ function sampleInterpolatedProjectedLinearExtrusionCurveOnSurfaceUvs(curve, surf
 }
 
 /**
- * Projects a conic onto an extrusion in working units. The endpoint chord test supplies
+ * Projects a conic onto an extrusion with a closed profile in working units. The endpoint chord test supplies
  * independent endpoint projections. Interior samples extrapolate the preceding raw UVs
  * before the periodic coordinates are normalized.
  * @param {object} curve Transferred circular or elliptic 3D curve descriptor.
- * @param {object} surface Transferred analytic extrusion.
+ * @param {object} surface Transferred extrusion of a conic or of a closed spline.
  * @param {object[]} source Uniform parameter/point lattice with global endpoint projections.
  * @param {number[][]} probes Endpoint and interior probes after periodic repair.
  * @param {boolean} recompute Whether line fitting requires endpoint recomputation.
