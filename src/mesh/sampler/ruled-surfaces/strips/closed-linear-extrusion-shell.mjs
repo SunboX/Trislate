@@ -123,6 +123,7 @@ export class ClosedExtrusionShell {
                 controlCandidateOrdering: 'source',
                 controlInsertionOrder: 'sum',
                 persistProcessedEdgesAcrossIterations: true,
+                collectDiagnostics: globalThis.process?.env?.DEBUG_CLOSED_EXTRUSION_REPLAY === '1',
                 boundaryNodePositions: workingBoundary.map((sample) => sample.position)
             }
         )
@@ -223,22 +224,7 @@ export class ClosedExtrusionShell {
         }
         // Without its closing vertex, a rail does not reach the other side of the seam.
         if (samples.length > 1 && !PlanarGeometry.pointsEqual(samples[0].position, samples.at(-1).position)) {
-            const first = samples[0]
-            const pcurve = first.pcurve
-            const domain = pcurve?.domain
-            if (!domain || !Number.isFinite(first.parameter)) {
-                return []
-            }
-            const parameter = samples.at(-1).parameter > first.parameter ? domain[1] : domain[0]
-            // The position-only closed-loop sampler omits its final coincident vertex.
-            // Restore the actual curve endpoint with its parameter and stored pcurve;
-            // otherwise periodic wire shift correction falls back to adding periods to sampled UVs.
-            samples.push({
-                ...first,
-                position: edge.end.slice(),
-                parameter,
-                uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
-            })
+            return []
         }
         return samples
     }

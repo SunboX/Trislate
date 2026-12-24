@@ -1,7 +1,4 @@
 import { BsplineKnotInsertion } from '../../../../brep/curves/bspline-knots.mjs'
-import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
-import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
-import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
 import { LongLists } from '../../../../runtime/data-utils.mjs'
@@ -347,27 +344,6 @@ export class BsplineSurfaceResolution {
     static #coordinateManhattanDistance(first, second) {
         return Math.abs(first[0] - second[0]) + Math.abs(first[1] - second[1]) + Math.abs(first[2] - second[2])
     }
-}
-
-/**
- * Evaluates one normalized tangent along a surface iso curve using finite differences.
- *
- * @param {object} surface Hosting surface descriptor.
- * @param {0|1} fixedAxis Axis kept constant.
- * @param {number} fixedParam Fixed-axis parameter value.
- * @param {number} controlParam Varying-axis parameter value.
- * @param {number} lowerBound Lower varying-axis bound.
- * @param {number} upperBound Upper varying-axis bound.
- * @returns {number[]} Unit tangent vector.
- * @private
- */
-export function evaluateSurfaceIsoTangent(surface, fixedAxis, fixedParam, controlParam, lowerBound, upperBound) {
-    const step = Math.max((upperBound - lowerBound) * 1e-4, 1e-5)
-    const lowerControl = Math.max(lowerBound, controlParam - step)
-    const upperControl = Math.min(upperBound, controlParam + step)
-    const lowerPoint = AnalyticGeometry.evaluateSurface(surface, fixedAxis === 0 ? [fixedParam, lowerControl] : [lowerControl, fixedParam]).position
-    const upperPoint = AnalyticGeometry.evaluateSurface(surface, fixedAxis === 0 ? [fixedParam, upperControl] : [upperControl, fixedParam]).position
-    return CircularRailSampling.normalizeVector(Vector3.subtract(upperPoint, lowerPoint))
 }
 
 /**

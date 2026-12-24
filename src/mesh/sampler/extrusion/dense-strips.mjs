@@ -200,6 +200,9 @@ export class DenseExtrusionStrips {
                 initialPreControlReplayFrontierAdjust: true,
                 finalizePreControlReplayFrontierAdjust: false,
                 preserveReplayTriangleOrder: true,
+                // Deflection control allocates its map of examined links once for all passes.
+                persistProcessedEdgesAcrossIterations: true,
+                collectDiagnostics: traceReplay,
                 debugPreControlSnapshots: traceReplay,
                 debugControlReplayOutcomes: traceReplay
             }

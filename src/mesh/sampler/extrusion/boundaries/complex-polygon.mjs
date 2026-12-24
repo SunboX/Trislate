@@ -1,13 +1,47 @@
 import { ExtrusionRailGeometry } from './rail-utils.mjs'
-import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { vectorAngle } from '../../bspline/segment-sampling.mjs'
 import { DEFAULT_ANGULAR_DEFLECTION } from '../../../settings/length-unit-utils.mjs'
-import { evaluateSurfaceIsoTangent, collectSurfaceParamGridInteriorUvs } from '../../bspline/grids/surface-resolution.mjs'
+import { collectSurfaceParamGridInteriorUvs } from '../../bspline/grids/surface-resolution.mjs'
+import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { RuledWireLoops } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { StepEdgeParameters } from '../../../../brep/transfer/edge-parameter.mjs'
 import { BsplineGridControls } from '../../bspline/grids/trimmed-grid-controls.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
+
+/** Positions on a linear extrusion. Its profile is the same at every height, so that each profile parameter is evaluated once. */
+class ExtrusionPositions {
+    #basisCurve
+    #vector
+    /** @type {Map<number, number[]>} Points of the profile by their parameter. */
+    #profile = new Map()
+
+    /**
+     * Prepares the positions of one surface, which has to stay unchanged.
+     * @param {object} surface Linear-extrusion surface descriptor.
+     */
+    constructor(surface) {
+        this.#basisCurve = surface.basisCurve
+        this.#vector = surface.extrusionVector
+    }
+
+    /**
+     * Evaluates a position.
+     * @param {number} u Parameter on the profile.
+     * @param {number} v Parameter along the extrusion.
+     * @returns {number[]} New position in the units of the surface.
+     */
+    at(u, v) {
+        let point = this.#profile.get(u)
+        if (!point) {
+            point = CurveGeometry.evaluatePoint(this.#basisCurve, u)
+            this.#profile.set(u, point)
+        }
+        return [point[0] + this.#vector[0] * v, point[1] + this.#vector[1] * v, point[2] + this.#vector[2] * v]
+    }
+}
 
 /** Resolves the control parameters of an extrusion trim polygon. */
 class ExtrusionPolygonControls {
@@ -18,7 +52,7 @@ class ExtrusionPolygonControls {
      * iso from the later V-control pass, and vice versa. Returning both map roles separately lets the
      * caller perform the same subtraction only after both mutable parameter sequences have been tested.
      *
-     * @param {object} surface Hosting surface descriptor.
+     * @param {ExtrusionPositions} positions Positions on the hosting surface.
      * @param {0|1} fixedAxis Axis kept constant while the control parameters vary.
      * @param {number[]} fixedParams Fixed-axis parameter values.
      * @param {number[]} controlParams Mutable control-axis parameter values.
@@ -27,14 +61,7 @@ class ExtrusionPolygonControls {
      * @returns {{controlParams: number[], paramsToRemove: Set<string>, fixedParamsForbiddenToRemove: Set<string>, controlParamsForbiddenToRemove: Set<string>}} Mutable controls and removal maps.
      * @internal
      */
-    static runAnalyticalIsoControlFilter(
-        surface,
-        fixedAxis,
-        fixedParams,
-        controlParams,
-        settings,
-        skipOuterFixedParams
-    ) {
+    static runAnalyticalIsoControlFilter(positions, fixedAxis, fixedParams, controlParams, settings, skipOuterFixedParams) {
         const filtered = controlParams.sort((left, right) => left - right)
         if (fixedParams.length === 0 || filtered.length <= 3) {
             return {
@@ -56,7 +83,14 @@ class ExtrusionPolygonControls {
             while (controlIndex < filtered.length) {
                 const startControl = filtered[controlIndex - 1]
                 const endControl = filtered[controlIndex]
-                const currentMetrics = ExtrusionPolygonControls.#measureLinearExtrusionIsoSegment(surface, fixedAxis, fixedParam, startControl, endControl, settings)
+                const currentMetrics = ExtrusionPolygonControls.#measureLinearExtrusionIsoSegment(
+                    positions,
+                    fixedAxis,
+                    fixedParam,
+                    startControl,
+                    endControl,
+                    settings
+                )
                 if (endControl - startControl > 1e-6 && ExtrusionPolygonControls.#isoSegmentNeedsSubdivisionFromMetrics(currentMetrics)) {
                     filtered.splice(controlIndex, 0, (startControl + endControl) / 2)
                     continue
@@ -68,7 +102,14 @@ class ExtrusionPolygonControls {
                     ExtrusionPolygonControls.#isoSegmentCanEnterRemovalCheck(currentMetrics)
                 ) {
                     const nextControl = filtered[controlIndex + 1]
-                    const nextMetrics = ExtrusionPolygonControls.#measureLinearExtrusionIsoSegment(surface, fixedAxis, fixedParam, startControl, nextControl, settings)
+                    const nextMetrics = ExtrusionPolygonControls.#measureLinearExtrusionIsoSegment(
+                        positions,
+                        fixedAxis,
+                        fixedParam,
+                        startControl,
+                        nextControl,
+                        settings
+                    )
                     if (ExtrusionPolygonControls.#isoSegmentCanRemoveControl(nextMetrics)) {
                         removable.add(ExtrusionPolygonControls.paramKey(endControl))
                         controlIndex += 2
@@ -97,7 +138,7 @@ class ExtrusionPolygonControls {
     /**
      * Measures one iso segment using the same values the analytical filter compares.
      *
-     * @param {object} surface Linear-extrusion surface descriptor.
+     * @param {ExtrusionPositions} positions Positions on the hosting surface.
      * @param {0|1} fixedAxis Axis kept constant while the control parameters vary.
      * @param {number} fixedParam Fixed-axis parameter value.
      * @param {number} startControl Segment start on the varying axis.
@@ -106,19 +147,21 @@ class ExtrusionPolygonControls {
      * @returns {{deflection: number, angle: number, linearDeflection: number, minimumSize: number, angleInterior: number, startTangentLengthSquared: number, endTangentLengthSquared: number}} Segment metrics.
      * @private
      */
-    static #measureLinearExtrusionIsoSegment(surface, fixedAxis, fixedParam, startControl, endControl, settings) {
-        const startUv = fixedAxis === 0 ? [fixedParam, startControl] : [startControl, fixedParam]
-        const endUv = fixedAxis === 0 ? [fixedParam, endControl] : [endControl, fixedParam]
-        const midpointControl = (startControl + endControl) / 2
-        const midpointUv = fixedAxis === 0 ? [fixedParam, midpointControl] : [midpointControl, fixedParam]
-        const startPoint = AnalyticGeometry.evaluateSurface(surface, startUv).position
-        const endPoint = AnalyticGeometry.evaluateSurface(surface, endUv).position
-        const midpoint = AnalyticGeometry.evaluateSurface(surface, midpointUv).position
+    static #measureLinearExtrusionIsoSegment(positions, fixedAxis, fixedParam, startControl, endControl, settings) {
+        /**
+         * Evaluates a position on the measured iso line.
+         * @param {number} control Parameter on the varying axis.
+         * @returns {number[]} New position.
+         */
+        const at = (control) => (fixedAxis === 0 ? positions.at(fixedParam, control) : positions.at(control, fixedParam))
+        const startPoint = at(startControl)
+        const endPoint = at(endControl)
+        const midpoint = at((startControl + endControl) / 2)
         const deflection = ExtrusionRailGeometry.pointDistanceToSegment(midpoint, startPoint, endPoint)
         const linearDeflection = Math.max(Number(settings?.linearDeflection) || 0, 1e-6)
         const minimumSize = Math.max(Number(settings?.minimumCurveLength) || linearDeflection * 0.1, 1e-7)
-        const startTangent = evaluateSurfaceIsoTangent(surface, fixedAxis, fixedParam, startControl, startControl, endControl)
-        const endTangent = evaluateSurfaceIsoTangent(surface, fixedAxis, fixedParam, endControl, startControl, endControl)
+        const startTangent = ExtrusionPolygonControls.#estimateTangent(at, startControl, startControl, endControl)
+        const endTangent = ExtrusionPolygonControls.#estimateTangent(at, endControl, startControl, endControl)
         const angleInterior = Math.max((Number(settings?.angularDeflection) || DEFAULT_ANGULAR_DEFLECTION) * 2, 1e-6)
 
         return {
@@ -130,6 +173,23 @@ class ExtrusionPolygonControls {
             startTangentLengthSquared: ExtrusionPolygonControls.#squaredVectorLength(startTangent),
             endTangentLengthSquared: ExtrusionPolygonControls.#squaredVectorLength(endTangent)
         }
+    }
+
+    /**
+     * Estimates one normalized tangent along an iso line from finite differences inside its segment.
+     *
+     * @param {(control: number) => number[]} at Positions on the iso line.
+     * @param {number} control Parameter of the tangent.
+     * @param {number} lowerBound First parameter of the segment.
+     * @param {number} upperBound Last parameter of the segment.
+     * @returns {number[]} Unit tangent vector.
+     * @private
+     */
+    static #estimateTangent(at, control, lowerBound, upperBound) {
+        const step = Math.max((upperBound - lowerBound) * 1e-4, 1e-5)
+        const lowerPoint = at(Math.max(lowerBound, control - step))
+        const upperPoint = at(Math.min(upperBound, control + step))
+        return CircularRailSampling.normalizeVector(Vector3.subtract(upperPoint, lowerPoint))
     }
 
     /**
@@ -372,8 +432,16 @@ export class ExtrusionPolygonBoundary {
     static resolveAcceptedSurfaceNodeUvs(surface, boundaryUvs, uParams, vParams, settings) {
         const mutableUParams = uParams.slice()
         const mutableVParams = vParams.slice()
-        const uFilter = ExtrusionPolygonControls.runAnalyticalIsoControlFilter(surface, 1, mutableVParams, mutableUParams, settings, true)
-        const vFilter = ExtrusionPolygonControls.runAnalyticalIsoControlFilter(surface, 0, mutableUParams, mutableVParams, settings, false)
+        const positions = new ExtrusionPositions(surface)
+        const uFilter = ExtrusionPolygonControls.runAnalyticalIsoControlFilter(positions, 1, mutableVParams, mutableUParams, settings, true)
+        const vFilter = ExtrusionPolygonControls.runAnalyticalIsoControlFilter(
+            positions,
+            0,
+            mutableUParams,
+            mutableVParams,
+            settings,
+            false
+        )
         const forbiddenUParams = new Set([...uFilter.controlParamsForbiddenToRemove, ...vFilter.fixedParamsForbiddenToRemove])
         const forbiddenVParams = new Set([...vFilter.controlParamsForbiddenToRemove, ...uFilter.fixedParamsForbiddenToRemove])
         const filteredUParams = mutableUParams.filter(
