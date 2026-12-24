@@ -124,7 +124,7 @@ async function display(article, file, eye) {
         ['File size', file.size.toLocaleString('en-US') + ' bytes'],
         ['Size (X × Y × Z)', size + (/\.brep$/i.test(file.name) ? ' model units' : ' mm')],
         ['CAD faces', faces.toLocaleString('en-US')],
-        ['Reader', 'Trislate 1.2.2']
+        ['Reader', 'Trislate 1.3.0']
     ]) {
         const term = document.createElement('dt')
         const description = document.createElement('dd')
