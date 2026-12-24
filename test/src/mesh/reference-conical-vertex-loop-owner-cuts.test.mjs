@@ -16,7 +16,8 @@ test('a transferred cone vertex loop donates its natural seam to a later circula
     // Surface singularity detection supplies the cone's natural U interval;
     // the independent reference original-pass trace retains these two circular subintervals.
     assert.equal(PeriodicSeam.resolvePeriodicMissingSeamAnchor(cone, AnalyticGeometry.describeSurface(cone.surface.entity), Math.PI * 2, options), 0)
-    assert.deepEqual(PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, AnalyticGeometry.describeCurve(edge.curve), cylinder.id, Math.PI * 2, options), [Math.PI * 2])
+    const circle = AnalyticGeometry.describeCurve(edge.curve)
+    assert.deepEqual(PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, circle, cylinder.id, options), [Math.PI * 2])
 
     const movedVertex = {
         ...cone,

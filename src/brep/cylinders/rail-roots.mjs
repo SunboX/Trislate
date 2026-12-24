@@ -1,10 +1,10 @@
 import {
     PeriodicOwnerWalk,
     PeriodicCircleSeam,
-    resolvePeriodicMissingSeamEllipseCuts,
     PeriodicReplacementRange,
     PeriodicWireTopology
 } from '../../mesh/sampler/periodic/seam-edge-sampling.mjs'
+import { resolvePeriodicMissingSeamEllipseCuts } from '../../mesh/sampler/periodic/seam-cuts.mjs'
 import { CylinderSplineCuts } from '../../mesh/sampler/cylinder/periodic-spline-cuts.mjs'
 import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
 import { CylinderCutEvents, CylinderPatchPcurves, buildClassifierWire, classifyAllWireRoots } from './patch-cuts.mjs'

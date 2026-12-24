@@ -4,6 +4,7 @@ import { ConeRange } from '../bands/conical/cone-range.mjs'
 import { CylinderWirePcurveContext } from './wire-pcurve-context.mjs'
 import { SphericalPoleSeam } from '../sphere/patches/boundaries/periodic-seams.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { WorkingPoint, WorkingUv, evaluateTransferredEllipsePoint } from '../geometry/working-point.mjs'
@@ -21,6 +22,7 @@ import {
     resolvePeriodicCutEndpoint,
     PeriodicCutPlacement,
     SplineCutRecords,
+    SplineDivision,
     resolvePeriodicGridLineCutParameters
 } from '../periodic/seam-cuts.mjs'
 import { RepeatedWire } from '../periodic/wire-domain.mjs'
@@ -52,7 +54,7 @@ export class CylinderSplineCuts {
             return null
         }
         const pcurve = chain.samples[0].pcurve
-        const ownerCuts = CylinderSplineCuts.resolvePeriodicCylinderOwnerCuts(chain.edge, chain.domain, settings)
+        const ownerCuts = SplineDivision.listCuts(chain.edge, chain.domain, settings)
         const allIntersections = Number.isFinite(seam)
             ? CylinderSplineCuts.resolvePeriodicPcurveIntersections(pcurve, chain.domain, seam, compositionPeriod)
             : []
@@ -139,8 +141,7 @@ export class CylinderSplineCuts {
                 parameters = evaluatedSamples.map((sample) => sample.parameter)
             } else {
                 const edge = {
-                    ...chain.edge,
-                    transferredParameterRange: copiedDomain,
+                    ...TransferredEdgeRange.limitEdge(chain.edge, copiedDomain),
                     start: AnalyticGeometry.evaluateSurface(
                         surface,
                         ProjectedPcurveEvaluation.evaluateUv(basis, chain.edge.curveMatchesEdgeOrientation === false ? last : first)
@@ -236,11 +237,12 @@ export class CylinderSplineCuts {
      * @param {number[]} domain Increasing retained edge range.
      * @param {number} seam Vertical cutting-line coordinate.
      * @param {number} [compositionPeriod] Span between the actual joint coordinates of the prepared patch.
-     * @returns {{parameter: number, lineParameter: number}[]} Interior crossing parameters.
+     * @param {boolean} [includesEnds=false] Whether to report crossings that are closer to an end than the parameter tolerance.
+     * @returns {{parameter: number, lineParameter: number}[]} Crossing parameters, strictly interior ones unless the ends are included.
      */
-    static resolvePeriodicPcurveIntersections(pcurve, domain, seam, compositionPeriod = seam + PERIOD - seam) {
+    static resolvePeriodicPcurveIntersections(pcurve, domain, seam, compositionPeriod = seam + PERIOD - seam, includesEnds = false) {
         if (pcurve.type === 'line') {
-            return resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compositionPeriod).map((parameter) => ({
+            return resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compositionPeriod, includesEnds).map((parameter) => ({
                 parameter,
                 // 2D intersection results stores the ordinate in the transferred 2D curve coordinate
                 // system, including cone slant V and extrusion working units.
@@ -255,9 +257,15 @@ export class CylinderSplineCuts {
         if (untraced && PeriodicCutPlacement.excludesSpline(source, domain, seam, compositionPeriod)) {
             return []
         }
+        /**
+         * Tells whether the caller wants a crossing.
+         * @param {{parameter: number}} cut Crossing within the edge range.
+         * @returns {boolean} Whether it is far enough from both ends.
+         */
+        const isWanted = ({ parameter }) => includesEnds || (parameter > domain[0] + 1e-9 && parameter < domain[1] - 1e-9)
         const query = untraced ? SplineCutRecords.find(source, domain, seam, compositionPeriod) : null
         if (query?.cuts) {
-            return SplineCutRecords.copy(query.cuts)
+            return SplineCutRecords.copy(query.cuts.filter(isWanted))
         }
         const hull = source.controlPoints
         const minimum = LongLists.minimum(hull.map((point) => point[0]))
@@ -321,21 +329,19 @@ export class CylinderSplineCuts {
                 PlanarCurveIntersections.intersect(line, line.domain, adaptor, domain, { tolerance: 1e-10 }).points.map((point) => point[1])
             const completeAdaptor = { ...working, domain: naturalDomain }
             for (const parameter of parameters) {
-                if (parameter > domain[0] + 1e-9 && parameter < domain[1] - 1e-9) {
-                    // Intersection parameter recovery evaluates the parametric
-                    // adaptor, then asks the implicit line for its parameter.
-                    // A two-curve Newton ordinate can differ by one ulp even
-                    // when its curve parameter already equals the root.
-                    const lineParameter = BsplineCurve.evaluateAdaptorPoint(completeAdaptor, parameter, naturalDomain)[1]
-                    cuts.push({ parameter, lineParameter })
-                }
+                // Intersection parameter recovery evaluates the parametric
+                // adaptor, then asks the implicit line for its parameter.
+                // A two-curve Newton ordinate can differ by one ulp even
+                // when its curve parameter already equals the root.
+                const lineParameter = BsplineCurve.evaluateAdaptorPoint(completeAdaptor, parameter, naturalDomain)[1]
+                cuts.push({ parameter, lineParameter })
             }
             working = { ...working, controlPoints: working.controlPoints.map(([u, v]) => [u + nextShift, v, 0]) }
         }
         if (query) {
             SplineCutRecords.retain(query, cuts)
         }
-        return cuts
+        return cuts.filter(isWanted)
     }
 
     /**
@@ -516,10 +522,11 @@ export class CylinderSplineCuts {
                 )
             }
             for (const entry of context?.entries.filter((entry) => entry.edge.id === edge.id && entry.pcurve?.controlPoints) ?? []) {
-                for (const parameter of CylinderSplineCuts.#readDonorCutParameters(entry, seam, owner.surface)) {
+                for (const intersection of CylinderSplineCuts.#readDonorCutParameters(entry, seam, owner.surface)) {
                     // Endpoint reuse reads the donor occurrence's current vertices and tolerances.
                     RepeatedWire.readEdge(entry.edge, settings)
                     const curve = AnalyticGeometry.describeCurve(entry.edge.curve)
+                    const parameter = intersection + PeriodicReplacementRange.measureTurns(curve, intersection, domain)
                     const sourcePcurve = {
                         ...entry.pcurve,
                         parameterScaleFactor: entry.pcurve.parameterScaleFactor ? [1, entry.pcurve.parameterScaleFactor[1] * context.workingUnitScale] : null,
@@ -529,7 +536,7 @@ export class CylinderSplineCuts {
                         curve.type === 'bspline_curve' && owner.surface.type !== 'sphere'
                             ? resolvePeriodicCutEndpoint(
                                   { edge: entry.edge, curve, domain: entry.domain, samples: [{ pcurve: sourcePcurve }] },
-                                  { parameter },
+                                  { parameter: intersection },
                                   owner.surface,
                                   settings
                               )
@@ -547,7 +554,7 @@ export class CylinderSplineCuts {
                     // Wire splitting along a line lifts 2D curve point evaluation directly.
                     // The adaptor's polynomial cache belongs to later mesh sampling
                     // and can produce a different authoritative shared cut vertex.
-                    const uv = ProjectedPcurveEvaluation.evaluateParameters(entry.pcurve, parameter)
+                    const uv = ProjectedPcurveEvaluation.evaluateParameters(entry.pcurve, intersection)
                     const surfaceUv = entry.pcurve.parameterScaleFactor ? WorkingUv.read(uv, entry.pcurve.parameterScaleFactor) : null
                     const workingPoint =
                         owner.surface.type === 'cone' && surfaceUv

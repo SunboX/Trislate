@@ -17,6 +17,7 @@ import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-p
 import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../bspline/refinement/refinement-control-loop.mjs'
 import { EdgeSampleChainUtils } from '../../sampling/edge-sample-parameters.mjs'
 import { sampleAnalyticExtrusionEdge } from '../../extrusion/dense-strips.mjs'
+import { SplineDivision } from '../../periodic/seam-cuts.mjs'
 import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Samples a closed shell built from compatible B-spline extrusion rails. */
@@ -176,6 +177,10 @@ export class ClosedExtrusionShell {
             const evaluation = PcurveEvaluation.resolveOwnerEvaluation(edge, curve, surface, settings)
             if (!evaluation) {
                 return []
+            }
+            const shared = SplineDivision.listPoints(edge, settings)
+            if (shared) {
+                return shared.map((point) => ({ ...point, pcurve: evaluation.pcurve, uv: evaluation.evaluateUv(point.parameter) }))
             }
             const parameters = PcurveRailSampling.resolveOwnerSplitParameters(
                 edge,

@@ -386,8 +386,12 @@ export class RuledEdgeSampling {
                 // Mesh repair can retessellate a trimmed edge after topology repair retains its
                 // Topology access range. Its shared polygon supersedes the initial range walk.
                 const override = EdgePointAccess.resolveEdgePointOverride(edge, edgeSettings)
-                if (override) {
-                    return retainTransferredCircularPolygon(edge, override, settings)
+                // The seam of any of its faces divides a retained interval like a whole edge.
+                const shared = override ?? PeriodicCircleSeam.sampleMissingSeamEdge(edge, curve, edgeSettings)
+                if (shared) {
+                    // An earlier polygon can still lack the points for the other faces, like the one of a whole circle.
+                    const refined = CircularOwnerSplits.refineCircularEdgeSamplesByOwnerSurfaces(edge, edgeSettings, shared)
+                    return retainTransferredCircularPolygon(edge, refined, settings)
                 }
                 const sweep = retainedRange[1] - retainedRange[0]
                 const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(curve.radius, Math.abs(sweep), edgeSettings)

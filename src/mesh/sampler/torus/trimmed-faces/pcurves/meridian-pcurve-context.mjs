@@ -6,6 +6,7 @@ import { TorusPcurveWire } from './periodic-pcurve-wire.mjs'
 import { PeriodicOwnerWalk, PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
 import { CircularRailSampling } from '../../../bands/circular-rail-parameters.mjs'
 import { adjustPeriodicParameterRange } from '../../../../../brep/curves/curve-transfer.mjs'
+import { TransferredEdgeRange } from '../../../../../brep/transfer/edge-ranges.mjs'
 import { buildWorkingToroidalSurface } from '../periodic-latitude-band.mjs'
 import { LongLists } from '../../../../../runtime/data-utils.mjs'
 
@@ -370,9 +371,8 @@ export class TorusMeridianPcurveContext {
             const domain = [start, cuts[index + 1]]
             const ordered = chain.edge.curveMatchesEdgeOrientation === false ? domain.toReversed() : domain
             const edge = {
-                ...chain.edge,
+                ...TransferredEdgeRange.limitEdge(chain.edge, domain),
                 id: undefined,
-                transferredParameterRange: domain,
                 start: vertexAt(ordered[0]),
                 end: vertexAt(ordered[1])
             }

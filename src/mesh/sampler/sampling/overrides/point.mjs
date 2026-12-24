@@ -15,7 +15,7 @@ import { TorusEdgePolygons } from '../../torus/trimmed-faces/missing-seam.mjs'
 import { EdgePointAccess, appendSharedBsplineOwnerPointOverrides, retainSharedOwnerVertexEndpoints } from './edge-point-access.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
-import { retainTransferredCircularPolygon } from '../../periodic/seam-edge-sampling.mjs'
+import { PeriodicCircleSeam, retainTransferredCircularPolygon } from '../../periodic/seam-edge-sampling.mjs'
 import { sampleMixedSphericalBoundaryEdges } from '../../sphere/edge-amplification.mjs'
 
 /** Collects shared edge point overrides and prepares their owner inputs. */
@@ -283,6 +283,10 @@ export class EdgePointOverrides {
                     continue
                 }
 
+                // The seams of the two faces can divide the circle. Its parts then have points of their own.
+                if (PeriodicCircleSeam.resolveMissingSeamCuts(edge, AnalyticGeometry.describeCurve(edge.curve), settings)) {
+                    continue
+                }
                 const points = EdgePointAccess.orientEdgeOverridePoints(edge, TorusEdgePolygons.resolveCornerSharedEdgePoints(edge, surface, settings))
                 if (points.length < 2) {
                     continue

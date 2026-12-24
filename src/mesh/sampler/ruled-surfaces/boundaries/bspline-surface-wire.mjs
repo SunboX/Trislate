@@ -234,11 +234,13 @@ export class BsplineSurfaceWire {
      * @param {object} surface B-spline support surface.
      * @param {object} settings Transfer and meshing settings.
      * @param {object} [options={}] Optional curve projection controls. Topology repair requests endpoints of supported continuous pcurves.
+     *     `polygons` holds the samples of edges that have been divided together with the other faces, in the direction of the edge.
      * @returns {object[][]} Parameterized pcurve sample chains.
      */
     static sampleRawPcurveChains(sourceEdges, surface, settings, options = {}) {
         return sourceEdges.map((edge) => {
             const retainedPcurve = options.retainedPcurves?.get(edge)
+            const retainedSamples = options.polygons?.get(edge)
             if (edge?.curveType === 'B_SPLINE_CURVE_WITH_KNOTS') {
                 return BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, settings, {
                     repairOnly: options.repairOnly === true,
@@ -248,7 +250,8 @@ export class BsplineSurfaceWire {
                               disableExactIsoUvResolver: true,
                               retainedEvaluation: buildRetainedPcurveEvaluation(retainedPcurve)
                           }
-                        : {})
+                        : {}),
+                    ...(retainedSamples ? { retainedSamples, retainedPolygonComplete: true } : {})
                 })
             }
 
@@ -289,7 +292,7 @@ export class BsplineSurfaceWire {
                   )
                 : (linePcurve
                       ? sampleLineCurveOnSurfaceEdgePoints(edge, AnalyticGeometry.describeCurve(edge.curve), surface, settings, { pcurve: linePcurve })
-                      : RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
+                      : (retainedSamples?.map(({ position }) => position) ?? RuledEdgeSampling.sampleEdgePoints(edge, surface, settings))
                   ).slice()
             // Edge discretization retains both endpoint parameters of a closed analytic edge.
             // The ordinary loop sampler omits the closing point; restore it before

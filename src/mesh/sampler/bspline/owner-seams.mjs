@@ -23,6 +23,7 @@ import { PlanarEdgeAmplification } from '../planar/edge-amplification.mjs'
 import { WorkingPoint } from '../geometry/working-point.mjs'
 import { BsplineSeamComposition } from './missing-seam.mjs'
 import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
+import { PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
 import { CachedSurfaceEvaluation } from '../../../brep/surfaces/bspline/evaluation/surface-evaluation-cache.mjs'
 import { BsplineProjectionResolution } from '../../../brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
 
@@ -644,61 +645,119 @@ export function resolveBsplineSharedSeamCuts(edge, settings) {
     const candidates = (owners.get(edge.id) ?? []).filter(
         (owner) => owner.surface?.type === 'bspline_surface' && owner.faceBoundCount === 2
     )
-    if (!candidates.length) {
-        return null
+    for (const owner of candidates) {
+        const parts = listBsplineParts(owner, edge, settings)
+        if (parts) {
+            return parts
+        }
     }
+    return null
+}
+
+/**
+ * Reads the parts into which the seam of one closed spline face divides an edge.
+ * @param {object} owner Spline face on the edge.
+ * @param {object} edge Whole edge.
+ * @param {object} settings Shared owner map and current discretization budget.
+ * @param {number[]|null} [range] First and last parameter of the whole edge on its curve. By default, the transferred ones if known.
+ * @returns {{edge: object, samples: object[]}[]|null} Parts with their points along the curve, or null when the edge keeps its range.
+ */
+export function listBsplineParts(owner, edge, settings, range = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve')) {
+    const children = composeOwnerWires(owner, settings, false).get(edge.id)
+    const replacement = children?.length === 1 ? TransferredEdgeRange.resolveEdgeParameterRange(children[0].edge, 'curve') : null
+    if (children?.length > 1 || (range && replacement && replacement.some((value, index) => value !== range[index]))) {
+        const parts = children.map((child) => placePartOnEdge(child, edge, range))
+        const starts = new Map(parts.map((part) => [part, TransferredEdgeRange.resolveEdgeParameterRange(part.edge, 'curve')[0]]))
+        return parts.sort((first, second) => starts.get(first) - starts.get(second))
+    }
+    return null
+}
+
+/**
+ * Moves a part of a closed curve into the turn of the whole edge, so that the parts can be joined along the curve.
+ * @param {{edge: object, samples: object[]}} part Part of an edge with samples along the curve.
+ * @param {object} edge Whole edge.
+ * @param {number[]|null} range Parameters at its ends, when they are known.
+ * @returns {{edge: object, samples: object[]}} The same part when it already lies in this turn.
+ */
+function placePartOnEdge(part, edge, range) {
+    const own = TransferredEdgeRange.resolveEdgeParameterRange(part.edge, 'curve')
+    const middle = 0.5 * (own[0] + own[1])
+    const turns = range ? PeriodicReplacementRange.measureTurns(AnalyticGeometry.describeCurve(edge.curve), middle, range) : 0
+    return turns === 0
+        ? part
+        : {
+              edge: TransferredEdgeRange.limitEdge(
+                  part.edge,
+                  own.map((parameter) => parameter + turns)
+              ),
+              samples: part.samples.map((sample) => ({ ...sample, parameter: sample.parameter + turns }))
+          }
+}
+
+/**
+ * Lists the vertices at which the parts of a circle on the border of a closed spline surface start.
+ * @param {object} owner Spline face on the circle.
+ * @param {number} edgeId Shared edge.
+ * @param {object} settings Shared owner map and transfer precision.
+ * @returns {{parameter: number, position: number[]}[]} Circle parameter and position of each start. The parameters can lie in another turn
+ *     than those of the edge.
+ */
+export function listBsplinePartStarts(owner, edgeId, settings) {
+    if (settings.bsplineMissingSeamCompositionActive || !(edgeId > 0) || !(owner.faceBoundCount >= 2)) {
+        return []
+    }
+    const children = composeOwnerWires(owner, settings, true).get(edgeId) ?? []
+    return children.map(({ samples: [{ parameter, position }] }) => ({ parameter, position }))
+}
+
+/**
+ * Closes the open wires of a spline face with its seam, once for all edges.
+ * @param {object} owner Spline face on an edge.
+ * @param {object} settings Shared owner map and current discretization budget.
+ * @param {boolean} projectionOnly Whether only the ends of the parts are needed. They do not depend on the discretization.
+ * @returns {Map<number, {edge: object, samples: object[]}[]>} Parts of each edge, with samples in the direction of its curve. The map is
+ *     empty when the face needs no seam.
+ */
+function composeOwnerWires(owner, settings, projectionOnly) {
+    const owners = settings.edgeOwnerSamplingInputs
     let cache = replacementsByOwners.get(owners)
     if (!cache) {
         cache = new Map()
         replacementsByOwners.set(owners, cache)
     }
-    for (const owner of candidates) {
-        const key = JSON.stringify([
-            owner.faceId,
-            settings.linearDeflection,
-            settings.angularDeflection,
-            settings.lengthUnitScale,
-            settings.modelPrecision,
-            settings.workingBaseRepairPrecision
-        ])
-        if (!cache.has(key)) {
-            // Cache the whole repair, rather than a single requested edge: both
-            // rails share the same seam selection and physical cut vertices.
-            const face = {
-                id: owner.faceId,
-                sameSense: owner.faceSameSense,
-                ...(Object.hasOwn(owner, 'representationPrecision') ? { representationPrecision: owner.representationPrecision } : {}),
-                bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses[index] }))
-            }
-            const wires = BsplineSeamComposition.compose(face, owner.surface, settings)
-            const replacements = new Map()
-            for (const wire of wires ?? []) {
-                for (let index = 0; index < wire.edges.length; index += 1) {
-                    const child = wire.edges[index]
-                    if (!(child.id > 0)) {
-                        continue
-                    }
-                    const samples = wire.healedEdgeSampleChains[index].samples.slice().sort((a, b) => a.parameter - b.parameter)
-                    const children = replacements.get(child.id) ?? []
-                    children.push({ edge: child, samples })
-                    replacements.set(child.id, children)
-                }
-            }
-            cache.set(key, replacements)
+    const key = JSON.stringify([
+        owner.faceId,
+        projectionOnly || settings.linearDeflection,
+        projectionOnly || settings.angularDeflection,
+        settings.lengthUnitScale,
+        settings.modelPrecision,
+        settings.workingBaseRepairPrecision
+    ])
+    if (!cache.has(key)) {
+        // Cache the whole repair, rather than a single requested edge: both
+        // rails share the same seam selection and physical cut vertices.
+        const face = {
+            id: owner.faceId,
+            sameSense: owner.faceSameSense,
+            ...(Object.hasOwn(owner, 'representationPrecision') ? { representationPrecision: owner.representationPrecision } : {}),
+            bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses[index] }))
         }
-        const children = cache.get(key).get(edge.id)
-        const original = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve')
-        const replacement = children?.length === 1 ? TransferredEdgeRange.resolveEdgeParameterRange(children[0].edge, 'curve') : null
-        if (children?.length > 1 || (original && replacement && replacement.some((value, index) => value !== original[index]))) {
-            return children
-                .slice()
-                .sort(
-                    (a, b) =>
-                        TransferredEdgeRange.resolveEdgeParameterRange(a.edge, 'curve')[0] - TransferredEdgeRange.resolveEdgeParameterRange(b.edge, 'curve')[0]
-                )
+        // The seam connects the two borders of the band to the first wire. Holes beside the seam keep their edges.
+        const [band] = BsplineSeamComposition.compose(face, owner.surface, settings, { projectionOnly }) ?? []
+        const replacements = new Map()
+        for (const [index, child] of (band?.edges ?? []).entries()) {
+            if (!(child.id > 0)) {
+                continue
+            }
+            const samples = band.healedEdgeSampleChains[index].samples.slice().sort((a, b) => a.parameter - b.parameter)
+            const children = replacements.get(child.id) ?? []
+            children.push({ edge: child, samples })
+            replacements.set(child.id, children)
         }
+        cache.set(key, replacements)
     }
-    return null
+    return cache.get(key)
 }
 
 /**

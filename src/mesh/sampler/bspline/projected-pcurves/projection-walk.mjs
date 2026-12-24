@@ -504,28 +504,11 @@ export class BsplinePcurveWalk {
         }
 
         DegeneratePcurveSamples.projectSamples(workingSurface, workingCurve, samples, workingOptions)
-        const normalizedSamples = normalizeClosedProjectionWalk(workingSurface, samples, {
-            ...workingOptions,
+        const normalizedSamples = BsplinePcurveWalk.#continueAcrossSeams({ ...workingGeometry, options: workingOptions }, samples, {
             // A boundary isoline can supply the first endpoint before the endpoint cache
             // is consulted. Recenter the entire sequence in that case.
             firstEndpointFromCache: boundaryIsoEndpoints[0] == null && endpointLineState.firstEndpointFromCache,
-            cachedFirstUv: options?.endpointProjectionSeeds?.[0],
-            /**
-             * Evaluates the 3D midpoint of an interval spanning a UV jump.
-             * @param {number} parameter Parameter on the input curve, in its own parameterization.
-             * @returns {number[]} XYZ position at the requested parameter.
-             */
-            evaluatePoint(parameter) {
-                return BsplineCurve.evaluateParametricPosition(workingCurve, parameter)
-            },
-            /**
-             * Applies point-to-surface projection for an independent midpoint.
-             * @param {unknown} point Point used for this evaluation or geometric test.
-             * @returns {number[]} Point.
-             */
-            projectPoint(point) {
-                return BsplineSurfaceProjection.projectPointToSurface(workingSurface, point, null, { precision: workingOptions.modelPrecision })
-            }
+            cachedFirstUv: options?.endpointProjectionSeeds?.[0]
         })
         Object.defineProperty(normalizedSamples, 'endpointLineProjectionState', {
             configurable: true,
@@ -542,6 +525,36 @@ export class BsplinePcurveWalk {
             normalizedSamples.debugWalkStates = debugWalkStates
         }
         return normalizedSamples
+    }
+
+    /**
+     * Continues a projected curve in the next turn where it crosses the seam of a closed surface.
+     * @param {{curve: object, surface: object, options: object}} workingGeometry Curve, surface and projection settings in working units.
+     * @param {{parameter: number, uv: number[]}[]} samples Projected stations along the curve.
+     * @param {{firstEndpointFromCache?: boolean, cachedFirstUv?: number[]|null}} [start={}] How an earlier edge determines the first turn.
+     * @returns {{parameter: number, uv: number[]}[]} Copied stations without jumps, with a midpoint where a step is ambiguous.
+     */
+    static #continueAcrossSeams({ curve, surface, options }, samples, start = {}) {
+        return normalizeClosedProjectionWalk(surface, samples, {
+            ...options,
+            ...start,
+            /**
+             * Evaluates the 3D midpoint of an interval spanning a UV jump.
+             * @param {number} parameter Parameter on the input curve, in its own parameterization.
+             * @returns {number[]} XYZ position at the requested parameter.
+             */
+            evaluatePoint(parameter) {
+                return BsplineCurve.evaluateParametricPosition(curve, parameter)
+            },
+            /**
+             * Applies point-to-surface projection for an independent midpoint.
+             * @param {number[]} point Point on the curve.
+             * @returns {number[]} Surface parameters of the point.
+             */
+            projectPoint(point) {
+                return BsplineSurfaceProjection.projectPointToSurface(surface, point, null, { precision: options.modelPrecision })
+            }
+        })
     }
 
     /**
@@ -787,12 +800,7 @@ export class BsplinePcurveWalk {
         const isoState = BsplineBoundaryIso.resolveIsoState(workingGeometry.curve, workingGeometry.surface, curve.domain, trace)
         let projectedSamples = null
         let computedIsoSamples = null
-        // Resolving a seam jump on a closed surface can insert midpoints. Complete
-        // that walk and its callbacks before selecting the final samples.
-        const needsClosedWalk = !trace && isoState.candidate && [0, 1].some((axis) =>
-            resolveBsplineSurfaceClosure(workingGeometry.surface, axis, workingGeometry.options.modelPrecision).closed
-        )
-        if (isoState.candidate && !trace && !needsClosedWalk) {
+        if (isoState.candidate && !trace) {
             const step = span / (sampleCount - 1)
             const stations = Array.from({ length: sampleCount }, (_, index) => ({
                 parameter: index === 0 ? firstParameter : index === sampleCount - 1 ? lastParameter : firstParameter + index * step
@@ -811,8 +819,6 @@ export class BsplinePcurveWalk {
             if (trace) {
                 // An observer may inspect or mutate the geometry during the general walk.
                 computedIsoSamples = BsplinePcurveWalk.resolveBoundaryIsoProjectedSamples(curve, surface, projectedSamples, options)
-            } else if (needsClosedWalk) {
-                computedIsoSamples = BsplinePcurveWalk.#sampleBoundaryIso(workingGeometry, projectedSamples, isoState.candidate)
             }
         }
         const interpolationSamples = computedIsoSamples ?? projectedSamples
@@ -958,10 +964,12 @@ export class BsplinePcurveWalk {
             }
         }
 
-        isoSamples.debugProjectionCalls = projectedSamples.debugProjectionCalls
+        // A curve along a closed isoline can cross the seam between two stations.
+        const walk = closed ? BsplinePcurveWalk.#continueAcrossSeams(workingGeometry, isoSamples) : isoSamples
+        walk.debugProjectionCalls = projectedSamples.debugProjectionCalls
         if (typeof process !== 'undefined' && process?.env?.DEBUG_ISO_CURVE_ROOT === '1') {
-            console.log('ISO_SAMPLES', JSON.stringify(isoSamples.map((sample) => sample.uv)))
+            console.log('ISO_SAMPLES', JSON.stringify(walk.map((sample) => sample.uv)))
         }
-        return isoSamples
+        return walk
     }
 }

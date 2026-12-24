@@ -498,13 +498,18 @@ export class CircularOwnerSplits {
         const firstStep = nextParameter - firstParameter
         const localStep = firstStep - Math.round(firstStep / (Math.PI * 2)) * Math.PI * 2
         const reversed = localStep < 0
+        // The vertex of a closed circle stands for both ends of the turn. A polygon starts at the end from which it goes on.
+        const { startParameter, endParameter } = CircularRailSampling.resolveTransferredEdgeRange(edge, circle, settings)
+        const origin = reversed ? Math.max(startParameter, endParameter) : Math.min(startParameter, endParameter)
         let previousParameter = null
         const parameters = points.map((point) => {
             let parameter = CircleSampleParameters.getRetainedParameter(point, circle) ?? CircularCurveParameters.projectPointParameter(circle, point)
             if (!Number.isFinite(parameter)) {
                 return NaN
             }
-            if (previousParameter !== null) {
+            if (previousParameter === null) {
+                parameter += Math.PI * 2 * Math.round((origin - parameter) / (Math.PI * 2))
+            } else {
                 while (reversed && parameter > previousParameter) {
                     parameter -= Math.PI * 2
                 }

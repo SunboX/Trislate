@@ -37,6 +37,7 @@ import { createConicalNodeRegistry, amplifyExplicitConeSeams } from '../../cone/
 import { createToroidalNodeRegistry } from '../../torus/node-registry.mjs'
 import { resolveStoredPcurveEndpointUvs } from '../../bspline/rails/rail-pcurves.mjs'
 import { LongLists } from '../../../../runtime/data-utils.mjs'
+import { SplineDivision } from '../../periodic/seam-cuts.mjs'
 
 /** Builds and samples the wire replay on analytic support. */
 export class AnalyticWireReplay {
@@ -115,53 +116,13 @@ export class AnalyticWireReplay {
                         ? classifierSamples
                         : BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, settings, physicalEvaluation ?? {})
                 const curve = AnalyticGeometry.describeCurve(edge.curve)
-                // Shell assembly can split a shared spline on another periodic owner.
-                // Every consuming face tessellates those physical intervals separately,
-                // retaining this owner's stored pcurve rather than sampling the old edge.
+                const divided = AnalyticWireReplay.#divideSharedSpline(edge, surface, settings, baseSamples, physicalEvaluation)
+                if (divided) {
+                    splitRanges.set(sourceIndex, divided.ranges)
+                    return divided.samples
+                }
                 const increasing = edge.curveMatchesEdgeOrientation === false ? baseSamples.toReversed() : baseSamples
                 const physicalDomain = increasing.length >= 2 ? [increasing[0].parameter, increasing.at(-1).parameter] : null
-                const sharedCuts = physicalDomain ? CylinderSplineCuts.resolvePeriodicCylinderOwnerCuts(edge, physicalDomain, settings) : []
-                if (globalThis.process?.env?.TRACE_CAD_PERIODIC_SPLINE_CUT_EDGE === String(edge.id)) {
-                    console.error('TRACE_SHARED_SPLINE_PIECES', JSON.stringify({ edgeId: edge.id, physicalDomain, sharedCuts }))
-                }
-                if (physicalDomain && sharedCuts.length) {
-                    const projected = BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, settings, {
-                        ...physicalEvaluation,
-                        retainedSamples: baseSamples
-                    })
-                    const originalSamples = edge.curveMatchesEdgeOrientation === false ? projected.toReversed() : projected
-                    const pieces = CylinderSplineCuts.splitPeriodicCylinderSplineChain(
-                        {
-                            edge,
-                            curve,
-                            samples: originalSamples,
-                            domain: physicalDomain,
-                            reversed: false
-                        },
-                        null,
-                        surface,
-                        settings
-                    )
-                    if (globalThis.process?.env?.TRACE_CAD_PERIODIC_SPLINE_CUT_EDGE === String(edge.id)) {
-                        console.error(
-                            'TRACE_SHARED_SPLINE_PIECE_PARAMETERS',
-                            JSON.stringify(
-                                pieces?.map((piece) => ({ domain: piece.domain, parameters: piece.samples.map((sample) => sample.parameter) }))
-                            )
-                        )
-                    }
-                    if (pieces?.length > 1) {
-                        let offset = 0
-                        const ranges = pieces.map((piece) => {
-                            const range = [offset, offset + piece.samples.length - 1]
-                            offset += piece.samples.length
-                            return range
-                        })
-                        splitRanges.set(sourceIndex, ranges)
-                        const samples = pieces.flatMap((piece) => piece.samples)
-                        return edge.curveMatchesEdgeOrientation === false ? samples.toReversed() : samples
-                    }
-                }
                 const baseSampleByParameter = new Map(baseSamples.map((sample) => [sample.parameter, sample]))
                 const scale = Number(settings.lengthUnitScale) || 1
                 const workingCurve = WorkingTangentialCurve.buildOrderedCurve(curve, scale)
@@ -603,6 +564,68 @@ export class AnalyticWireReplay {
             edgeSourceIndexes,
             edgeParameters
         }
+    }
+
+    /**
+     * Divides a spline edge where the seams of other faces cut it. Shell assembly can split a shared spline on another periodic owner.
+     * Every consuming face tessellates those physical intervals separately, retaining this owner's stored pcurve rather than sampling
+     * the old edge.
+     * @param {object} edge Spline edge on the border of a cylinder.
+     * @param {object} surface Cylinder of the face.
+     * @param {object} settings Shared owner map and discretization budget.
+     * @param {{position: number[], parameter: number}[]} baseSamples Samples of the undivided edge in edge order.
+     * @param {object|null} physicalEvaluation Completed pcurve of the edge as sampling options, or null to project the edge.
+     * @returns {{samples: object[], ranges: number[][]}|null} Samples of all parts in edge order with the first and last index of each part
+     *     along the curve, or null when nothing cuts the edge.
+     */
+    static #divideSharedSpline(edge, surface, settings, baseSamples, physicalEvaluation) {
+        const isReversed = edge.curveMatchesEdgeOrientation === false
+        const increasing = isReversed ? baseSamples.toReversed() : baseSamples
+        const domain = increasing.length >= 2 ? [increasing[0].parameter, increasing.at(-1).parameter] : null
+        const cuts = domain ? SplineDivision.listCuts(edge, domain, settings) : []
+        const isTraced = globalThis.process?.env?.TRACE_CAD_PERIODIC_SPLINE_CUT_EDGE === String(edge.id)
+        if (isTraced) {
+            console.error('TRACE_SHARED_SPLINE_PIECES', JSON.stringify({ edgeId: edge.id, physicalDomain: domain, sharedCuts: cuts }))
+        }
+        if (!cuts.length) {
+            return null
+        }
+        // The parts share the pcurve of the whole edge. The projection of one part ends at its cut.
+        const projected = BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(
+            edge,
+            surface,
+            { ...settings, bsplineMissingSeamCompositionActive: true },
+            { ...physicalEvaluation, retainedSamples: baseSamples, retainedPolygonComplete: true }
+        )
+        const pieces = CylinderSplineCuts.splitPeriodicCylinderSplineChain(
+            {
+                edge,
+                curve: AnalyticGeometry.describeCurve(edge.curve),
+                samples: isReversed ? projected.toReversed() : projected,
+                domain,
+                reversed: false
+            },
+            null,
+            surface,
+            settings
+        )
+        if (isTraced) {
+            console.error(
+                'TRACE_SHARED_SPLINE_PIECE_PARAMETERS',
+                JSON.stringify(pieces?.map(({ domain, samples }) => ({ domain, parameters: samples.map(({ parameter }) => parameter) })))
+            )
+        }
+        if (!(pieces?.length > 1)) {
+            return null
+        }
+        let offset = 0
+        const ranges = pieces.map((piece) => {
+            const range = [offset, offset + piece.samples.length - 1]
+            offset += piece.samples.length
+            return range
+        })
+        const samples = pieces.flatMap((piece) => piece.samples)
+        return { samples: isReversed ? samples.toReversed() : samples, ranges }
     }
 
     /**

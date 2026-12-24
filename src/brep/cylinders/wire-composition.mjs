@@ -778,7 +778,10 @@ export class CylinderCompositionGraph {
                     events.push({ index, parameter: start.parameter, v })
                 }
             }
-            const hits = CylinderSplineCuts.resolvePeriodicPcurveIntersections(chain.pcurve, chain.domain, patch[0], period)
+            // An edge that starts or ends on the seam meets it in a junction. Without such an end, each crossing counts, however close to
+            // an end it is.
+            const isDetached = ![start, end].some(({ uv }) => CylinderCutEvents.isOnSeam(uv, patch[0], period))
+            const hits = CylinderSplineCuts.resolvePeriodicPcurveIntersections(chain.pcurve, chain.domain, patch[0], period, isDetached)
             hits.sort((a, b) => (chain.reversed ? b.parameter - a.parameter : a.parameter - b.parameter))
             for (const hit of hits) {
                 events.push({ index, parameter: Math.min(chain.domain[1], Math.max(chain.domain[0], hit.parameter)), v: hit.lineParameter })

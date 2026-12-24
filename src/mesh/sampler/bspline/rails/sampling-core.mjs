@@ -33,6 +33,7 @@ import { resolveFaceRepairSettings } from '../../wires/shape-tolerances.mjs'
 import { resolveCylinderPcurveDomain } from '../../cylinder/wire-pcurve-context.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { LongLists } from '../../../../runtime/data-utils.mjs'
+import { SplineDivision } from '../../periodic/seam-cuts.mjs'
 
 /** Coordinates B-spline rail samples and restores the retained owner and endpoint context. */
 export class BsplineRailSampling {
@@ -79,6 +80,26 @@ export class BsplineRailSampling {
             return []
         }
 
+        const division = options.retainedSamples || options.repairOnly ? null : SplineDivision.resolve(edge, settings)
+        if (division) {
+            // All faces have the points of the same parts. The pcurve of this face remains the one of the whole edge.
+            const points = division.chains.flatMap((chain, index) => (index === 0 ? chain : chain.slice(1)))
+            const samples = BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(
+                edge,
+                surface,
+                { ...settings, bsplineMissingSeamCompositionActive: true },
+                {
+                    ...options,
+                    retainedSamples: edge.curveMatchesEdgeOrientation === false ? points.toReversed() : points,
+                    retainedPolygonComplete: true
+                }
+            )
+            const placed = new Map(samples.map((sample) => [sample.parameter, sample]))
+            Object.defineProperty(samples, 'computedSplitSampleChains', {
+                value: division.chains.map((chain) => chain.map(({ parameter }) => placed.get(parameter)))
+            })
+            return samples
+        }
         const children = resolveBsplineSharedSeamCuts(edge, settings)
         if (children) {
             const childSettings = { ...settings, bsplineMissingSeamCompositionActive: true }

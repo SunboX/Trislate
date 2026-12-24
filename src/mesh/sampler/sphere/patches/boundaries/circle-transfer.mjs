@@ -810,10 +810,9 @@ export class SphericalCircleTransfer {
             }
             for (const child of children) {
                 expanded.push({
-                    ...edge,
+                    ...TransferredEdgeRange.limitEdge(edge, child.domain),
                     start: child.vertices[reverse ? 1 : 0],
                     end: child.vertices[reverse ? 0 : 1],
-                    transferredParameterRange: child.domain,
                     parentCircleOccurrence: edge
                 })
             }

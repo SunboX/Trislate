@@ -22,7 +22,7 @@ import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { resolveCylinderPcurveDomain, buildPeriodicCylinderEllipseChains } from '../cylinder/wire-pcurve-context.mjs'
 import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
 import { resolveToroidalCircleOwnerCuts } from '../torus/trimmed-faces/periodic-latitude-band.mjs'
-import { buildPeriodicBsplineChains, resolvePeriodicLineCutParameters } from './seam-cuts.mjs'
+import { buildPeriodicBsplineChains, listFreeformCircleCuts, resolvePeriodicLineCutParameters } from './seam-cuts.mjs'
 import { hasCallbackSetting } from '../sampling/edge-settings.mjs'
 import { NumericOrder, PeriodicOrder } from '../../../runtime/data-utils.mjs'
 
@@ -302,17 +302,15 @@ export class PeriodicSeam {
      * @param {object} edge Current edge occurrence.
      * @param {object|null} circle Source curve descriptor.
      * @param {number} faceId Current source face identity.
-     * @param {number} period Surface period.
      * @param {object} options Shared owner topology and active healing context.
      * @param {WeakMap|null} [earlierOwners] Prepared predecessors for this face visit and fixed active path.
      * @returns {number[]} Interior circle parameters introduced by prior owners.
      * @internal
      */
-    static resolveEarlierOwnerCircleCuts(edge, circle, faceId, period, options, earlierOwners) {
+    static resolveEarlierOwnerCircleCuts(edge, circle, faceId, options, earlierOwners) {
         if (circle?.type !== 'circle' || !options.edgeOwnerSamplingInputs) {
             return []
         }
-        const active = options.activeHealingFaceIds ?? new Set()
         if (RepeatedWire.isHealing(options, faceId)) {
             return []
         }
@@ -324,22 +322,32 @@ export class PeriodicSeam {
         const range = CircularRailSampling.resolveTransferredEdgeRange(edge, circle, options)
         const first = Math.min(range.startParameter, range.endParameter)
         const last = Math.max(range.startParameter, range.endParameter)
+        // The circle and the elementary surfaces before repeat after a full turn, whatever the period of the current surface is.
+        const period = 2 * Math.PI
         const cuts = []
+        /**
+         * Adds the cuts of one owner. Seams that meet at a vertex divide the circle once.
+         * @param {number[]} parameters Circle parameters at the seam of the owner.
+         * @returns {void}
+         */
+        const add = (parameters) => {
+            for (const parameter of parameters) {
+                if (cuts.every((cut) => Math.abs(cut - parameter) > 1e-9)) {
+                    cuts.push(parameter)
+                }
+            }
+        }
         for (const owner of owners.slice(0, currentIndex)) {
             if (owner.surface?.type === 'sphere') {
-                cuts.push(
-                    ...SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], options)
-                        .map((sample) => sample.parameter)
-                        .filter((parameter) => cuts.every((cut) => Math.abs(cut - parameter) > 1e-9))
-                )
+                add(SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], options).map(({ parameter }) => parameter))
                 continue
             }
             if (owner.surface?.type === 'torus') {
-                cuts.push(
-                    ...resolveToroidalCircleOwnerCuts(owner, edge.id, [first, last], options).filter((parameter) =>
-                        cuts.every((cut) => Math.abs(cut - parameter) > 1e-9)
-                    )
-                )
+                add(resolveToroidalCircleOwnerCuts(owner, edge.id, [first, last], options))
+                continue
+            }
+            if (['linear_extrusion', 'bspline_surface'].includes(owner.surface?.type)) {
+                add(listFreeformCircleCuts(edge, circle, owner, [first, last], options).map(({ parameter }) => parameter))
                 continue
             }
             if (!['cylinder', 'cone'].includes(owner.surface?.type) || (owner.faceBoundEdges?.length ?? 0) < 2 || RepeatedWire.isHealing(options, owner.faceId)) {
@@ -349,10 +357,8 @@ export class PeriodicSeam {
             if (Math.abs(Math.abs(axisDot) - 1) > 1e-12) {
                 continue
             }
-            const prepared = PeriodicOwnerWalk.prepare(owner, period, {
-                ...options,
-                activeHealingFaceIds: new Set([...active, faceId])
-            }, earlierOwners)
+            const healing = { ...options, activeHealingFaceIds: new Set([...(options.activeHealingFaceIds ?? []), faceId]) }
+            const prepared = PeriodicOwnerWalk.prepare(owner, period, healing, earlierOwners)
             const seam = prepared.anchor
             if (!Number.isFinite(seam)) {
                 continue
@@ -377,11 +383,7 @@ export class PeriodicSeam {
                     intersections.push(anchor + turn * period)
                 }
             }
-            for (const parameter of intersections) {
-                if (parameter > first + 1e-9 && cuts.every((cut) => Math.abs(cut - parameter) > 1e-9)) {
-                    cuts.push(parameter)
-                }
-            }
+            add(intersections.filter((parameter) => parameter > first + 1e-9))
         }
         return cuts
     }
@@ -518,7 +520,7 @@ export class PeriodicSeam {
                 ...PeriodicSeam.#projectEdgeOccurrenceToPeriodicUv(edge, surface, period, options, privateChords),
                 sourceEdgeId: edge.id
             }
-            const cuts = PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, curve, face.id, period, options, earlierOwners)
+            const cuts = PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, curve, face.id, options, earlierOwners)
             if (cuts.length === 0) {
                 return [occurrence]
             }

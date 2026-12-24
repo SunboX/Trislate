@@ -290,7 +290,7 @@ export class PeriodicRuledFrontier {
                     return []
                 }
                 const domain = info.workingCurveDomain ?? info.domain
-                const cuts = curve.type === 'circle' ? PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, curve, face.id, FULL_TURN, settings) : []
+                const cuts = curve.type === 'circle' ? PeriodicSeam.resolveEarlierOwnerCircleCuts(edge, curve, face.id, settings) : []
                 const params = [domain[0], ...cuts, domain[1]].sort((a, b) => a - b)
                 const pieces = params.slice(1).map((to, i) => {
                     const points = evaluateProjectionCurveEndpoints(curve, curve.type === 'line' ? info.domain : [params[i], to], scale)
@@ -396,9 +396,8 @@ export class PeriodicRuledFrontier {
                     pieces.push(...replacements)
                     continue
                 }
-                const finalCirclePolygon = curve.type === 'circle'
-                    ? RuledEdgeSampling.sampleAnalyticEdgePoints(edge, surface, settings, edgeWalk)
-                    : null
+                const finalCirclePolygon =
+                    curve.type === 'circle' ? RuledEdgeSampling.sampleEdgePoints(edge, surface, settings, edgeWalk) : null
                 // A public or caller-supplied flat override can still need the
                 // corner vertices and cut intervals of its transferred child edges.
                 const sharedCircles = finalCirclePolygon?.computedSplitSampleChains
@@ -481,9 +480,16 @@ export class PeriodicRuledFrontier {
                     let positions, parameters
                     if (curve.type === 'circle') {
                         const rawDomain = resolveCylinderPcurveDomain(edge, curve, settings).domain
+                        // The cut of this face and the shared one can differ by a rounding error.
                         const child = sharedCircles?.computedSplitSampleChains?.find((samples) =>
-                            (samples[0].curveParameterValue ?? samples[0].parameter) === start &&
-                            (samples.at(-1).curveParameterValue ?? samples.at(-1).parameter) === finish
+                            [
+                                [samples[0], start],
+                                [samples.at(-1), finish]
+                            ].every(
+                                ([sample, end]) =>
+                                    Math.abs((sample.curveParameterValue ?? sample.parameter) - end) <
+                                    PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE
+                            )
                         )
                         if (child) {
                             parameters = child.map((sample) => sample.curveParameterValue ?? sample.parameter)
@@ -492,13 +498,20 @@ export class PeriodicRuledFrontier {
                             // Curve tessellation visits every owning pcurve after the circular
                             // Curve sampling walk. Retain midpoint insertions from B-spline co-owners
                             // on an unsplit physical interval before registering this face.
-                            const retained = finalCirclePolygon
-                                ?.map((point) => ({
-                                    position: point,
-                                    parameter: CircleSampleParameters.getRetainedParameter(point, curve)
-                                }))
-                                .toSorted((a, b) => a.parameter - b.parameter)
+                            const retained = finalCirclePolygon?.map((point) => ({
+                                position: point,
+                                parameter: CircleSampleParameters.getRetainedParameter(point, curve)
+                            }))
                             if (retained?.every((sample) => Number.isFinite(sample.parameter)) && retained.length >= 2) {
+                                // The vertex of a closed circle has one parameter for both ends of the turn.
+                                const ends = edge.curveMatchesEdgeOrientation === false ? [last, first] : [first, last]
+                                retained[0].parameter = ends[0]
+                                if (PlanarGeometry.pointsEqual(retained.at(-1).position, edge.end)) {
+                                    retained.at(-1).parameter = ends[1]
+                                } else {
+                                    retained.push({ position: edge.end, parameter: ends[1] })
+                                }
+                                retained.sort((a, b) => a.parameter - b.parameter)
                                 parameters = retained.map((sample) => sample.parameter)
                                 positions = retained.map((sample) => sample.position)
                             }

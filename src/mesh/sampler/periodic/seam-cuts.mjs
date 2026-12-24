@@ -10,8 +10,20 @@ import { CylinderSplineCuts } from '../cylinder/periodic-spline-cuts.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
 import { projectBsplineEdgePcurve } from '../bspline/rails/rail-pcurves.mjs'
 import { BoundaryConstraintEdges } from '../bspline/polygons/boundary-constraint-edges.mjs'
-import { WorkingUv } from '../geometry/working-point.mjs'
+import { WorkingPoint, WorkingUv } from '../geometry/working-point.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
+import { PcurveEvaluation } from '../bspline/rails/curve-on-surface-evaluation.mjs'
+import { PcurveRailSampling } from '../bspline/rails/curve-on-surface-sampling.mjs'
+import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
+import { WorkingTangentialCurve } from '../bspline/rails/working-tangential-curve.mjs'
+import { BsplineSampleParameters } from '../bspline/sample-parameters.mjs'
+import { listBsplinePartStarts, resolveBsplineSharedSeamCuts } from '../bspline/owner-seams.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-settings.mjs'
+import { PeriodicExtrusionBands } from '../extrusion/boundaries/periodic-analytic-bands.mjs'
+import { CircularCurveParameters } from '../../../brep/curves/curve-projection.mjs'
+import { RuledEdgeSampling } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
+import { PeriodicCircleSeam, PeriodicReplacementRange } from './seam-edge-sampling.mjs'
+import { resolvePeriodicAnalyticEdgeDomain } from './wire-domain.mjs'
 
 /** Places pcurves on the periodic grid used by wire splitting along a line. */
 export class PeriodicCutPlacement {
@@ -78,6 +90,7 @@ export class PeriodicCutPlacement {
 }
 
 const PARAMETRIC_COINCIDENCE_TOLERANCE = 1e-9
+const PERIOD = 2 * Math.PI
 
 /**
  * Intersects a retained straight pcurve after shell assembly's periodic placement.
@@ -102,9 +115,10 @@ export function resolvePeriodicLineCutParameters(pcurve, domain, seam, period = 
  * @param {number[]} domain Increasing source-curve parameter interval.
  * @param {number} seam Working coordinate of the vertical cutting line.
  * @param {number} compositionPeriod Actual upper joint minus lower joint.
- * @returns {number[]} Strictly interior pcurve intersection parameters.
+ * @param {boolean} [includesEnds=false] Whether to report crossings that are closer to an end than the parameter tolerance.
+ * @returns {number[]} Pcurve intersection parameters, strictly interior ones unless the ends are included.
  */
-export function resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compositionPeriod) {
+export function resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compositionPeriod, includesEnds = false) {
     const working = pcurve?.workingUnitPcurve ?? pcurve
     // 2D curve intersection dispatches two lines to conic intersection.
     // Its line-line intersection angular threshold is 1e-15.
@@ -123,6 +137,7 @@ export function resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compo
     const nextShift = upperDifference > 0 ? -compositionPeriod : compositionPeriod
     const iterations = Math.trunc(1 + Math.abs(upperDifference) / compositionPeriod)
     const cuts = []
+    const margin = includesEnds ? 0 : PARAMETRIC_COINCIDENCE_TOLERANCE
     for (let iteration = 0; iteration < iterations; iteration += 1) {
         // Line coincidence test promotes an isolated
         // intersection to a segment when both trim endpoints lie within
@@ -132,7 +147,7 @@ export function resolvePeriodicGridLineCutParameters(pcurve, domain, seam, compo
             Math.abs(origin + first * direction - seam) < PARAMETRIC_COINCIDENCE_TOLERANCE &&
             Math.abs(origin + last * direction - seam) < PARAMETRIC_COINCIDENCE_TOLERANCE
         const parameter = (seam - origin) / direction
-        if (!coincident && parameter > first + PARAMETRIC_COINCIDENCE_TOLERANCE && parameter < last - PARAMETRIC_COINCIDENCE_TOLERANCE) {
+        if (!coincident && parameter > first + margin && parameter < last - margin) {
             cuts.push(parameter)
         }
         origin += nextShift
@@ -382,6 +397,333 @@ export class SplineCutRecords {
 }
 
 /**
+ * Finds the vertex at which an edge is already divided at a place.
+ * @param {Map<number, number[]>} seamVertices Vertices by the curve parameter of each cut.
+ * @param {number[]} position Place on the edge.
+ * @param {{repairPrecision?: number, modelPrecision?: number, lengthUnitScale?: number}} settings Unit and precision of the face.
+ * @returns {number|null} Parameter of the cut, or null when the edge has no vertex there.
+ */
+export function findSeamVertex(seamVertices, position, settings) {
+    const precision = Number(settings.repairPrecision ?? settings.modelPrecision) || 0
+    const tolerance = Math.max(precision, 1e-7 / (Number(settings.lengthUnitScale) || 1))
+    for (const [parameter, vertex] of seamVertices) {
+        if (Math.hypot(position[0] - vertex[0], position[1] - vertex[1], position[2] - vertex[2]) <= tolerance) {
+            return parameter
+        }
+    }
+    return null
+}
+
+/**
+ * Tells whether a place on an edge is one of its ends.
+ * @param {{start: number[], end: number[]}} edge Edge with its vertices.
+ * @param {number[]} position Place on the edge.
+ * @param {{lengthUnitScale?: number}} settings Unit of the face.
+ * @returns {boolean} Whether a vertex of the edge lies there. The precision of the model does not count, because a seam can divide an edge
+ *     closely beside its end.
+ */
+function isAtEnd(edge, position, settings) {
+    const tolerance = 1e-7 / (Number(settings.lengthUnitScale) || 1)
+    return [edge.start, edge.end].some((end) => PlanarGeometry.squaredDistance3D(end, position) <= tolerance * tolerance)
+}
+
+/**
+ * Tells whether the seam of an elementary surface can divide a circle. It does so at the exact parameter of the vertex.
+ * @param {object[]} owners Faces on the circle.
+ * @returns {boolean} Whether one of them is a band on such a surface.
+ */
+export function hasElementarySeam(owners) {
+    return owners.some(
+        ({ surface, faceBoundCount }) => faceBoundCount >= 2 && ['cylinder', 'cone', 'sphere', 'torus'].includes(surface?.type)
+    )
+}
+
+/**
+ * Lists the places where the seam of an extruded or a spline surface divides a circle.
+ * @param {object} edge Circular edge.
+ * @param {object} circle Supporting circle.
+ * @param {object} owner Face on the edge.
+ * @param {number[]} range Increasing parameters at the ends of the edge.
+ * @param {object} settings Working scale and complete shared owner records.
+ * @returns {{parameter: number, position: number[]}[]} Parameters within the range and the vertices at these places.
+ */
+export function listFreeformCircleCuts(edge, circle, owner, range, settings) {
+    const owners = [owner]
+    const cuts =
+        owner.surface.type === 'linear_extrusion'
+            ? PeriodicExtrusionBands.resolvePeriodicOwnerSplitParameters(edge, circle, settings, range, PERIOD, owners).map(
+                  (parameter) => ({
+                      parameter,
+                      position: PeriodicExtrusionBands.resolvePeriodicHealedSplitPosition(
+                          edge,
+                          circle,
+                          parameter,
+                          range,
+                          PERIOD,
+                          owners,
+                          settings
+                      )
+                  })
+              )
+            : listBsplinePartStarts(owner, edge.id, settings)
+    const isExact = hasElementarySeam(settings.edgeOwnerSamplingInputs.get(edge.id))
+    return cuts
+        .map(({ parameter, position }) => {
+            const [own, projected] = [parameter, isExact ? CircularCurveParameters.projectPointParameter(circle, position) : parameter].map(
+                (value) => value + PeriodicReplacementRange.measureTurns(circle, value, range)
+            )
+            // The curve of a spline surface meets the seam a little beside the vertex. Otherwise its own parameter has no rounding error.
+            return { parameter: Math.abs(projected - own) > PARAMETRIC_COINCIDENCE_TOLERANCE ? projected : own, position }
+        })
+        .filter(({ parameter, position }) => range[0] < parameter && parameter < range[1] && !isAtEnd(edge, position, settings))
+}
+
+/**
+ * Common division of a spline edge between its faces.
+ *
+ * The missing seam of a closed surface divides the edges on its border. A face that knew only its own seam would have other points on a
+ * shared edge than its neighbor, and a gap would open between them.
+ */
+export class SplineDivision {
+    static #divisions = new WeakMap()
+
+    /**
+     * Lists the places where the seams of all faces divide an edge.
+     * @param {object} edge Edge on a spline curve or an ellipse.
+     * @param {number[]} domain Increasing curve parameters at its ends.
+     * @param {object} settings Working units and shared face owners.
+     * @returns {{parameter: number, position: number[], faceId: number}[]} Cuts and their vertices. Where several seams meet the edge at
+     *     the same place, the parameter of an elementary surface is the exact one. It comes first.
+     */
+    static listCuts(edge, domain, settings) {
+        const cuts = CylinderSplineCuts.resolvePeriodicCylinderOwnerCuts(edge, domain, settings)
+        const vertices = new Map(cuts.map(({ parameter, position }) => [parameter, position]))
+        const curve = AnalyticGeometry.describeCurve(edge.curve)
+        for (const owner of settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []) {
+            if (owner.surface?.type !== 'bspline_surface') {
+                continue
+            }
+            for (const { parameter: found, position } of listBsplinePartStarts(owner, edge.id, settings)) {
+                const parameter = found + PeriodicReplacementRange.measureTurns(curve, found, domain)
+                const isInside = domain[0] < parameter && parameter < domain[1] && !isAtEnd(edge, position, settings)
+                if (isInside && findSeamVertex(vertices, position, settings) === null) {
+                    vertices.set(parameter, position)
+                    cuts.push({ parameter, position, faceId: owner.faceId })
+                }
+            }
+        }
+        return cuts
+    }
+
+    /**
+     * Divides a spline edge at the seams of all its faces.
+     * @param {object} edge Edge on the border of a face.
+     * @param {object} settings Shared face owners and discretization budget.
+     * @returns {{seamVertices: Map<number, number[]>, chains: {parameter: number, position: number[]}[][]}|null} Vertices by the curve
+     *     parameter of each cut and the points of the parts along the curve. Null when no seam divides the edge, or when only a spline
+     *     band does, whose composition prepares the parts itself.
+     */
+    static resolve(edge, settings) {
+        const owners = settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []
+        // Before the mesh is prepared, there is no deflection and no polygon to share.
+        if (settings.bsplineMissingSeamCompositionActive || owners.length < 2 || !(settings.linearDeflection > 0)) {
+            return null
+        }
+        const cutters = owners.filter(
+            ({ surface, faceBoundCount }) =>
+                surface?.type === 'sphere' || (faceBoundCount >= 2 && ['bspline_surface', 'cylinder', 'cone'].includes(surface?.type))
+        )
+        const [cutter] = cutters
+        if (!cutter || (cutters.length === 1 && cutter.surface.type === 'bspline_surface' && cutter.faceBoundCount === 2)) {
+            return null
+        }
+        const curve = AnalyticGeometry.describeCurve(edge.curve)
+        if (curve?.type !== 'bspline_curve') {
+            return null
+        }
+        const isForward = edge.curveMatchesEdgeOrientation !== false
+        const [start, end] = isForward ? [edge.start, edge.end] : [edge.end, edge.start]
+        const domain =
+            TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve') ??
+            [start, end].map((point) => PcurveEvaluation.resolveCurveEndpointParameter(curve, point, settings))
+        const cuts = SplineDivision.listCuts(edge, domain, settings).sort((first, second) => first.parameter - second.parameter)
+        if (!cuts.length) {
+            return null
+        }
+        const places = [{ parameter: domain[0], position: start }, ...cuts, { parameter: domain[1], position: end }]
+        let divisions = SplineDivision.#divisions.get(settings.edgeOwnerSamplingInputs)
+        if (!divisions) {
+            divisions = new Map()
+            SplineDivision.#divisions.set(settings.edgeOwnerSamplingInputs, divisions)
+        }
+        const key = JSON.stringify([
+            edge.id,
+            places.map(({ parameter }) => parameter),
+            settings.linearDeflection,
+            settings.angularDeflection,
+            settings.lengthUnitScale,
+            settings.modelPrecision,
+            settings.workingBaseRepairPrecision
+        ])
+        let division = divisions.get(key)
+        if (!division) {
+            const parts = places.slice(1).map((last, index) => [places[index], last])
+            division = {
+                seamVertices: new Map(cuts.map(({ parameter, position }) => [parameter, position])),
+                chains: parts.map((ends) => SplineDivision.#samplePart(edge, curve, ends, owners, settings))
+            }
+            divisions.set(key, division)
+        }
+        return division
+    }
+
+    /**
+     * Lists the points of an edge that the seam of any face divides.
+     * @param {object} edge Edge on the border of a face.
+     * @param {object} settings Shared face owners and discretization budget.
+     * @returns {{parameter: number, position: number[]}[]|null} Points along the curve, or null for an undivided edge.
+     */
+    static listPoints(edge, settings) {
+        const division = SplineDivision.resolve(edge, settings)
+        const chains = division?.chains ?? resolveBsplineSharedSeamCuts(edge, settings)?.map(({ samples }) => samples)
+        return chains?.flatMap((chain, index) => (index === 0 ? chain : chain.slice(1))) ?? null
+    }
+
+    /**
+     * Samples one part of an edge for all of its faces.
+     * @param {object} edge Whole edge.
+     * @param {object} curve Spline curve of the edge.
+     * @param {{parameter: number, position: number[]}[]} ends First and last place of the part along the curve.
+     * @param {object[]} owners Faces on the edge.
+     * @param {object} settings Discretization budget and working units.
+     * @returns {{parameter: number, position: number[]}[]} Points of the part along the curve, with the refinements of every face.
+     */
+    static #samplePart(edge, curve, [first, last], owners, settings) {
+        const range = [first.parameter, last.parameter]
+        const part = {
+            ...TransferredEdgeRange.limitEdge(edge, range),
+            start: first.position,
+            end: last.position,
+            curveMatchesEdgeOrientation: true
+        }
+        const edgeSettings = resolveEdgeEndpointDeflectionSettings(part, curve, settings, range)
+        const initial = TangentialDeflection.resolveBsplineParameters(curve, ...range, edgeSettings)
+        const parameters = PcurveRailSampling.resolveOwnerSplitParameters(
+            part,
+            curve,
+            owners[0].surface,
+            settings,
+            initial,
+            null,
+            initial.length,
+            edgeSettings
+        )
+        const scale = Number(settings.lengthUnitScale) || 1
+        const workingCurve = WorkingTangentialCurve.buildOrderedCurve(curve, scale)
+        return parameters.map((parameter, index) => {
+            const end = index === 0 ? first : index === parameters.length - 1 ? last : null
+            const working = end ? null : BsplineCurve.evaluateAdaptorPoint(workingCurve, parameter, range)
+            const position = end
+                ? WorkingPoint.copy(end.position, end.position.slice())
+                : WorkingPoint.retain(
+                      working.map((value) => value / scale),
+                      working,
+                      scale
+                  )
+            return { parameter, position: BsplineSampleParameters.retainParameter(position, edge.curve, parameter, initial.length) }
+        })
+    }
+}
+
+/**
+ * Resolves physical ellipse intervals and cut vertices from each periodic owner.
+ * @param {object} edge Shared ellipse occurrence.
+ * @param {object} ellipse Analytic supporting ellipse.
+ * @param {object} settings Projection, ownership and working-unit context.
+ * @returns {{domain: number[], cuts: object[]}} Source interval and physical seam cuts.
+ */
+export function resolvePeriodicMissingSeamEllipseCuts(edge, ellipse, settings) {
+    const domain = resolvePeriodicAnalyticEdgeDomain(edge, ellipse, settings)
+    const cuts = SplineDivision.listCuts(edge, domain, settings)
+    const extrusionOwners = (settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []).filter(
+        (owner) => owner.surface?.type === 'linear_extrusion'
+    )
+    const period = Math.PI * 2
+    const extrusionCuts = PeriodicExtrusionBands.resolvePeriodicOwnerSplitParameters(
+        edge,
+        ellipse,
+        settings,
+        domain,
+        period,
+        extrusionOwners
+    )
+    for (const parameter of extrusionCuts) {
+        if (cuts.some((cut) => Math.abs(cut.parameter - parameter) <= 1e-9)) {
+            continue
+        }
+        const position = PeriodicExtrusionBands.resolvePeriodicHealedSplitPosition(
+            edge,
+            ellipse,
+            parameter,
+            domain,
+            period,
+            extrusionOwners,
+            settings
+        )
+        if (position) {
+            const { faceId } = extrusionCuts.computedIntersections.find((cut) => cut.parameter === parameter) ?? {}
+            cuts.push({ parameter, position, faceId })
+        }
+    }
+    return { domain, cuts }
+}
+
+/**
+ * Reads the points of an edge that all of its faces share. The seams of these faces can divide it at several places.
+ * @param {object} edge Edge on the border of a face.
+ * @param {object} curve Curve of the edge.
+ * @param {{faceId: number, surface: object}} face Spline face that reads the points, with its support surface.
+ * @param {object} settings Shared face owners and discretization budget.
+ * @returns {{seamVertices: Map<number, number[]>, readSamples: function(number[], boolean): {position: number[]}[]}|null} Vertices by
+ *     the parameter of each cut, and access to the samples between two of them in the direction of the edge. Null when no seam divides it,
+ *     or when only the seam of this face does. The composition of the face then samples the parts for all others.
+ */
+export function readSharedDivision(edge, curve, { faceId, surface }, settings) {
+    let seamVertices, chains, domain
+    if (curve?.type === 'bspline_curve') {
+        const division = SplineDivision.resolve(edge, settings)
+        ;({ seamVertices, chains } = division ?? {})
+        domain = division && [chains[0][0].parameter, chains.at(-1).at(-1).parameter]
+    } else if (curve?.type === 'circle') {
+        const division = PeriodicCircleSeam.resolveMissingSeamCuts(edge, curve, settings)
+        if (division?.composer?.faceId === faceId) {
+            return null
+        }
+        seamVertices = division?.seamVertices
+        domain = division && [division.first, division.last]
+    } else if (curve?.type === 'ellipse') {
+        const division = resolvePeriodicMissingSeamEllipseCuts(edge, curve, settings)
+        seamVertices = new Map(division.cuts.map(({ parameter, position }) => [parameter, position]))
+        domain = division.domain
+    }
+    if (!seamVertices?.size) {
+        return null
+    }
+    chains ??= RuledEdgeSampling.sampleEdgePoints(edge, surface, settings).computedSplitSampleChains
+    const ends = [domain[0], ...NumericOrder.ascending([...seamVertices.keys()]), domain[1]]
+    return chains
+        ? {
+              seamVertices,
+              readSamples: ([from, to], isForward) => {
+                  const parts = chains.filter((chain, index) => ends[index] >= from - 1e-9 && ends[index + 1] <= to + 1e-9)
+                  const samples = parts.flatMap((chain, index) => chain.slice(index === 0 ? 0 : 1))
+                  return isForward ? samples : samples.reverse()
+              }
+          }
+        : null
+}
+
+/**
  * Projects B-spline replacements already present in the owner's topology replacement context.
  * Each physical interval gets its own pcurve construction projection lattice; an old
  * basis is retained only when shell assembly cuts that same owner's stored pcurve.
@@ -407,7 +749,7 @@ export function buildPeriodicBsplineChains(edge, surface, settings, faceId, reve
     const cuts = CylinderSplineCuts.resolvePeriodicCylinderOwnerCuts(edge, domain, settings, faceId)
     if (cuts.computedCopiedDomain?.some((value, index) => value !== domain[index])) {
         domain = cuts.computedCopiedDomain
-        edge = { ...edge, transferredParameterRange: domain }
+        edge = TransferredEdgeRange.limitEdge(edge, domain)
         original =
             options.samplePolygon === false
                 ? projectBsplineEdgeEndpoints(edge, curve, surface, settings)
@@ -444,8 +786,7 @@ export function buildPeriodicBsplineChains(edge, surface, settings, faceId, reve
                 original.find((sample) => sample.parameter === parameter)?.position
         )
         const replacement = {
-            ...edge,
-            transferredParameterRange: [first, last],
+            ...TransferredEdgeRange.limitEdge(edge, [first, last]),
             start: endpoints[edge.curveMatchesEdgeOrientation === false ? 1 : 0],
             end: endpoints[edge.curveMatchesEdgeOrientation === false ? 0 : 1]
         }

@@ -295,6 +295,17 @@ export class CylinderCutEvents {
     }
 
     /**
+     * Tests whether a place lies on the seam or on one of its periodic copies.
+     * @param {number[]} uv Place in the parameter plane of the cylinder.
+     * @param {number} seam U coordinate of the seam.
+     * @param {number} period Distance between two copies of the seam.
+     * @returns {boolean} Whether the place is on the seam within the intersection tolerance.
+     */
+    static isOnSeam(uv, seam, period) {
+        return CylinderCutEvents.#sideOf(uv[0] + CylinderCutEvents.periodicShift(uv[0], seam, period) - seam) === 0
+    }
+
+    /**
      * Transition from the two adjacent pcurves at one original wire junction.
      * @param {unknown[]} first First sequence in the calculation.
      * @param {unknown[]} second Second sequence in the calculation.

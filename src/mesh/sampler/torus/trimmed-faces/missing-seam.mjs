@@ -9,6 +9,7 @@ import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
 import { WorkingPoint } from '../../geometry/working-point.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { RuledEdgeSampling } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
+import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
 import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
@@ -646,11 +647,13 @@ export function sampleSplitToroidalCircle(part, settings, shared) {
     const { source, pcurve, meshDomain } = part
     const [first, last] = meshDomain
     const midpoint = 0.5 * (first + last)
-    const interior = (shared?.cuts ?? []).map((cut) => alignParameter(cut, midpoint)).filter((cut) =>
-        cut > first + PARAMETRIC_COINCIDENCE_TOLERANCE && cut < last - PARAMETRIC_COINCIDENCE_TOLERANCE
-    ).sort((a, b) => a - b)
+    const interior = (shared?.cuts ?? [])
+        .map((cut) => alignParameter(cut, midpoint))
+        .filter((cut) => cut > first + PARAMETRIC_COINCIDENCE_TOLERANCE && cut < last - PARAMETRIC_COINCIDENCE_TOLERANCE)
+        .sort((a, b) => a - b)
     const limits = [first, ...interior, last]
-    return limits.slice(1).map((end, index) => {
+    const pcurves = []
+    const polygons = limits.slice(1).map((end, index) => {
         const start = limits[index]
         const copied = interior.length ? PeriodicReplacementRange.copyPeriodicPcurveRange(pcurve, meshDomain, [start, end], TAU) : { domain: meshDomain, pcurve }
         const [from, to] = copied.domain
@@ -669,14 +672,19 @@ export function sampleSplitToroidalCircle(part, settings, shared) {
             to,
             Number(settings.lengthUnitScale) || 1
         )
+        pcurves.push(copied.pcurve)
         const step = (to - from) / count
         let next = from
         return points.map((position, index) => {
             const parameter = index === count ? to : next
             next += step
-            return { position, parameter, uv: TorusPcurveWire.evaluatePcurve(copied.pcurve, parameter) }
+            return { position, parameter }
         })
     })
+    // The other face can ask for more points on each part.
+    return CircularOwnerSplits.refinePhysicalCirclePolygons(source.edge, source.curve, settings, polygons).map((polygon, index) =>
+        polygon.map((sample) => ({ ...sample, uv: TorusPcurveWire.evaluatePcurve(pcurves[index], sample.parameter) }))
+    )
 }
 
 /** Builds retained edge polygons and seam samples for torus faces. */

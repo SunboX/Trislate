@@ -299,7 +299,9 @@ export class PlanarWirePublication {
                             )
                           : null
                 const isTrusted =
-                    transferred && classified?.includes(true) && NaturalRange.exceedsWires(face, transferred.wires, surface, transferred.settings)
+                    transferred &&
+                    classified?.includes(true) &&
+                    NaturalRange.exceedsWires(face, transferred.wires, surface, transferred.settings)
                 const reversals = isTrusted ? null : classified
                 const toroidalReversed =
                     surface?.type === 'torus' && isToroidalWireReversed(face, surface, resolveFaceRepairSettings(face, settings))

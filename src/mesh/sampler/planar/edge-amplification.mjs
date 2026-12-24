@@ -1,10 +1,6 @@
 import { MeshSplineOccurrences, WireHealingTolerances } from '../wires/mesh-repair-tolerance-map.mjs'
-import {
-    PeriodicOwnerWalk,
-    PeriodicCircleSeam,
-    PeriodicReplacementRange,
-    resolvePeriodicMissingSeamEllipseCuts
-} from '../periodic/seam-edge-sampling.mjs'
+import { PeriodicOwnerWalk, PeriodicCircleSeam, PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
+import { resolvePeriodicMissingSeamEllipseCuts } from '../periodic/seam-cuts.mjs'
 import { BsplineSeamComposition } from '../bspline/missing-seam.mjs'
 import { MeshFaceChecker, UncrossedPlanarFace } from '../triangulation/mesh-face-checker.mjs'
 import { MeshShapeTolerances } from '../wires/shape-tolerances.mjs'

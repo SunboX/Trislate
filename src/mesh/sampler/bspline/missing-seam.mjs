@@ -7,10 +7,12 @@ import { CylinderBoundaryPcurves } from '../cylinder/boundary-pcurves.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
+import { findSeamVertex, readSharedDivision } from '../periodic/seam-cuts.mjs'
 import { TangentialDeflection } from './rails/tangential-deflection.mjs'
 import { WorkingPoint } from '../geometry/working-point.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
 import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
+import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
 import { measureSharedParameterPcurveTolerance, trimMatchingDomainPcurve } from '../pcurves/shared-parameters.mjs'
 import { transferBsplineFaceWires } from '../../../brep/topology/wires/edge-curves.mjs'
 import { adjustPeriodicParameterRange } from '../../../brep/curves/curve-transfer.mjs'
@@ -277,7 +279,16 @@ export class BsplineSeamComposition {
             }))
             edges[index].curveDescriptor = computedSeams[0].edge.curveDescriptor
         }
-        const repaired = alignBsplineWireParameters(edges, shifted, surface, settings, BsplineSeamComposition.#sampleMissingSeamRail)
+        // An edge keeps the points of a common division when its projection is replaced. The other faces on the edge have the same.
+        const polygons = new Map()
+        for (const [index, { edge, reversed, isShared }] of ordered.entries()) {
+            if (isShared) {
+                polygons.set(edge, reversed ? shifted[index].toReversed() : shifted[index])
+            }
+        }
+        const repaired = alignBsplineWireParameters(edges, shifted, surface, settings, (parts, support, context, options) =>
+            BsplineSeamComposition.#sampleMissingSeamRail(parts, support, context, { ...options, polygons })
+        )
         for (let i = 0; i < shifted.length; i += 1) {
             if (repaired[i] !== shifted[i]) {
                 shifted[i] = ordered[i].reversed ? repaired[i].toReversed() : repaired[i]
@@ -553,11 +564,44 @@ export class BsplineSeamComposition {
             }
         }
         const seamRows = events.map((event) => event.row)
-        const seamRoots = events.map((event) => event.parameter)
         const scale = Number(settings.lengthUnitScale) || 1
         const workingSurface = resolveOrderedWorkingBsplineSurface(surface, scale)
         const curve = AnalyticGeometry.describeCurve(rail.edge.curve)
+        /**
+         * Evaluates the patch directly for a new physical vertex, independently of the adaptor cache used later by meshing.
+         * @param {number} parameter Place on the edge.
+         * @returns {number[]} Point of the surface with its working coordinates.
+         */
+        const locateVertex = (parameter) => {
+            const working = CachedSurfaceEvaluation.evaluateLocalDerivativeState(workingSurface, evaluation.evaluateParameters(parameter), {
+                clampUv: false,
+                derivativeOrder: 0
+            }).point
+            return WorkingPoint.retain(
+                working.map((value) => value / scale),
+                working,
+                scale
+            )
+        }
+        const division = settings.bsplineSeamProjectionOnly
+            ? null
+            : readSharedDivision(
+                  rail.edge,
+                  curve,
+                  { faceId: rail.faceId, surface },
+                  { ...settings, bsplineMissingSeamCompositionActive: false }
+              )
         const reusedVertices = new Map()
+        const seamRoots = events.map(({ parameter }) => {
+            const shared = division ? findSeamVertex(division.seamVertices, locateVertex(parameter), settings) : null
+            if (shared === null) {
+                return parameter
+            }
+            reusedVertices.set(shared, division.seamVertices.get(shared))
+            return shared
+        })
+        // Cuts that reuse the vertex at an end of the edge separate only tiny pieces.
+        let isWhole = true
         for (const root of seamRoots) {
             if (root <= original[0] + 1e-9 || root >= original[1] - 1e-9 || cuts.some((cut) => Math.abs(cut - root) < 1e-9)) {
                 continue
@@ -578,6 +622,7 @@ export class BsplineSeamComposition {
             }
             if (!endpoint?.discardCut) {
                 cuts.push(root)
+                isWhole &&= Boolean(endpoint)
             }
         }
         // Wire splitting along a line creates a physical vertex for each interior cut. A coincident
@@ -598,7 +643,8 @@ export class BsplineSeamComposition {
                           original,
                           interval,
                           curve.domain?.[1] - curve.domain?.[0] || 2 * Math.PI,
-                          normalizedPeriodicRange || rail.edge.sharedParameter === false
+                          normalizedPeriodicRange || rail.edge.sharedParameter === false,
+                          curve.domain?.[0] ?? 0
                       )
                     : { domain: PeriodicReplacementRange.copyEdgeReplacementRange(...original, ...interval), pcurve: source }
             const endpoints = interval.map((parameter) => {
@@ -612,17 +658,7 @@ export class BsplineSeamComposition {
                 if (retained) {
                     return retained.position
                 }
-                // Evaluate the patch directly for a new physical vertex,
-                // independently of the adaptor cache used later by meshing.
-                const working = CachedSurfaceEvaluation.evaluateLocalDerivativeState(workingSurface, evaluation.evaluateParameters(parameter), {
-                    clampUv: false,
-                    derivativeOrder: 0
-                }).point
-                return WorkingPoint.retain(
-                    working.map((value) => value / scale),
-                    working,
-                    scale
-                )
+                return locateVertex(parameter)
             })
             for (let index = 0; index < interval.length; index += 1) {
                 if (cuts.includes(interval[index])) {
@@ -648,17 +684,31 @@ export class BsplineSeamComposition {
             }
             const matches = rail.edge.curveMatchesEdgeOrientation !== false
             const edge = {
-                ...rail.edge,
+                ...TransferredEdgeRange.limitEdge(rail.edge, copied.domain),
                 sharedParameter: normalizedPeriodicRange ? false : rail.edge.sharedParameter,
                 // Wire splitting along a line creates distinct topology records even when the pieces share
                 // one source STEP edge. Only actual seam occurrences share a topology record.
                 physicalEdgeIdentity: intervals.length > 1 ? {} : (rail.edge.physicalEdgeIdentity ?? rail.edge.id),
-                transferredParameterRange: copied.domain,
                 start: endpoints[matches ? 0 : 1],
                 end: endpoints[matches ? 1 : 0]
             }
+            let shared = division?.readSamples(interval, matches)
+            const isMainPiece = isWhole && interval[1] - interval[0] > 0.5 * (original[1] - original[0])
+            if (!shared && isMainPiece && cuts.length > 0) {
+                // The other faces do not divide the edge and have all of its points. Here its end can lie at a cut beside the vertex.
+                shared = rail.samples.map((sample) => ({
+                    ...sample,
+                    parameter: Math.min(Math.max(sample.parameter, interval[0]), interval[1])
+                }))
+            }
+            const turn = copied.domain[0] - interval[0]
+            if (shared && Math.abs(turn) > 1e-7) {
+                // The part of a closed curve is stored one turn beside its place on the whole edge.
+                shared = shared.map((sample) => ({ ...sample, parameter: sample.parameter + turn }))
+            }
             let samples = BsplineSeamComposition.#sampleMissingSeamRail([edge], surface, settings, {
-                retainedPcurves: new Map([[edge, copied.pcurve]])
+                retainedPcurves: new Map([[edge, copied.pcurve]]),
+                polygons: shared && new Map([[edge, shared]])
             })[0]
             const middle = evaluation.evaluateParameters(0.5 * (interval[0] + interval[1]))[axis]
             const isReversed = (rail.edge.curveMatchesEdgeOrientation === false) !== rail.reversed
@@ -676,7 +726,7 @@ export class BsplineSeamComposition {
             edge.start = endpoints[0]
             edge.end = endpoints[1]
             edge.curveMatchesEdgeOrientation = true
-            result.push({ edge, samples, reversed: isReversed, placementShift: shift })
+            result.push({ edge, samples, reversed: isReversed, placementShift: shift, isShared: Boolean(shared) })
         }
         const ordered = rail.reversed !== (rail.edge.curveMatchesEdgeOrientation === false) ? result.toReversed() : result
         ordered.computedSeamRows = seamRows

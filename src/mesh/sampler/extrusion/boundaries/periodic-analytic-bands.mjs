@@ -11,7 +11,9 @@ import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
 import { PeriodicSeam } from '../../periodic/missing-seam.mjs'
 import { AnalyticPcurveInterpolation } from '../../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
-import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { PeriodicCircleSeam, PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { findSeamVertex } from '../../periodic/seam-cuts.mjs'
+import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
 import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurves.mjs'
 import {
     PeriodicExtrusionBoundary,
@@ -400,7 +402,6 @@ export class PeriodicExtrusionBands {
                     period,
                     inheritedOwners
                 )
-                const intervalParameters = [range[0], ...splitParameters, range[1]]
                 const inheritedPcurveIntervals = [range[0], ...inheritedSplitParameters, range[1]]
                 const healedPositionByParameter = new Map(
                     splitParameters.map((parameter) => [
@@ -408,6 +409,15 @@ export class PeriodicExtrusionBands {
                         PeriodicExtrusionBands.resolvePeriodicHealedSplitPosition(edge, curve, parameter, range, period, periodicOwners, settings)
                     ])
                 )
+                // Surfaces of other types divide the shared circle at their own seams.
+                const shared = curve.type === 'circle' ? PeriodicCircleSeam.resolveMissingSeamCuts(edge, curve, settings) : null
+                for (const [parameter, position] of shared?.seamVertices ?? []) {
+                    if (findSeamVertex(healedPositionByParameter, position, settings) === null) {
+                        PeriodicExtrusionBoundary.insertInteriorParameter(splitParameters, parameter, range)
+                        healedPositionByParameter.set(parameter, position)
+                    }
+                }
+                const intervalParameters = [range[0], ...splitParameters, range[1]]
                 const pcurveByInterval = prepared.pcurves.get(edge.id) ?? new Map()
                 for (let intervalIndex = 0; intervalIndex < intervalParameters.length - 1; intervalIndex += 1) {
                     const intervalStart = intervalParameters[intervalIndex]
@@ -558,7 +568,7 @@ export class PeriodicExtrusionBands {
                 }
                 pcurves.set(edge.id, new Map())
                 for (const domain of intervals) {
-                    const fragment = { ...edge, transferredParameterRange: domain.slice() }
+                    const fragment = TransferredEdgeRange.limitEdge(edge, domain.slice())
                     const pcurve = buildOwnerAnalyticPcurve(fragment, curve, surface, domain, projectionSettings)
                     if (!pcurve) {
                         continue
@@ -754,7 +764,7 @@ export class PeriodicExtrusionBands {
             (fullEdge ? amplified?.parameters : null) ??
             (endpointsOnly
                 ? [startParameter, endParameter]
-                : PeriodicExtrusionBands.#resolveAnalyticIntervalParameters(ellipse, startParameter, endParameter, settings))
+                : PeriodicExtrusionBands.#resolveAnalyticIntervalParameters(edge, ellipse, startParameter, endParameter, settings))
         if (!pcurve || parameters.length < 2) {
             return null
         }
@@ -964,26 +974,27 @@ export class PeriodicExtrusionBands {
 
     /**
      * Discretizes a retained analytic interval with its curve-family algorithm.
-     * Circular arc sampling uses an ascending repeated-addition
-     * walk; ellipse intervals use the existing derivative-based tangential walk.
+     * Circular arc sampling uses an ascending repeated-addition walk, ellipse intervals the derivative-based tangential walk.
+     * @param {object} edge Edge on the curve.
      * @param {object} curve Circle or ellipse descriptor.
      * @param {number} first Retained first parameter.
      * @param {number} last Retained last parameter.
      * @param {object} settings Edge deflection and working units.
      * @returns {number[]} Curve parameters including both endpoints.
      */
-    static #resolveAnalyticIntervalParameters(curve, first, last, settings) {
+    static #resolveAnalyticIntervalParameters(edge, curve, first, last, settings) {
         if (curve.type === 'ellipse') {
             return AnalyticCurveTessellation.resolveEllipseTangentialDeflectionParameters(curve, first, last, settings)
         }
         const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(curve.radius, last - first, settings)
         const step = (last - first) / count
-        const parameters = []
+        const samples = []
         let parameter = first
         for (let index = 0; index <= count; index++) {
-            parameters.push(index === count ? last : parameter)
+            samples.push({ parameter: index === count ? last : parameter })
             parameter += step
         }
-        return parameters
+        // The other face can ask for more points on the shared circle.
+        return CircularOwnerSplits.refinePhysicalCirclePolygons(edge, curve, settings, [samples])[0].map((sample) => sample.parameter)
     }
 }

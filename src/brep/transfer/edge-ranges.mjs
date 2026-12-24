@@ -50,6 +50,16 @@ export class TransferredEdgeRange {
     }
 
     /**
+     * Limits an edge to a part of its curve. A working interval that an earlier repair has stored belongs to the whole edge.
+     * @param {object} edge Whole edge.
+     * @param {number[]} range Increasing source-unit parameters at both ends of the part.
+     * @returns {object} Copy of the edge with this interval. The caller replaces the vertices.
+     */
+    static limitEdge(edge, range) {
+        return { ...edge, transferredParameterRange: range, workingParameterRange: undefined, workingParameterScale: undefined }
+    }
+
+    /**
      * Checks for a finite, non-decreasing parameter pair.
      * @param {unknown} range Candidate interval.
      * @returns {boolean} Whether the candidate is a two-element array of finite increasing parameters.

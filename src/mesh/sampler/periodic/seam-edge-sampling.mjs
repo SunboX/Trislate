@@ -1,14 +1,13 @@
 import { trimMatchingDomainPcurve } from '../pcurves/shared-parameters.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
+import { listBsplineParts } from '../bspline/owner-seams.mjs'
 import { PeriodicSeam } from './missing-seam.mjs'
 import { hasCallbackSetting, EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
 import { EllipseSampleParameters, CircleSampleParameters } from '../sampling/edge-sample-parameters.mjs'
-import { PeriodicExtrusionBands } from '../extrusion/boundaries/periodic-analytic-bands.mjs'
 import { WorkingPoint, evaluateTransferredEllipsePoint } from '../geometry/working-point.mjs'
-import { CylinderSplineCuts } from '../cylinder/periodic-spline-cuts.mjs'
 import { AnalyticCurveTessellation } from '../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
-import { resolvePeriodicAnalyticEdgeDomain, RepeatedWire } from './wire-domain.mjs'
+import { RepeatedWire } from './wire-domain.mjs'
 import { TorusMeridianPcurveContext } from '../torus/trimmed-faces/pcurves/meridian-pcurve-context.mjs'
 import { CircularOwnerSplits } from '../pcurves/owner-pcurves.mjs'
 import { SphericalCircleOwnerCuts } from '../sphere/patches/boundaries/periodic-seams.mjs'
@@ -18,7 +17,13 @@ import { WireHealingTolerances } from '../wires/mesh-repair-tolerance-map.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
-import { resolvePeriodicLineCutParameters } from './seam-cuts.mjs'
+import {
+    findSeamVertex,
+    hasElementarySeam,
+    listFreeformCircleCuts,
+    resolvePeriodicLineCutParameters,
+    resolvePeriodicMissingSeamEllipseCuts
+} from './seam-cuts.mjs'
 import { resolveToroidalCircleOwnerCutSamples } from '../torus/trimmed-faces/periodic-latitude-band.mjs'
 import { PcurveWireOrder } from '../pcurves/wire-order.mjs'
 import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
@@ -55,10 +60,25 @@ export class PeriodicReplacementRange {
      * @param {number} from Replacement lower parameter before range copying.
      * @param {number} to Replacement upper parameter before range copying.
      * @param {number} period Natural curve period.
+     * @param {number} [origin=0] First parameter of the natural curve interval. Only a spline curve can have another one than zero.
      * @returns {number[]} Copied replacement interval.
      */
-    static copyRange(first, last, from, to, period) {
-        return PeriodicReplacementRange.placeRange(PeriodicReplacementRange.copyEdgeReplacementRange(first, last, from, to), [0, period], period)
+    static copyRange(first, last, from, to, period, origin = 0) {
+        const copied = PeriodicReplacementRange.copyEdgeReplacementRange(first, last, from, to)
+        return PeriodicReplacementRange.placeRange(copied, [origin, origin + period], period)
+    }
+
+    /**
+     * Finds the whole turns between a part of a closed curve and the edge from which it was cut. Edge range copy stores a part behind the
+     * closing point of the curve in the natural interval of the curve.
+     * @param {object} curve Curve of the edge.
+     * @param {number} parameter Parameter on the part.
+     * @param {number[]} range Parameters at both ends of the whole edge.
+     * @returns {number} Distance to the same place on the whole edge. It is zero for a curve without a period.
+     */
+    static measureTurns(curve, parameter, [first, last]) {
+        const period = ['circle', 'ellipse'].includes(curve.type) ? 2 * Math.PI : curve.periodic ? curve.domain[1] - curve.domain[0] : 0
+        return period ? period * Math.round((0.5 * (first + last) - parameter) / period) : 0
     }
 
     /**
@@ -89,10 +109,11 @@ export class PeriodicReplacementRange {
      * @param {number[]} interval Replacement interval before copying.
      * @param {number} period 3D curve natural period.
      * @param {boolean} [deferMatchingDomain=false] Retain the untrimmed pcurve for the later shared parameterization repair.
+     * @param {number} [origin=0] First parameter of the natural curve interval.
      * @returns {{domain: number[], pcurve: object}} Copied 3D curve range and stored pcurve.
      */
-    static copyPeriodicPcurveRange(pcurve, originalDomain, interval, period, deferMatchingDomain = false) {
-        const domain = PeriodicReplacementRange.copyRange(...originalDomain, ...interval, period)
+    static copyPeriodicPcurveRange(pcurve, originalDomain, interval, period, deferMatchingDomain = false, origin = 0) {
+        const domain = PeriodicReplacementRange.copyRange(...originalDomain, ...interval, period, origin)
         let retained = {
             ...pcurve,
             domain: interval.slice(),
@@ -312,33 +333,6 @@ export class PeriodicOwnerWalk {
 }
 
 /**
- * Resolves physical ellipse intervals and cut vertices from each periodic owner.
- * @param {object} edge Shared ellipse occurrence.
- * @param {object} ellipse Analytic supporting ellipse.
- * @param {object} settings Projection, ownership and working-unit context.
- * @returns {{domain: number[], cuts: object[]}} Source interval and physical seam cuts.
- */
-export function resolvePeriodicMissingSeamEllipseCuts(edge, ellipse, settings) {
-    const domain = resolvePeriodicAnalyticEdgeDomain(edge, ellipse, settings)
-    const cuts = CylinderSplineCuts.resolvePeriodicCylinderOwnerCuts(edge, domain, settings)
-    const extrusionOwners = (settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []).filter(
-        (owner) => owner.surface?.type === 'linear_extrusion'
-    )
-    const period = Math.PI * 2
-    const extrusionCuts = PeriodicExtrusionBands.resolvePeriodicOwnerSplitParameters(edge, ellipse, settings, domain, period, extrusionOwners)
-    for (const parameter of extrusionCuts) {
-        if (cuts.some((cut) => Math.abs(cut.parameter - parameter) <= 1e-9)) {
-            continue
-        }
-        const position = PeriodicExtrusionBands.resolvePeriodicHealedSplitPosition(edge, ellipse, parameter, domain, period, extrusionOwners, settings)
-        if (position) {
-            cuts.push({ parameter, position, faceId: extrusionCuts.computedIntersections.find((cut) => cut.parameter === parameter)?.faceId })
-        }
-    }
-    return { domain, cuts }
-}
-
-/**
  * Samples the final physical ellipse pieces donated by periodic cylindrical owners.
  * Shell assembly intersects stored owner pcurves; a projected U=0 ray or the
  * curve's natural periodic seam does not determine a topological replacement.
@@ -357,7 +351,7 @@ export function samplePeriodicMissingSeamEllipseEdge(edge, ellipse, settings) {
             return null
         }
         return AnalyticCurveTessellation.sampleEllipseWithTangentialDeflection(
-            { ...edge, transferredParameterRange: cuts.computedCopiedDomain },
+            TransferredEdgeRange.limitEdge(edge, cuts.computedCopiedDomain),
             ellipse,
             settings
         )
@@ -441,16 +435,54 @@ export class PeriodicCircleSeam {
         if (!split) {
             return null
         }
-        const { range, first, last, period, cuts, seamVertices } = split
-        const parameters = [first, ...cuts.sort((left, right) => left - right), last]
         // Shell assembly publishes each cut as a vertex shared by its replacement edges.
-        for (const point of seamVertices.values()) {
+        for (const point of split.seamVertices.values()) {
             WorkingPoint.markRetainedPhysicalVertex(point, Number(settings.lengthUnitScale) || 1)
         }
+        const composed = split.composer && listBsplineParts(split.composer, edge, settings, [split.first, split.last])
+        const splitSampleChains = composed
+            ? composed.map(({ samples }) =>
+                  samples.map(({ position, parameter }) => ({
+                      position: CircleSampleParameters.retainParameter(WorkingPoint.copy(position, position.slice()), circle, parameter),
+                      parameter
+                  }))
+              )
+            : CircularOwnerSplits.refinePhysicalCirclePolygons(
+                  edge,
+                  circle,
+                  settings,
+                  PeriodicCircleSeam.#sampleParts(edge, circle, split, settings)
+              )
+        const points = []
+        const splitSampleRanges = []
+        for (const chain of splitSampleChains) {
+            const start = points.length ? points.length - 1 : 0
+            const samples = points.length ? chain.slice(1) : chain
+            points.push(...samples.map((sample) => sample.position))
+            splitSampleRanges.push([start, points.length - 1])
+        }
+        // Shell assembly's replacements remain distinct boundary representation edges. Curve allocation
+        // visits those pieces in wire order, while each individual piece is sampled
+        // in increasing 3D-curve parameter order. Retain their actual sample spans.
+        Object.defineProperty(points, 'computedSplitSampleRanges', { value: splitSampleRanges })
+        Object.defineProperty(points, 'computedSplitSampleChains', { value: splitSampleChains })
+        return split.range.sweep < 0 ? points.reverse() : points
+    }
+
+    /**
+     * Samples the parts of a divided circle before its faces refine them.
+     * @param {object} edge Whole edge.
+     * @param {object} circle Supporting circle.
+     * @param {object} split Cuts and vertices from `resolveMissingSeamCuts`.
+     * @param {object} settings Meshing budget and working units.
+     * @returns {{position: number[], parameter: number}[][]} Points of each part along the circle.
+     */
+    static #sampleParts(edge, circle, { range, first, last, period, cuts, seamVertices }, settings) {
+        const parameters = [first, ...cuts.sort((left, right) => left - right), last]
         const reverse = range.sweep < 0
         const firstPoint = reverse ? edge.end : edge.start
         const lastPoint = reverse ? edge.start : edge.end
-        const initialChains = []
+        const chains = []
         for (let index = 0; index < parameters.length - 1; index += 1) {
             const from = parameters[index]
             const to = parameters[index + 1]
@@ -470,28 +502,14 @@ export class PeriodicCircleSeam {
                 computedTo,
                 Number(settings.lengthUnitScale) || 1
             )
-            initialChains.push(
+            chains.push(
                 part.map((position) => ({
                     position,
                     parameter: CircleSampleParameters.getRetainedParameter(position, circle)
                 }))
             )
         }
-        const splitSampleChains = CircularOwnerSplits.refinePhysicalCirclePolygons(edge, circle, settings, initialChains)
-        const points = []
-        const splitSampleRanges = []
-        for (const chain of splitSampleChains) {
-            const start = points.length ? points.length - 1 : 0
-            const samples = points.length ? chain.slice(1) : chain
-            points.push(...samples.map((sample) => sample.position))
-            splitSampleRanges.push([start, points.length - 1])
-        }
-        // Shell assembly's replacements remain distinct boundary representation edges. Curve allocation
-        // visits those pieces in wire order, while each individual piece is sampled
-        // in increasing 3D-curve parameter order. Retain their actual sample spans.
-        Object.defineProperty(points, 'computedSplitSampleRanges', { value: splitSampleRanges })
-        Object.defineProperty(points, 'computedSplitSampleChains', { value: splitSampleChains })
-        return reverse ? points.reverse() : points
+        return chains
     }
 
     /**
@@ -503,7 +521,8 @@ export class PeriodicCircleSeam {
      * @param {object} settings Working scale and complete shared owner records.
      * @param {{beforeFaceId?: number, includeStages?: boolean, preparedOwners?: WeakMap}} [options={}] Owner prefix, diagnostic stages,
      * and optional face preparations private to a read-only topology replacement or shell assembly walk.
-     * @returns {object|null} Cut parameters and physical vertices, or null for an uncut edge.
+     * @returns {object|null} Cut parameters and physical vertices, or null for an uncut edge. If only one spline face divides the circle,
+     *     its composition prepares the parts, and `composer` is its owner record.
      */
     static resolveMissingSeamCuts(edge, circle, settings, options = {}) {
         const { beforeFaceId = null, includeStages = false, preparedOwners = null } = options
@@ -522,37 +541,71 @@ export class PeriodicCircleSeam {
         const period = Math.PI * 2
         const cuts = []
         const seamVertices = new Map()
+        // Cuts of spline surfaces. Their curves meet the seam a little beside the exact parameter.
+        const splineVertices = new Map()
+        // Faces with a seam on the circle, also where several of them share a vertex.
+        const cutters = new Set()
+        /**
+         * Divides the circle at the seam of another surface. Its exact parameter replaces the one of a spline surface at the same vertex.
+         * @param {object} owner Face with this seam.
+         * @param {number} parameter Circle parameter of the vertex.
+         * @param {number[]} position Vertex on the seam of the current owner.
+         * @returns {void}
+         */
+        const divide = (owner, parameter, position) => {
+            cutters.add(owner)
+            if (cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
+                return
+            }
+            const replaced = findSeamVertex(splineVertices, position, settings)
+            if (replaced === null) {
+                cuts.push(parameter)
+                seamVertices.set(parameter, position)
+                return
+            }
+            cuts[cuts.indexOf(replaced)] = parameter
+            seamVertices.set(parameter, seamVertices.get(replaced))
+            seamVertices.delete(replaced)
+            splineVertices.delete(replaced)
+        }
         for (let ownerIndex = 0; ownerIndex < index; ownerIndex++) {
             const owner = owners[ownerIndex]
             stages?.push({ faceId: owner.faceId, start: cuts.length })
             if (owner.surface?.type === 'sphere') {
-                for (const sample of SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], settings, preparedOwners)) {
-                    if (cuts.some((cut) => Math.abs(cut - sample.parameter) <= 1e-9)) {
-                        continue
-                    }
-                    cuts.push(sample.parameter)
-                    seamVertices.set(sample.parameter, WorkingPoint.copy(sample.position, sample.position.slice()))
+                const sphereCuts = SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], settings, preparedOwners)
+                for (const { parameter, position } of sphereCuts) {
+                    divide(owner, parameter, WorkingPoint.copy(position, position.slice()))
                 }
                 continue
             }
             if (owner.surface?.type === 'torus') {
-                for (const { parameter, vertex } of TorusMeridianPcurveContext.listPartEnds(owner, edge.id, settings, preparedOwners)) {
-                    if (parameter <= first + 1e-9 || parameter >= last - 1e-9 || cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
-                        continue
+                const partEnds = TorusMeridianPcurveContext.listPartEnds(owner, edge.id, settings, preparedOwners)
+                for (const { parameter: end, vertex } of partEnds) {
+                    const parameter = end + PeriodicReplacementRange.measureTurns(circle, end, [first, last])
+                    if (parameter > first + 1e-9 && parameter < last - 1e-9) {
+                        // Edge splitting already created this physical vertex before edge range copy
+                        // and wire coefficient shifts. Reuse its transferred XYZ rather
+                        // than evaluating the final pcurve again in source units.
+                        divide(owner, parameter, WorkingPoint.copy(vertex, vertex.slice()))
                     }
-                    cuts.push(parameter)
-                    // Edge splitting already created this physical vertex before edge range copy
-                    // and wire coefficient shifts. Reuse its transferred XYZ rather
-                    // than evaluating the final pcurve again in source units.
-                    seamVertices.set(parameter, WorkingPoint.copy(vertex, vertex.slice()))
                 }
                 const samples = resolveToroidalCircleOwnerCutSamples(owner, edge.id, [first, last], settings, preparedOwners)
                 for (const { parameter, position } of samples) {
-                    if (cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
-                        continue
+                    divide(owner, parameter, position)
+                }
+                continue
+            }
+            if (owner.surface?.type === 'bspline_surface' || owner.surface?.type === 'linear_extrusion') {
+                const isSpline = owner.surface.type === 'bspline_surface'
+                for (const { parameter, position } of listFreeformCircleCuts(edge, circle, owner, [first, last], settings)) {
+                    const shared = findSeamVertex(seamVertices, position, settings)
+                    cutters.add(owner)
+                    if (shared === null || (!isSpline && splineVertices.has(shared))) {
+                        divide(owner, parameter, WorkingPoint.copy(position, position.slice()))
+                        if (isSpline) {
+                            splineVertices.set(parameter, position)
+                        }
                     }
-                    cuts.push(parameter)
-                    seamVertices.set(parameter, position)
                 }
                 continue
             }
@@ -585,15 +638,15 @@ export class PeriodicCircleSeam {
                         intersections.push(anchor + turn * period)
                     }
                 }
-                for (const parameter of intersections) {
+                for (const intersection of intersections) {
+                    const parameter = intersection + PeriodicReplacementRange.measureTurns(circle, intersection, [first, last])
                     if (parameter > first + 1e-9 && parameter < last - 1e-9 && cuts.every((cut) => Math.abs(cut - parameter) > 1e-9)) {
-                        cuts.push(parameter)
                         // Shell assembly constructs split vertices from the owner's continuous
                         // pcurve on its surface, before tessellating either replacement edge.
                         const point = AnalyticGeometry.evaluateCirclePoint(circle, parameter)
                         const uv =
                             pcurve?.type === 'line'
-                                ? StraightPcurve.evaluateSurfaceCurve(pcurve, parameter)
+                                ? StraightPcurve.evaluateSurfaceCurve(pcurve, intersection)
                                 : AnalyticGeometry.projectToSurface(owner.surface, point)
                         if (pcurve?.type !== 'line') {
                             uv[0] = PeriodicCircleSeam.#resolveContinuousOwnerSeamParameter(owner, edge.id, seam)
@@ -606,12 +659,14 @@ export class PeriodicCircleSeam {
                             radius: owner.surface.radius * scale
                         }
                         const workingUv =
-                            workingPcurve?.type === 'line' ? StraightPcurve.evaluateSurfaceCurve(workingPcurve, parameter) : [uv[0], uv[1] * scale]
+                            workingPcurve?.type === 'line'
+                                ? StraightPcurve.evaluateSurfaceCurve(workingPcurve, intersection)
+                                : [uv[0], uv[1] * scale]
                         const workingPoint =
                             owner.surface.type === 'cone' && workingPcurve?.type === 'line'
                                 ? ConeRange.evaluatePoint(workingSurface, workingUv)
                                 : AnalyticGeometry.evaluateSurface(workingSurface, workingUv).position
-                        seamVertices.set(parameter, WorkingPoint.retain(position, workingPoint, scale))
+                        divide(owner, parameter, WorkingPoint.retain(position, workingPoint, scale))
                     }
                 }
             }
@@ -619,7 +674,9 @@ export class PeriodicCircleSeam {
         if (!cuts.length) {
             return null
         }
-        const result = { range, first, last, period, cuts, seamVertices }
+        const [cutter] = cutters
+        const isComposed = cutters.size === 1 && cutter.surface.type === 'bspline_surface' && !hasElementarySeam(owners)
+        const result = { range, first, last, period, cuts, seamVertices, composer: isComposed ? cutter : null }
         if (stages) {
             result.stages = stages.map((stage, index) => ({ faceId: stage.faceId, cuts: cuts.slice(stage.start, stages[index + 1]?.start) }))
         }

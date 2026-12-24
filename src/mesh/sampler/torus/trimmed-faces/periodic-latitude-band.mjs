@@ -818,7 +818,7 @@ export class TorusLatitudeBand {
             // healed. A later owner's topology replacement expands that stored
             // edge in child order, without restarting shell wire collection on this face.
             const currentOwner = settings.edgeOwnerSamplingInputs?.get(chain.edge.id)?.find((owner) => owner.faceId === faceId)
-            const earlierCuts = PeriodicSeam.resolveEarlierOwnerCircleCuts(chain.edge, chain.curve, faceId, TAU, settings)
+            const earlierCuts = PeriodicSeam.resolveEarlierOwnerCircleCuts(chain.edge, chain.curve, faceId, settings)
             const compositionCuts = [
                 ...new Set([
                     ...earlierCuts,
