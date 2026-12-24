@@ -126,6 +126,25 @@ export class WorkingExtrusionGeometry {
     }
 }
 
+/** @type {WeakMap<object, Map<number, object[]>>} */
+const ownersByOptions = new WeakMap()
+
+/**
+ * Indexes the edges of an extruded face once for all its tolerances. The projection of an edge continues the one of
+ * the preceding edge, and the owner index identifies this walk. With an index per edge, every edge would repeat the
+ * projections of all its predecessors.
+ * @param {object} options Transfer settings shared by all edges of the owning face.
+ * @returns {Map<number, object[]>} Owner records of the face by edge.
+ */
+function resolveFaceOwners(options) {
+    let owners = ownersByOptions.get(options)
+    if (!owners) {
+        owners = EdgePointAccess.buildEdgeOwnerSamplingInputs([options.owningFace].filter(Boolean))
+        ownersByOptions.set(options, owners)
+    }
+    return owners
+}
+
 /**
  * Measures a transferred extrusion trim against its stored, same-range pcurve.
  * Edge validation samples both adaptors on the physical 3D curve's working interval.
@@ -154,7 +173,7 @@ export function resolveExtrusionOwnerTolerance(edge, surface, options) {
         if (curve.type !== 'bspline_curve') {
             return null
         }
-        settings.edgeOwnerSamplingInputs ??= EdgePointAccess.buildEdgeOwnerSamplingInputs([settings.owningFace].filter(Boolean))
+        settings.edgeOwnerSamplingInputs ??= resolveFaceOwners(options)
         const evaluation = PcurveEvaluation.resolveOwnerEvaluation(edge, curve, surface, {
             ...settings,
             endpointProjectionSeeds: BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(edge, settings, surface),

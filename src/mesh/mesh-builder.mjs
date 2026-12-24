@@ -3,7 +3,7 @@ import { WorkingSurfaceBounds } from './bounds/working.mjs'
 import { PlanarTopology } from '../brep/topology/index.mjs'
 import { CompositeWireVertices } from '../brep/topology/wires/wire-vertices.mjs'
 import { AuxiliaryRepresentationBounds } from './bounds/placed-topology.mjs'
-import { MeshingProgress } from '../brep/transfer/step-meshing-scope.mjs'
+import { StepMeshingScope, MeshingProgress } from '../brep/transfer/step-meshing-scope.mjs'
 import { PlanarToleranceCache } from './sampler/planar/transferred-tolerances.mjs'
 import { ValidatedCylinderFace, prepareCylinderAdjacentWireTolerances } from './sampler/cylinder/validated-face.mjs'
 import { SurfaceSampler } from './sampler/core.mjs'
@@ -290,6 +290,7 @@ export class StepMeshBuilder {
         progressReporter?.begin('repair')
         CompositeWireVertices.healWireVertices(topologyFaces, transferSettings)
         prepareCylinderAdjacentWireTolerances(topologyFaces, transferSettings, ValidatedCylinderFace.retainFace)
+        StepMeshingScope.completeTopology()
         const representationLinks = AuxiliaryRepresentationBounds.indexRepresentationLinks(stepDocument)
         if (progressReporter) {
             const faceSampleCount = StepMeshBuilder.#countRenderableFaceSamples(nodes, topologyCache)

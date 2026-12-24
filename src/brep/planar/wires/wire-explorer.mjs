@@ -391,7 +391,7 @@ export function createPlanarWireClassifier(edges, options = {}) {
             // consequently retains its initial no-wires state, which is inside.
             return cross >= -1e-9 * Math.hypot(end[0] - start[0], end[1] - start[1]) ? 0 : 1
         }
-        return { points, min, max, bounds, classify, infiniteState: classify(infinity) }
+        return { points, min, max, bounds, classify, infiniteState: classify(infinity), resolveReach: () => null }
     }
     let square = 0
     for (let index = 0; index < points.length - 1; index += 1) {
@@ -442,7 +442,32 @@ export function createPlanarWireClassifier(edges, options = {}) {
         }
         return polygonContains(point, points) === materialInside ? 0 : 1
     }
-    return { points, min, max, bounds, classify, infiniteState: classify(infinity) }
+    /**
+     * Encloses the polygon with its tolerance. A point beyond this box is outside of the polygon: every ray from it crosses
+     * the closed polygon an even number of times.
+     * @returns {{min: number[], max: number[], outside: number}|null} Box and the state of all points beyond it, or null when
+     *     the polygon does not decide.
+     */
+    function resolveReach() {
+        if (incompleteTraversal || points.length < 3 || !(max[0] - min[0] > 0 && max[1] - min[1] > 0)) {
+            return null
+        }
+        const reach = { min: [Infinity, Infinity], max: [-Infinity, -Infinity], outside: materialInside ? 1 : 0 }
+        for (const point of points) {
+            for (let axis = 0; axis < 2; axis += 1) {
+                reach.min[axis] = Math.min(reach.min[axis], point[axis])
+                reach.max[axis] = Math.max(reach.max[axis], point[axis])
+            }
+        }
+        for (let axis = 0; axis < 2; axis += 1) {
+            // Twice the tolerance, and far more than the rounding of the normalized coordinates.
+            const margin = 2 * curvedTolerance[axis] + 1e-12 * Math.max(Math.abs(min[axis]), Math.abs(max[axis]))
+            reach.min[axis] -= margin
+            reach.max[axis] += margin
+        }
+        return reach
+    }
+    return { points, min, max, bounds, classify, infiniteState: classify(infinity), resolveReach }
 }
 
 /**

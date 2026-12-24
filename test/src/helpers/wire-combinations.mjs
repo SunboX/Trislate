@@ -126,13 +126,14 @@ export class WireCombinations {
      * Writes one face.
      * @param {string} support Name of the surface.
      * @param {string} name Name of the wires.
-     * @param {{start?: number, sameSense?: boolean}} [options={}] Angle at which the wires start, and the direction of the face against
-     *     its surface.
+     * @param {{start?: number, sameSense?: boolean, isMisdirected?: boolean, placeVertex?: (point: number[]) => number[]}} [options={}]
+     *     Angle at which the wires start, the direction of the face against its surface, whether the file states the wrong direction for
+     *     the outer wires, and the stated position of the vertex at the end of an edge.
      * @returns {{bytes: Uint8Array, area: number, vector: number[], border: number}} STEP file, area of the face, integral of the face
      *     normal over it and length of its border.
      */
-    static build(support, name, { start = 0.4, sameSense = true } = {}) {
-        const file = new GeneratedStepFaces()
+    static build(support, name, { start = 0.4, sameSense = true, isMisdirected = false, placeVertex } = {}) {
+        const file = new GeneratedStepFaces(placeVertex)
         const surface = supports[support](file)
         const variant = variants[name]
         const [low, high] = surface.range
@@ -141,10 +142,90 @@ export class WireCombinations {
             vs: [firstV, lastV].map((share) => low + (high - low) * share)
         }))
         const holeWires = holes.map(({ us, vs }) => GeneratedStepFaces.reverse(surface.patch.rectangle(us, vs)))
-        const outerWires = WireCombinations.#writeOuterWires(surface, variant, start)
+        const directedWires = WireCombinations.#writeOuterWires(surface, variant, start)
+        const outerWires = isMisdirected ? directedWires.map(GeneratedStepFaces.reverse) : directedWires
         const wires = variant.holesFirst ? [...holeWires, ...outerWires] : [...outerWires, ...holeWires]
         file.face(surface.surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
         return { bytes: file.bytes(), ...WireCombinations.#measure(surface, variant, start, holes, sameSense ? 1 : -1) }
+    }
+
+    /**
+     * Lists the surfaces that a face with staggered holes can cover.
+     * @returns {[string, boolean][]} Name of the surface and whether the holes are its only wires.
+     */
+    static listPerforated() {
+        return Object.keys(supports).flatMap((support) => {
+            const { whole, isDoubled } = supports[support](new GeneratedStepFaces())
+            // A doubled surface has both normals at every place, so that the direction of its holes would not tell the inner side.
+            return [[support, false], ...(whole && !isDoubled ? [[support, true]] : [])]
+        })
+    }
+
+    /**
+     * Writes a face around the whole axis with staggered holes. From three rows on, every meridian and every parallel crosses some of
+     * them, so that no straight line of the parameter plane connects its borders.
+     * @param {string} support Name of the surface.
+     * @param {boolean} isWhole Whether the holes are the only wires. The face is a band between two parallels otherwise.
+     * @param {{count: number, sides?: number}} holes Number of holes, which has to be a Fibonacci number, and spline edges of each hole.
+     * @returns {{bytes: Uint8Array, area: number, border: number, wires: number}} STEP file, area of the face, length of its border and
+     *     number of its wires.
+     */
+    static perforate(support, isWhole, { count, sides = 1 }) {
+        const file = new GeneratedStepFaces()
+        const { patch, surface, range, whole } = supports[support](file)
+        // The holes are spread evenly when their angles advance by the preceding Fibonacci number.
+        let previous = 1
+        let current = 1
+        while (current < count) {
+            const next = previous + current
+            previous = current
+            current = next
+        }
+        const isClosed = isWhole && whole[1] - whole[0] > Math.PI + 1e-9
+        // The holes stay away from the poles of a sphere, at which all meridians meet.
+        const [low, high] = isWhole && !isClosed ? whole.map((angle) => 0.8 * angle) : isWhole ? whole : range
+        const margin = isWhole ? 0 : (0.36 * (high - low)) / Math.sqrt(count)
+        const height = high - low - 2 * margin
+        const radii = [TAU, height].map((extent) => (0.3 * extent) / Math.sqrt(count))
+        const centers = Array.from({ length: count }, (unused, index) => [
+            (TAU * (((index * previous) % count) + 0.31)) / count,
+            low + margin + (height * (index + 0.5)) / count
+        ])
+        const holes = centers.map((center) => GeneratedStepFaces.reverse(patch.ellipse(center, radii, sides)))
+        const rings = isWhole ? [] : [[patch.parallel(low, 0, TAU)], [patch.parallel(high, TAU, 0)]]
+        file.face(surface, [...rings, ...holes])
+        const parts = centers.map((center) => patch.measureEllipse(center, radii))
+        const outer = patch.measure([0, TAU], isWhole ? whole : range)
+        return {
+            bytes: file.bytes(),
+            area: parts.reduce((sum, { area }) => sum - area, outer.area),
+            border: parts.reduce((sum, { border }) => sum + border, isWhole ? 0 : outer.parallels[0] + outer.parallels[1]),
+            wires: rings.length + holes.length
+        }
+    }
+
+    /**
+     * Lists the surfaces without a border on which a slot leaves a face.
+     * @returns {string[]} Names of the surfaces.
+     */
+    static listClosed() {
+        return WireCombinations.listPerforated().flatMap(([support, isWhole]) => (isWhole ? [support] : []))
+    }
+
+    /**
+     * Writes a face beside or inside a slot that winds around the axis of a closed surface more than once.
+     * @param {string} support Name of the surface.
+     * @param {{isInside?: boolean, turns?: number}} [options={}] Whether the face is the strip inside of the slot, and the number of turns.
+     * @returns {{bytes: Uint8Array, area: number, border: number}} STEP file, area of the face and length of its border.
+     */
+    static wind(support, { isInside = false, turns = 1.4 } = {}) {
+        const file = new GeneratedStepFaces()
+        const { patch, surface, range, whole } = supports[support](file)
+        const slot = { from: [0.3, range[0]], to: [0.3 + turns * TAU, range[1]], halfWidth: 0.12 }
+        const wire = patch.slot(slot)
+        file.face(surface, [isInside ? wire : GeneratedStepFaces.reverse(wire)])
+        const { area, border } = patch.measureSlot(slot)
+        return { bytes: file.bytes(), area: isInside ? area : patch.measure([0, TAU], whole).area - area, border }
     }
 
     /**
@@ -161,7 +242,15 @@ export class WireCombinations {
         if (width < TAU) {
             return [patch.rectangle([start, start + width], [low, high])]
         }
+        /**
+         * Writes the border at the start of the range.
+         * @returns {import('./generated-step-faces.mjs').DirectedEdge} Circle in the direction of growing angles.
+         */
         const lower = () => patch.parallel(low, start, start + TAU)
+        /**
+         * Writes the border at the end of the range.
+         * @returns {import('./generated-step-faces.mjs').DirectedEdge} Circle in the direction of falling angles.
+         */
         const upper = () => patch.parallel(high, start + TAU, start)
         if (cap) {
             // The pole of a cone lies below the wires and that of a sphere above.

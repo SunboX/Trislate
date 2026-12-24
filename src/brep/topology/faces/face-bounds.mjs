@@ -8,6 +8,7 @@ import { adjustPeriodicParameterRange } from '../../curves/curve-transfer.mjs'
 import { stepIntegerArguments } from '../../../step/parser.mjs'
 import { PcurveWireOrder } from '../../../mesh/sampler/pcurves/wire-order.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
+import { BoxSequence } from '../../planar/healing/intersection-repair.mjs'
 
 /**
  * Determines each wire’s winding relative to the faces enclosed by the other wires.
@@ -36,44 +37,38 @@ export function resolveFaceWireDisposition(adaptors) {
     const categories = []
     const reversed = adaptors.map(() => false)
     const contained = adaptors.map(() => [])
+    const wireBoxes = new BoxSequence(
+        classifiers.map(({ bounds }) => bounds),
+        0
+    )
+    const midpoints = adaptors.map(() => null)
     for (let index = 0; index < adaptors.length; index += 1) {
         const classifier = classifiers[index]
         const infinite = classifier.infiniteState
         let state = 1 // Assume the wire is outside the others until a probe shows containment.
-        for (let other = 0; other < adaptors.length; other += 1) {
-            if (other === index || boxesDisjoint(classifier.bounds, classifiers[other].bounds)) {
+        for (
+            let other = wireBoxes.next(classifier.bounds, 0);
+            other < adaptors.length;
+            other = wireBoxes.next(classifier.bounds, other + 1)
+        ) {
+            if (other === index) {
                 continue
             }
-            let relativeState = 3 // No midpoint has classified as inside or outside yet.
-            let finishOtherWires = false
-            for (const edge of adaptors[other]) {
-                const parameter = (edge.range[0] + edge.range[1]) / 2
-                const curve = edge.pcurve ?? edge.curve
-                const point = curve?.type === 'bspline_curve'
-                    ? BsplineCurve.evaluateParametricPosition(curve, parameter, { clampParameter: false }).slice(0, 2)
-                    : edge.value2d(parameter)
-                const edgeState = classifier.classify(point)
-                if (edgeState !== 0 && edgeState !== 1) {
-                    continue
-                }
-                if (relativeState === 3) {
-                    relativeState = edgeState
-                } else if (relativeState !== edgeState) {
-                    state = 3
-                    finishOtherWires = true
-                    break
-                }
+            midpoints[other] ??= new WireMidpoints(adaptors[other])
+            const { firstState, mixed } = midpoints[other].compare(classifier)
+            if (mixed) {
+                state = 3
             }
             // Even when later midpoints disagree, compare the first decisive midpoint
             // with the unbounded region before stopping the search. If they agree,
             // the current wire is inside another boundary.
-            if (relativeState === infinite) {
+            if (firstState === infinite) {
                 state = 0 // Another wire lies on the infinite side.
             } else {
                 internalWires.add(other)
                 contained[index].push(other)
             }
-            if (finishOtherWires) {
+            if (mixed) {
                 break
             }
         }
@@ -97,14 +92,60 @@ export function resolveFaceWireDisposition(adaptors) {
     return { reversed, groups }
 }
 
-/**
- * Applies the bounding-box rejection before classifying another wire.
- * @param {object} first First operand with `min`, `max`.
- * @param {object} second Second operand with `max`, `min`.
- * @returns {boolean} True if the parameter intervals are disjoint on either axis.
- */
-function boxesDisjoint(first, second) {
-    return first.min.some((value, axis) => value > second.max[axis] || first.max[axis] < second.min[axis])
+/** Compares the middle of each edge of a wire with other wires. */
+class WireMidpoints {
+    // A shorter wire is compared point by point.
+    static #MINIMUM_INDEXED_EDGES = 16
+    #points
+    #sequence = null
+
+    /**
+     * Evaluates the middle of every edge.
+     * @param {object[]} edges Pcurve adaptors in the traversal order of the wire.
+     */
+    constructor(edges) {
+        this.#points = edges.map((edge) => {
+            const parameter = (edge.range[0] + edge.range[1]) / 2
+            const curve = edge.pcurve ?? edge.curve
+            return curve?.type === 'bspline_curve'
+                ? BsplineCurve.evaluateParametricPosition(curve, parameter, { clampParameter: false }).slice(0, 2)
+                : edge.value2d(parameter)
+        })
+        if (this.#points.length >= WireMidpoints.#MINIMUM_INDEXED_EDGES) {
+            this.#sequence = new BoxSequence(
+                this.#points.map((point) => ({ min: point, max: point })),
+                0
+            )
+        }
+    }
+
+    /**
+     * Classifies the points in wire order until two of them disagree. All points beyond the reach of the other wire have the
+     * same state, so that a run of them counts as one point.
+     * @param {ReturnType<typeof createPlanarWireClassifier>} classifier Classifier of the other wire.
+     * @returns {{firstState: number, mixed: boolean}} State of the first point that is inside (0) or outside (1), or 3 without
+     *     such a point, and whether a later point has the other state.
+     */
+    compare(classifier) {
+        const reach = this.#sequence && classifier.resolveReach()
+        const count = this.#points.length
+        let firstState = 3
+        let index = 0
+        while (index < count) {
+            const reached = reach ? this.#sequence.next(reach, index) : index
+            const state = reached > index ? reach.outside : classifier.classify(this.#points[index])
+            index = Math.max(reached, index + 1)
+            if (state !== 0 && state !== 1) {
+                continue
+            }
+            if (firstState === 3) {
+                firstState = state
+            } else if (firstState !== state) {
+                return { firstState, mixed: true }
+            }
+        }
+        return { firstState, mixed: false }
+    }
 }
 
 /** Extracts analytic and spline faces from curve-bounded STEP surfaces. */

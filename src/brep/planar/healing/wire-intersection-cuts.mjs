@@ -1,5 +1,5 @@
 import { PlanarCurveIntersections } from '../../intersections/curve-intersections.mjs'
-import { WireIntersectionBounds } from './intersection-repair.mjs'
+import { BoxSequence, WireIntersectionBounds } from './intersection-repair.mjs'
 import { BsplineCurve } from '../../surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { transferPlanarSplitRange, transferPlanarFaceWires } from '../wires/wire-transfer.mjs'
 import { intersectPlanarLines } from './edge-intersections.mjs'
@@ -37,15 +37,26 @@ export class PlanarWireIntersectionCuts {
                 boxes.set(edge.id, PlanarWireIntersectionCuts.#intersectionBox(edge))
             }
         }
-        const state = { edges, replacements, vertexReplacements, maximumTolerance, splits: 0, cuts: 0, removed: 0, allocateIdentity, boxes }
+        const state = {
+            edges,
+            replacements,
+            vertexReplacements,
+            maximumTolerance,
+            splits: 0,
+            cuts: 0,
+            removed: 0,
+            allocateIdentity,
+            boxes,
+            boxSequence: null
+        }
         for (let firstIndex = 0; firstIndex < edges.length - 1 && state.splits < 30; firstIndex += 1) {
             // The rejected pairs have no side effects, so jumping to the next accepted pair visits the
             // same pairs in the same order. The long rejection scan runs in a small single-loop helper
             // instead of re-entering OSR code for this inner loop once per first edge.
             for (
-                let secondIndex = PlanarWireIntersectionCuts.#findNextCandidate(edges, boxes, firstIndex, firstIndex + 2);
+                let secondIndex = PlanarWireIntersectionCuts.#findNextCandidate(state, firstIndex, firstIndex + 2);
                 secondIndex < edges.length && state.splits < 30;
-                secondIndex = PlanarWireIntersectionCuts.#findNextCandidate(edges, boxes, firstIndex, secondIndex + 1)
+                secondIndex = PlanarWireIntersectionCuts.#findNextCandidate(state, firstIndex, secondIndex + 1)
             ) {
                 const first = edges[firstIndex]
                 const second = edges[secondIndex]
@@ -181,26 +192,36 @@ export class PlanarWireIntersectionCuts {
      * than a line or B-spline (the solver dispatches two general parametric curves through polyline intersection;
      * analytic conics use a separate intersector), the same physical edge and disjoint
      * UV bounding boxes. Every test only reads its operands, so the skipped pairs leave no trace.
-     * @param {object[]} edges Current wire occurrences; read only.
-     * @param {Map<unknown, {min: number[], max: number[]}|null>} boxes UV bounding boxes by physical edge identity.
+     * @param {object} state Current wire. Receives the sequence of its boxes after a change of the wire.
+     * @param {object[]} state.edges Edge occurrences.
+     * @param {Map<unknown, {min: number[], max: number[]}|null>} state.boxes UV bounding boxes by physical edge identity.
+     * @param {BoxSequence|null} state.boxSequence Boxes in the order of the wire, or null after a change.
      * @param {number} firstIndex Index of the first edge of every pair.
      * @param {number} startIndex First second-edge index to test.
      * @returns {number} Index of the next accepted second edge, or `edges.length` when no later pair remains.
      */
-    static #findNextCandidate(edges, boxes, firstIndex, startIndex) {
-        for (let secondIndex = startIndex; secondIndex < edges.length; secondIndex += 1) {
-            if (firstIndex === 0 && secondIndex === edges.length - 1) {
-                continue
-            }
-            const first = edges[firstIndex]
+    static #findNextCandidate(state, firstIndex, startIndex) {
+        const { edges } = state
+        const first = edges[firstIndex]
+        if (startIndex >= edges.length || !first.curve || !PlanarWireIntersectionCuts.#isParametricIntersectionCurve(first.curve.type)) {
+            return edges.length
+        }
+        state.boxSequence ??= new BoxSequence(
+            edges.map((edge) => state.boxes.get(edge.id)),
+            WireIntersectionBounds.PAIR_GAP
+        )
+        const box = state.boxes.get(first.id)
+        for (
+            let secondIndex = state.boxSequence.next(box, startIndex);
+            secondIndex < edges.length;
+            secondIndex = state.boxSequence.next(box, secondIndex + 1)
+        ) {
             const second = edges[secondIndex]
             if (
-                !first.curve ||
+                (firstIndex === 0 && secondIndex === edges.length - 1) ||
                 !second.curve ||
-                !PlanarWireIntersectionCuts.#isParametricIntersectionCurve(first.curve.type) ||
                 !PlanarWireIntersectionCuts.#isParametricIntersectionCurve(second.curve.type) ||
-                first.id === second.id ||
-                WireIntersectionBounds.planarIntersectionBoxesDisjoint(boxes.get(first.id), boxes.get(second.id))
+                first.id === second.id
             ) {
                 continue
             }
@@ -393,6 +414,7 @@ export class PlanarWireIntersectionCuts {
         state.boxes.delete(edge.id)
         state.boxes.set(first.id, PlanarWireIntersectionCuts.#intersectionBox(first))
         state.boxes.set(last.id, PlanarWireIntersectionCuts.#intersectionBox(last))
+        state.boxSequence = null
         state.replacements.set(edge, [first, last])
         state.splits += 1
         return true
@@ -476,6 +498,7 @@ export class PlanarWireIntersectionCuts {
             const index = state.edges.indexOf(segment)
             if (index >= 0) {
                 state.edges.splice(index, 1)
+                state.boxSequence = null
                 state.removed += 1
             }
         }

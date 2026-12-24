@@ -250,6 +250,22 @@ export class ValidatedCylinderFace {
         ) {
             return false
         }
+        if (record.comparedBounds !== bounds || settings.stepEdgeParameterCache || !StepMeshingScope.hasCompleteTopology()) {
+            record.comparedBounds = settings.stepEdgeParameterCache ? null : bounds
+            record.sameBounds = ValidatedCylinderFace.#boundsStillMatch(record, bounds, boundSenses, settings)
+        }
+        return record.sameBounds
+    }
+
+    /**
+     * Compares every edge occurrence of a face with the state in which its pcurves were validated.
+     * @param {object} record Validated face representations.
+     * @param {object[][]} bounds Source-order occurrence arrays.
+     * @param {boolean[]} boundSenses Oriented wire senses.
+     * @param {object} settings Units, projection options and current STEP parameter state.
+     * @returns {boolean} Whether the wires still consist of the same unchanged occurrences.
+     */
+    static #boundsStillMatch(record, bounds, boundSenses, settings) {
         for (let index = 0; index < bounds.length; index++) {
             const wire = record.wires[index]
             const edges = bounds[index]

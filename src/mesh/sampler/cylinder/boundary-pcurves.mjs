@@ -588,6 +588,22 @@ export function resolveCylinderFacePcurveBoundingUvs(face, surface, options = {}
 }
 
 /**
+ * Bounds the stored pcurves of every wire of a cylindrical face.
+ *
+ * The periodic branch of a pcurve depends on the wires before it, so the curves of the face are resolved together. One pass
+ * serves all wires, however many holes the face has.
+ * @param {object} face Cylindrical face with its oriented wires.
+ * @param {object} surface Cylindrical support surface in document coordinates.
+ * @param {object} [options={}] Transfer precision, length factor and optional workingUvOutput.
+ * @returns {(number[][]|null)[]} Bounding points of each wire in face order, with null for an unsupported wire.
+ */
+export function resolveCylinderFaceWireBoundingUvs(face, surface, options = {}) {
+    const settings = { ...options, computedFace: face, computedFaceSameSense: face.sameSense }
+    let curves
+    return face.bounds.map((bound) => resolveCylinderWirePcurveBoundingUvs(bound, surface, settings, (create) => (curves ??= [create()])[0]))
+}
+
+/**
  * Bounds complete stored pcurve pole hulls after periodic alignment of the continuous wire.
  *
  * Periodic wire shift correction translates each whole pcurve before UV bounding box expansion
@@ -601,7 +617,7 @@ export function resolveCylinderFacePcurveBoundingUvs(face, surface, options = {}
  * @param {object} [options={}] Transfer precision, length factor and optional workingUvOutput.
  * @returns {number[][]|null} Translated pcurve pole and endpoint UVs, or null for unsupported wires.
  */
-export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {}) {
+export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {}, share = (create) => create()) {
     if (surface?.type !== 'cylinder' || !(bound?.edges?.length > 0)) {
         return null
     }
@@ -614,14 +630,18 @@ export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {
         face?.wireOrientationHealed && options.repairPrecision == null && options.workingRepairPrecision == null
             ? resolveFaceRepairSettings(face, base)
             : base
-    const retained = face && ValidatedCylinderFace.readValidatedWire(face, surface, settings, bound)
-    const entries = retained
-        ? bound.edges.map((edge) => retained.get(edge))
-        : CylinderWirePcurveContext.buildContext(
-              face ?? { sameSense: options.computedFaceSameSense, bounds: [bound] },
-              surface,
-              { ...settings, samplePolygons: false }
-          )?.entries.filter((entry) => bound.edges.includes(entry.edge))
+    const curves = share(() => {
+        const retained = face && ValidatedCylinderFace.readValidatedWire(face, surface, settings, bound)
+        const entries = retained
+            ? face.bounds.flatMap(({ edges }) => edges.map((edge) => ({ edge, ...retained.get(edge) })))
+            : CylinderWirePcurveContext.buildContext(
+                  face ?? { sameSense: options.computedFaceSameSense, bounds: [bound] },
+                  surface,
+                  { ...settings, samplePolygons: false }
+              )?.entries
+        return entries && Map.groupBy(entries, (entry) => entry.edge)
+    })
+    const entries = curves && [...new Set(bound.edges)].flatMap((edge) => curves.get(edge) ?? [])
     if (entries) {
         // Boundary analysis bounds the stored curves after topology repair has projected the
         // complete forward wire. Its endpoint cache selects the periodic branch

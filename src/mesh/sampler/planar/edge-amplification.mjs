@@ -208,6 +208,7 @@ export class PlanarEdgeAmplification {
      */
     static #collectAmplificationComponent(initial, owners) {
         const faces = new Map()
+        const periodic = new Set()
         const pending = initial.slice()
         for (let index = 0; index < pending.length; index += 1) {
             const face = pending[index]
@@ -226,10 +227,22 @@ export class PlanarEdgeAmplification {
                 continue
             }
             faces.set(bounds[0], { ...face, faceBoundEdges: bounds })
-            for (const edge of bounds.flat()) {
-                for (const owner of owners.get(edge.id) ?? []) {
-                    if (PlanarEdgeAmplification.#isCheckedOwner(owner) && !faces.has(owner.faceBoundEdges?.[0] ?? owner.boundEdges)) {
-                        pending.push(owner)
+            const wires = [bounds]
+            for (const reached of wires) {
+                for (const edge of reached.flat()) {
+                    for (const owner of owners.get(edge.id) ?? []) {
+                        if (PlanarEdgeAmplification.#isCheckedOwner(owner)) {
+                            if (!faces.has(owner.faceBoundEdges?.[0] ?? owner.boundEdges)) {
+                                pending.push(owner)
+                            }
+                        } else if (
+                            ['cylinder', 'cone'].includes(owner.surface?.type) &&
+                            owner.faceBoundEdges?.length > 1 &&
+                            !periodic.has(owner.faceBoundEdges)
+                        ) {
+                            periodic.add(owner.faceBoundEdges)
+                            wires.push(owner.faceBoundEdges)
+                        }
                     }
                 }
             }

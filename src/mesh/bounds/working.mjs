@@ -28,8 +28,8 @@ import {
 import { Trigonometry } from '../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { isConicalApexVertex } from '../sampler/cone/wire-pcurves.mjs'
 import { createExactDataTupleKey } from '../../runtime/data-utils.mjs'
+import { resolveCylinderFaceWireBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
 import { MeshingProgress } from '../../brep/transfer/step-meshing-scope.mjs'
-import { resolveCylinderWirePcurveBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
 import { buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
 import { resolvePlanarBsplineBounds } from '../../brep/planar/geometry/bspline-bounds.mjs'
@@ -724,15 +724,7 @@ export class WorkingSurfaceBounds {
             })
             const uvWires = periodic
                 ? [periodic]
-                : face.bounds.map((bound) =>
-                      resolveCylinderWirePcurveBoundingUvs(bound, surface, {
-                          ...options,
-                          workingLengthScale: scale,
-                          workingUvOutput: true,
-                          computedFace: face,
-                          computedFaceSameSense: face.sameSense
-                      })
-                  )
+                : resolveCylinderFaceWireBoundingUvs(face, surface, { ...options, workingLengthScale: scale, workingUvOutput: true })
             if (uvWires.some((wire) => !wire?.length)) {
                 return null
             }

@@ -74,3 +74,30 @@ test('a suspended construction keeps its records while other work writes newer o
     assert.equal(table.get(own), undefined)
     assert.equal(table.get(shared), 'suspended')
 })
+
+test('the topology is complete from the end of its repair to the end of the import', () => {
+    assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+    // Without an import, there is nothing to complete.
+    StepMeshingScope.completeTopology()
+    assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+    StepMeshingScope.withPrivateStepMeshingInputs(() => {
+        assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+        StepMeshingScope.withPrivateStepMeshingInputs(() => StepMeshingScope.completeTopology())
+        assert.equal(StepMeshingScope.hasCompleteTopology(), true)
+        StepMeshingScope.withoutPrivateStepMeshingInputs(() => {
+            assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+            StepMeshingScope.withPrivateStepMeshingInputs(() => assert.equal(StepMeshingScope.hasCompleteTopology(), false))
+        })
+        assert.equal(StepMeshingScope.hasCompleteTopology(), true)
+    })
+    assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+    StepMeshingScope.withPrivateStepMeshingInputs(() => assert.equal(StepMeshingScope.hasCompleteTopology(), false))
+})
+
+test('a diagnostic that can edit the shape ends the complete state', () => {
+    StepMeshingScope.withPrivateStepMeshingInputs(() => {
+        StepMeshingScope.completeTopology()
+        StepMeshingScope.exposeGeometry()
+        assert.equal(StepMeshingScope.hasCompleteTopology(), false)
+    })
+})

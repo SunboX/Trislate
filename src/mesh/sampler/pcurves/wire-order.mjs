@@ -21,8 +21,12 @@ export class PcurveWireOrder {
         used[0] = true
         let first = begins[0]
         let last = ends[0]
+        let firstUnused = 1
         for (let usedCount = 1; usedCount < begins.length; usedCount += 1) {
-            const candidate = PcurveWireOrder.#resolveWireOrderCandidate(begins, ends, used, first, last)
+            while (used[firstUnused]) {
+                firstUnused += 1
+            }
+            const candidate = PcurveWireOrder.#resolveWireOrderCandidate(begins, ends, used, first, last, firstUnused)
             if (!candidate) {
                 return []
             }
@@ -145,15 +149,16 @@ export class PcurveWireOrder {
      * @param {boolean[]} used Used-edge flags.
      * @param {number[]} firstUv Current sequence head.
      * @param {number[]} lastUv Current sequence tail.
+     * @param {number} firstUnused Index of the first unused edge.
      * @returns {{index: number, jointType: number, distance: number}|null} Best unused edge.
      * @private
      */
-    static #resolveWireOrderCandidate(begins, ends, used, firstUv, lastUv) {
+    static #resolveWireOrderCandidate(begins, ends, used, firstUv, lastUv, firstUnused) {
         let bestJointType = 3
         let bestDistance = Number.MAX_VALUE
         let bestIndex = -1
 
-        for (let index = 0; index < begins.length; index += 1) {
+        for (let index = firstUnused; index < begins.length; index += 1) {
             if (used[index]) {
                 continue
             }
@@ -176,6 +181,10 @@ export class PcurveWireOrder {
                     bestJointType = candidate.jointType
                     bestDistance = candidate.distance
                     bestIndex = index
+                    if (bestJointType === 0 && bestDistance <= SQUARED_LINEAR_COINCIDENCE_TOLERANCE) {
+                        // No later edge can replace a coincident continuation of the tail.
+                        break
+                    }
                 }
             }
         }

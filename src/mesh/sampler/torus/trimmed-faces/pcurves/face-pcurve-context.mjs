@@ -400,10 +400,8 @@ export class TorusFacePcurveContext {
      *     Interior intersections and, when needed, the source wires for positioning those vertices.
      */
     static #findCircleCuts(owner, edgeId, domain, settings, cutStage) {
-        if (
-            owner.surface?.type !== 'torus' ||
-            (owner.faceBoundEdges?.length === 1 && owner.surface.majorRadius >= owner.surface.minorRadius)
-        ) {
+        // A missing seam joins a full latitude and one companion wire. No other number of wires has a cut to look for.
+        if (owner.surface?.type !== 'torus' || owner.faceBoundEdges?.length !== 2) {
             return { cuts: [] }
         }
         const face = {

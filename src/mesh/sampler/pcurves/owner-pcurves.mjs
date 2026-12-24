@@ -237,12 +237,13 @@ export class MeshingPcurveOwner {
         const reusableProjection = generatedCone ? ordinaryProjection : settings.workingCurveDomain == null
         const inputs =
             lifetime && reusableProjection
-                ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, lifetime, ordinaryProjection)
+                ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, record, ordinaryProjection)
                 : null
         if (
             inputs &&
-            inputs.values.length === record.inputs?.length &&
-            inputs.values.every((value, index) => Object.is(value, record.inputs[index])) &&
+            (inputs === record.inputs ||
+                (inputs.values.length === record.inputs?.values.length &&
+                    inputs.values.every((value, index) => Object.is(value, record.inputs.values[index])))) &&
             // A wire with an unsupported curve has no pcurve for any of its edges.
             (!record.splitters || record.splitters.has(edgeId))
         ) {
@@ -258,7 +259,7 @@ export class MeshingPcurveOwner {
         const meshingRead = inputs?.generatedChords && !generatedCone ? { allGeneratedChords: true } : null
         const context = CylinderWirePcurveContext.buildContext(face, owner.surface, settings, meshingRead)
         if (inputs) {
-            record.inputs = inputs.values
+            record.inputs = inputs
             const allGeneratedChords = meshingRead?.allGeneratedChords === true
             record.splitters = context && MeshingPcurveOwner.#createSplitters(context, edgeId, lifetime, allGeneratedChords)
             return record.splitters?.get(edgeId) ?? null
@@ -289,7 +290,8 @@ export class MeshingPcurveOwner {
      * @returns {{values: unknown[], generatedChords: boolean}|null} Ordered inputs and whether every edge is a line or circle
      *     that receives its pcurve from the projector, or null when a separate projection must run.
      */
-    static #captureProjectionInputs(owner, settings, lifetime, ordinaryProjection) {
+    static #captureProjectionInputs(owner, settings, record, ordinaryProjection) {
+        const lifetime = record.lifetime
         let generatedChords = true
         const values = [
             owner.faceId,
@@ -304,6 +306,15 @@ export class MeshingPcurveOwner {
         const parameterCache = settings.stepEdgeParameterCache
         if (parameterCache && (Object.getPrototypeOf(parameterCache) !== Map.prototype || Reflect.ownKeys(parameterCache).length)) {
             return null
+        }
+        if (
+            record.inputs?.ordinaryProjection === ordinaryProjection &&
+            !parameterCache &&
+            StepMeshingScope.hasCompleteTopology() &&
+            values.every((value, index) => Object.is(value, record.inputs.values[index]))
+        ) {
+            // Only the settings can differ from the last request. The edges stay as they are once the topology is complete.
+            return record.inputs
         }
         let transferSettings
         for (const [index, edges] of owner.faceBoundEdges.entries()) {
@@ -372,7 +383,7 @@ export class MeshingPcurveOwner {
                 }
             }
         }
-        return { values, generatedChords }
+        return { values, generatedChords, ordinaryProjection }
     }
 
     /**

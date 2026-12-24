@@ -26,6 +26,7 @@ export class StepMeshingScope {
                 geometry: new WeakMap(),
                 locations: new WeakMap(),
                 budget: null,
+                topologyComplete: false,
                 // Identity records that end with this input, see MeshingScopeTable.
                 tables: []
             }
@@ -53,6 +54,26 @@ export class StepMeshingScope {
      */
     static get activePrivateInput() {
         return StepMeshingScope.#activePrivateInput
+    }
+
+    /**
+     * Marks the end of topology repair. From here on, the importer only reads the wires, edges and vertices of the shape.
+     * An edge that was compared with its earlier state once still agrees with it for the rest of the import.
+     * @returns {void}
+     */
+    static completeTopology() {
+        if (StepMeshingScope.#activePrivateInput) {
+            StepMeshingScope.#activePrivateInput.topologyComplete = true
+        }
+    }
+
+    /**
+     * Reports whether nothing changes the topology of the current private import any more.
+     * @returns {boolean} False during transfer and repair, outside private meshing, and once a diagnostic can edit the shape.
+     */
+    static hasCompleteTopology() {
+        const input = StepMeshingScope.#activePrivateInput
+        return input !== null && input.topologyComplete && input.locations !== null
     }
 
     /**

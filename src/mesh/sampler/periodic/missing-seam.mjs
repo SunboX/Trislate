@@ -28,6 +28,9 @@ import { NumericOrder } from '../../../runtime/data-utils.mjs'
 /** Resolves the retained anchors and sampled edges of a repaired periodic seam. */
 export class PeriodicSeam {
     static #completeSplineWires = new WeakSet()
+    // Wires that close without a turn around their surface, by edge list. A repair moves a wire only within its tolerance and
+    // never changes how often it winds, so this answer outlives the exact pcurves that led to it.
+    static #closedWires = new WeakMap()
 
     /**
      * Whether missing seam repair retained every spline as one complete, independently transferred physical edge.
@@ -64,23 +67,18 @@ export class PeriodicSeam {
             return NaN
         }
 
-        const includeSingleClosedRail = options.includeSingleClosedRail === true
-        const context = [face.id, face.sameSense !== false, period, includeSingleClosedRail]
-        for (const { edges, sameSense, loopType, vertex, vertexId, periodicConicalApex } of face.bounds) {
-            context.push(edges?.length, sameSense !== false, loopType, vertex, options.vertexToleranceById?.get(vertexId), periodicConicalApex)
+        const bounds = PeriodicSeam.collectSeamRails(face, surface)
+        if (bounds.length === 0) {
+            return NaN
         }
-        let wires = RepeatedWire.resolve('periodic', surface, face.bounds.flatMap((bound) => bound.edges ?? []), context, options, (settings) => {
-            // A predecessor shared by multiple circles is healed against the same active face path.
-            // A nested owner starts its own walk because its set of eligible predecessors differs.
-            const earlierOwners = settings.edgeOwnerSamplingInputs && PeriodicOwnerWalk.begin(surface, settings)
-            return face.bounds.map((bound) =>
-                PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, includeSingleClosedRail, settings, earlierOwners)
-            )
-        })
-        for (let index = 0; retainedWires && index < wires.length; index += 1) {
-            retainedWires.set(face.bounds[index], wires[index])
+        let wires = PeriodicSeam.#repairWires(bounds, face, surface, period, options.includeSingleClosedRail === true, options)
+        for (let index = 0; index < wires.length; index += 1) {
+            retainedWires?.set(bounds[index], wires[index])
+            if (wires[index] && !PeriodicSeam.#isPeriodOpenWire(wires[index], period)) {
+                PeriodicSeam.#closedWires.set(bounds[index].edges, surface)
+            }
         }
-        if (wires.length === 2 && wires.some((wire) => !wire)) {
+        if (face.bounds.length === 2 && wires.some((wire) => !wire)) {
             return NaN
         }
 
@@ -91,7 +89,7 @@ export class PeriodicSeam {
             console.error('TRACE_PERIODIC_MISSING_SEAM', JSON.stringify({ faceId: face?.id ?? null, wires, periodicWireIndexes }))
         }
         if (periodicWireIndexes.length === 1) {
-            if (wires.length !== 2) {
+            if (face.bounds.length !== 2) {
                 return NaN
             }
             // Topology repair can synthesize a collapsed companion only at a singular surface.
@@ -163,6 +161,46 @@ export class PeriodicSeam {
     }
 
     /**
+     * Lists the wires of a face that can select its missing seam.
+     * @param {object} face Topology face descriptor.
+     * @param {object} surface Hosting periodic surface.
+     * @returns {object[]} Bounds that wind around the surface or were not examined before, empty when they cannot leave a seam open.
+     */
+    static collectSeamRails(face, surface) {
+        const rails = face.bounds.filter((bound) => PeriodicSeam.#closedWires.get(bound.edges) !== surface)
+        if (rails.length > 1) {
+            return rails
+        }
+        // One rail and a singular point of a cone or an extrusion can still form a pair, and then the other wire selects the seam.
+        return rails.length === 1 && face.bounds.length === 2 && surface.type !== 'cylinder' ? face.bounds : []
+    }
+
+    /**
+     * Repairs wires of a face for the seam search, or reads the result of an identical repair.
+     * @param {object[]} bounds Wires to repair, in the order of the face.
+     * @param {object} face Topology face descriptor.
+     * @param {object} surface Hosting periodic surface.
+     * @param {number} period Surface period.
+     * @param {boolean} includeSingleClosedRail Whether to retain one closed edge as a periodic wire.
+     * @param {object} options Shared owner topology and projection context.
+     * @returns {({occurrences: object[], periodicDelta: number}|null)[]} Repaired wires, with null for an unsupported one.
+     */
+    static #repairWires(bounds, face, surface, period, includeSingleClosedRail, options) {
+        const context = [face.id, face.sameSense !== false, period, includeSingleClosedRail]
+        for (const { edges, sameSense, loopType, vertex, vertexId, periodicConicalApex } of bounds) {
+            context.push(edges?.length, sameSense !== false, loopType, vertex, options.vertexToleranceById?.get(vertexId), periodicConicalApex)
+        }
+        return RepeatedWire.resolve('periodic', surface, bounds.flatMap((bound) => bound.edges ?? []), context, options, (settings) => {
+            // A predecessor shared by multiple circles is healed against the same active face path.
+            // A nested owner starts its own walk because its set of eligible predecessors differs.
+            const earlierOwners = settings.edgeOwnerSamplingInputs && PeriodicOwnerWalk.begin(surface, settings)
+            return bounds.map((bound) =>
+                PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, includeSingleClosedRail, settings, earlierOwners)
+            )
+        })
+    }
+
+    /**
      * Identifies the two existing period-open wires that missing seam repair can join.
      * Reading their winding alone suffices for the mesher's outer-edge-count test.
      * @param {object} face Topological face with oriented bounds, including singular vertex loops.
@@ -212,7 +250,7 @@ export class PeriodicSeam {
                 }
                 // The intersection API also supports a single closed rail even when
                 // anchor selection did not request it. Preserve that fallback path.
-                const wire = wires.get(bound) ?? PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, true, options)
+                const wire = wires.get(bound) ?? PeriodicSeam.#repairWires([bound], face, surface, period, true, options)[0]
                 return PeriodicSeam.#periodicWireEdgePcurves(wire, edgeId)
             }
         }

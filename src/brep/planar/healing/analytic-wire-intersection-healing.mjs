@@ -1,4 +1,4 @@
-import { PlanarOverlapRepair, WireIntersectionBounds, unionPlanarIntersectionVertices } from './intersection-repair.mjs'
+import { BoxSequence, PlanarOverlapRepair, WireIntersectionBounds, unionPlanarIntersectionVertices } from './intersection-repair.mjs'
 import { PlanarAnalyticPcurve, buildPlanarBsplinePcurve } from '../geometry/pcurves.mjs'
 import { PlanarCurveIntersections } from '../../intersections/curve-intersections.mjs'
 import { PlanarWireOrientation, buildPlanarWorkingWires, transferPlanarSplitRange } from '../wires/wire-transfer.mjs'
@@ -116,13 +116,14 @@ export function healPlanarAnalyticWireIntersections(face, options = {}) {
     for (const vertex of vertices.values()) {
         maximumVertexTolerance = Math.max(maximumVertexTolerance, vertex.tolerance)
     }
-    const wireBoxes = wires.map(WireIntersectionBounds.boundPlanarIntersectionWire)
+    const pairs = new WirePairSearch(wires)
     let editCount = 0
+    let searchedEditCount = 0
     const originals = wires.flat()
     const replacements = new Map()
     for (let firstWire = 0; firstWire < wires.length - 1; firstWire += 1) {
         // Intersecting wire repair holds this first wire box by value throughout its inner wire loop.
-        const firstBox = wireBoxes[firstWire]
+        const firstBox = pairs.wireBox(firstWire)
         // Wires, first edges and edge pairs that fail the cheap rejections run no code with side
         // effects: a wire pair without a candidate edge pair leaves editCount unchanged and skips the
         // box update. Jumping to the next candidate at each level therefore visits the same work in
@@ -130,22 +131,22 @@ export function healPlanarAnalyticWireIntersections(face, options = {}) {
         // function's per-iteration closure contexts are only created for candidate pairs, and an
         // on-stack-replaced inner loop does not deoptimize each time it returns to its outer loop.
         for (
-            let secondWire = findNextIntersectingWire(wires, wireBoxes, firstBox, firstWire, firstWire + 1);
+            let secondWire = pairs.nextWire(firstBox, firstWire, firstWire + 1);
             secondWire < wires.length;
-            secondWire = findNextIntersectingWire(wires, wireBoxes, firstBox, firstWire, secondWire + 1)
+            secondWire = pairs.nextWire(firstBox, firstWire, secondWire + 1)
         ) {
             const previousEditCount = editCount
             let modifications = 0
             for (
-                let firstIndex = findNextFirstCandidate(wires[firstWire], wires[secondWire], 0);
+                let firstIndex = nextFirstEdge(firstWire, secondWire, 0);
                 firstIndex < wires[firstWire].length && modifications < 30;
-                firstIndex = findNextFirstCandidate(wires[firstWire], wires[secondWire], firstIndex + 1)
+                firstIndex = nextFirstEdge(firstWire, secondWire, firstIndex + 1)
             ) {
                 const first = wires[firstWire][firstIndex]
                 for (
-                    let secondIndex = findNextIntersectionCandidate(first, wires[secondWire], 0);
+                    let secondIndex = nextSecondEdge(first, firstWire, secondWire, 0);
                     secondIndex < wires[secondWire].length && modifications < 30;
-                    secondIndex = findNextIntersectionCandidate(first, wires[secondWire], secondIndex + 1)
+                    secondIndex = nextSecondEdge(first, firstWire, secondWire, secondIndex + 1)
                 ) {
                     const second = wires[secondWire][secondIndex]
                     const result = intersectPlanarWireEdges(first, second)
@@ -300,8 +301,8 @@ export function healPlanarAnalyticWireIntersections(face, options = {}) {
                 }
             }
             if (editCount !== previousEditCount) {
-                wireBoxes[firstWire] = WireIntersectionBounds.boundPlanarIntersectionWire(wires[firstWire])
-                wireBoxes[secondWire] = WireIntersectionBounds.boundPlanarIntersectionWire(wires[secondWire])
+                pairs.updateBoxes(firstWire, secondWire)
+                searchedEditCount = editCount
             }
         }
     }
@@ -381,6 +382,44 @@ export function healPlanarAnalyticWireIntersections(face, options = {}) {
         wireOrientationHealed: options.correctOrientation !== false,
         planarWireGroups,
         bounds: bounds.map((bound) => ({ ...bound, edges: bound.edges.map(({ geometryTransfer, ...edge }) => edge) }))
+    }
+
+    /**
+     * Finds the next edge of the first wire to intersect, with the boxes of all edits so far.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @param {number} startIndex First edge index to test.
+     * @returns {number} Index of the edge, or the length of the first wire.
+     */
+    function nextFirstEdge(firstWire, secondWire, startIndex) {
+        readEdits(firstWire, secondWire)
+        return pairs.nextFirstEdge(firstWire, secondWire, startIndex)
+    }
+
+    /**
+     * Finds the next edge of the second wire to intersect, with the boxes of all edits so far.
+     * @param {object} first Edge occurrence of the first wire.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @param {number} startIndex First edge index to test.
+     * @returns {number} Index of the edge, or the length of the second wire.
+     */
+    function nextSecondEdge(first, firstWire, secondWire, startIndex) {
+        readEdits(firstWire, secondWire)
+        return pairs.nextSecondEdge(first, secondWire, startIndex)
+    }
+
+    /**
+     * Discards the search data of two wires after a split, a replacement or a cut. Only the current pair can change.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @returns {void}
+     */
+    function readEdits(firstWire, secondWire) {
+        if (searchedEditCount !== editCount) {
+            pairs.changeEdges(firstWire, secondWire)
+            searchedEditCount = editCount
+        }
     }
 
     /**
@@ -564,65 +603,137 @@ export function healPlanarAnalyticWireIntersections(face, options = {}) {
 }
 
 /**
- * Finds the next second wire that intersecting wire repair actually processes against `firstWire`: its
- * box overlaps the first wire box and at least one edge pair passes the cheap edge rejections.
- * @param {object[][]} wires Working wires; read only.
- * @param {Array<{min: number[], max: number[]}|null>} wireBoxes Current UV bounding box construction wire boxes.
- * @param {{min: number[], max: number[]}|null} firstBox First wire box captured before the inner wire loop.
- * @param {number} firstWire Index of the first wire.
- * @param {number} startWire First second-wire index to test.
- * @returns {number} Index of the next second wire with a candidate pair, or `wires.length`.
+ * Finds the edge pairs of different wires that intersecting wire repair has to intersect. It applies the cheap rejections
+ * of the repair: disjoint UV bounding boxes, the same physical edge and a missing working pcurve. These tests only read
+ * their operands, so skipping the rejected pairs changes neither the visited pairs nor their order.
  */
-function findNextIntersectingWire(wires, wireBoxes, firstBox, firstWire, startWire) {
-    for (let secondWire = startWire; secondWire < wires.length; secondWire += 1) {
-        if (WireIntersectionBounds.planarIntersectionBoxesDisjoint(firstBox, wireBoxes[secondWire])) {
-            continue
-        }
-        if (findNextFirstCandidate(wires[firstWire], wires[secondWire], 0) < wires[firstWire].length) {
-            return secondWire
-        }
-    }
-    return wires.length
-}
+class WirePairSearch {
+    #wires
+    #wireBoxes
+    #wireSequence
+    // Sequence of the current edge boxes per wire, created when a pair needs it.
+    #edgeSequences
 
-/**
- * Finds the next first-wire occurrence with at least one candidate pair in `secondWire`.
- * @param {object[]} firstWire Current first-wire occurrences; read only.
- * @param {object[]} secondWire Current second-wire occurrences; read only.
- * @param {number} startIndex First first-wire index to test.
- * @returns {number} Index of the next first-wire occurrence with a candidate, or `firstWire.length`.
- */
-function findNextFirstCandidate(firstWire, secondWire, startIndex) {
-    for (let index = startIndex; index < firstWire.length; index += 1) {
-        if (findNextIntersectionCandidate(firstWire[index], secondWire, 0) < secondWire.length) {
-            return index
-        }
+    /**
+     * Computes the boxes of all wires and their edges.
+     * @param {object[][]} wires Working wires. Their edges receive `intersectionBox`.
+     */
+    constructor(wires) {
+        this.#wires = wires
+        this.#wireBoxes = wires.map(WireIntersectionBounds.boundPlanarIntersectionWire)
+        this.#wireSequence = new BoxSequence(this.#wireBoxes, WireIntersectionBounds.PAIR_GAP)
+        this.#edgeSequences = wires.map(() => null)
     }
-    return firstWire.length
-}
 
-/**
- * Finds the next second-wire occurrence that intersecting wire repair actually intersects with `first`.
- * It applies the loop's cheap rejections in their original order: the same physical edge, a missing
- * working pcurve on either occurrence and disjoint UV bounding boxes. Every test only reads its
- * operands, so skipping the rejected pairs changes neither the visited pairs nor their order.
- * @param {object} first First-wire edge occurrence with `id`, pcurve and `intersectionBox`.
- * @param {object[]} secondWire Current second-wire occurrences; read only.
- * @param {number} startIndex First index to test.
- * @returns {number} Index of the next accepted pair, or `secondWire.length` when no later pair remains.
- */
-function findNextIntersectionCandidate(first, secondWire, startIndex) {
-    for (let index = startIndex; index < secondWire.length; index += 1) {
-        const second = secondWire[index]
-        if (first.id === second.id || !first.pcurve || !second.pcurve) {
-            continue
+    /**
+     * Reads the box of a wire.
+     * @param {number} wire Index of the wire.
+     * @returns {{min: number[], max: number[]}|null} Box from the last complete pass over its edges, or null when an edge has no box.
+     */
+    wireBox(wire) {
+        return this.#wireBoxes[wire]
+    }
+
+    /**
+     * Discards the sequences of a changed pair of wires.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @returns {void}
+     */
+    changeEdges(firstWire, secondWire) {
+        this.#edgeSequences[firstWire] = null
+        this.#edgeSequences[secondWire] = null
+    }
+
+    /**
+     * Computes the boxes of a changed pair again after its last edge pair.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @returns {void}
+     */
+    updateBoxes(firstWire, secondWire) {
+        this.#wireBoxes[firstWire] = WireIntersectionBounds.boundPlanarIntersectionWire(this.#wires[firstWire])
+        this.#wireBoxes[secondWire] = WireIntersectionBounds.boundPlanarIntersectionWire(this.#wires[secondWire])
+        this.#wireSequence = new BoxSequence(this.#wireBoxes, WireIntersectionBounds.PAIR_GAP)
+        this.changeEdges(firstWire, secondWire)
+    }
+
+    /**
+     * Finds the next second wire with at least one edge pair to intersect.
+     * @param {{min: number[], max: number[]}|null} firstBox First wire box captured before the inner wire loop.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} startWire First second-wire index to test.
+     * @returns {number} Index of the wire, or the number of wires when no later pair remains.
+     */
+    nextWire(firstBox, firstWire, startWire) {
+        const count = this.#wires.length
+        for (
+            let secondWire = this.#wireSequence.next(firstBox, startWire);
+            secondWire < count;
+            secondWire = this.#wireSequence.next(firstBox, secondWire + 1)
+        ) {
+            if (this.nextFirstEdge(firstWire, secondWire, 0) < this.#wires[firstWire].length) {
+                return secondWire
+            }
         }
-        if (WireIntersectionBounds.planarIntersectionBoxesDisjoint(first.intersectionBox, second.intersectionBox)) {
-            continue
+        return count
+    }
+
+    /**
+     * Finds the next edge of the first wire that has a pair in the second wire.
+     * @param {number} firstWire Index of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @param {number} startIndex First edge index to test.
+     * @returns {number} Index of the edge, or the length of the first wire.
+     */
+    nextFirstEdge(firstWire, secondWire, startIndex) {
+        const edges = this.#wires[firstWire]
+        const firstSequence = this.#edgeSequence(firstWire)
+        const secondBounds = this.#edgeSequence(secondWire).bounds
+        for (
+            let index = firstSequence.next(secondBounds, startIndex);
+            index < edges.length;
+            index = firstSequence.next(secondBounds, index + 1)
+        ) {
+            if (this.nextSecondEdge(edges[index], secondWire, 0) < this.#wires[secondWire].length) {
+                return index
+            }
+        }
+        return edges.length
+    }
+
+    /**
+     * Finds the next edge of the second wire that forms a pair with an edge of the first wire.
+     * @param {object} first Edge occurrence of the first wire.
+     * @param {number} secondWire Index of the second wire.
+     * @param {number} startIndex First edge index to test.
+     * @returns {number} Index of the edge, or the length of the second wire.
+     */
+    nextSecondEdge(first, secondWire, startIndex) {
+        const edges = this.#wires[secondWire]
+        if (!first.pcurve) {
+            return edges.length
+        }
+        const sequence = this.#edgeSequence(secondWire)
+        let index = sequence.next(first.intersectionBox, startIndex)
+        while (index < edges.length && (first.id === edges[index].id || !edges[index].pcurve)) {
+            index = sequence.next(first.intersectionBox, index + 1)
         }
         return index
     }
-    return secondWire.length
+
+    /**
+     * Gets the current edge boxes of a wire.
+     * @param {number} wire Index of the wire.
+     * @returns {BoxSequence} Boxes in the traversal order of the wire.
+     */
+    #edgeSequence(wire) {
+        this.#edgeSequences[wire] ??= new BoxSequence(
+            this.#wires[wire].map((edge) => edge.intersectionBox),
+            WireIntersectionBounds.PAIR_GAP
+        )
+        return this.#edgeSequences[wire]
+    }
 }
 
 /**

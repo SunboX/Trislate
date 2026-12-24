@@ -378,7 +378,8 @@ export class CircleCellSubgrid {
      */
     #resize(cell, ids, end) {
         const reaches = []
-        for (let i = end - 1; i >= 0 && reaches.length < SIZE_SAMPLE; i--) {
+        const stride = Math.max(1, Math.floor(end / (2 * SIZE_SAMPLE)))
+        for (let i = end - 1; i >= 0; i -= stride) {
             const id = ids[i]
             const values = this.#blocks[id >>> 6]
             const offset = (id & 63) * 4

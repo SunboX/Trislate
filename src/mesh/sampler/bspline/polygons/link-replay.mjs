@@ -767,7 +767,8 @@ export class ReplayLinks {
             ReplayLinks.removeMeshNodeEdge(replayState.nodeLinks, link.firstNode, edgeId)
             ReplayLinks.removeMeshNodeEdge(replayState.nodeLinks, link.lastNode, edgeId)
         }
-        if (Array.isArray(replayState.deletedLinkIds) && !replayState.deletedLinkIds.includes(edgeId)) {
+        // A live link's ID cannot already be in the reuse queue.
+        if (Array.isArray(replayState.deletedLinkIds)) {
             replayState.deletedLinkIds.push(edgeId)
         }
     }
@@ -833,7 +834,7 @@ export class CompactedReplayRemap {
             const lastNode = usedIndices[link.lastNode] === 1 ? remappedIndices[link.lastNode] : undefined
             if (firstNode == null || lastNode == null) {
                 remappedLinks.delete(link.id)
-                if (Array.isArray(replayState.deletedLinkIds) && !replayState.deletedLinkIds.includes(link.id)) {
+                if (Array.isArray(replayState.deletedLinkIds)) {
                     replayState.deletedLinkIds.push(link.id)
                 }
                 continue

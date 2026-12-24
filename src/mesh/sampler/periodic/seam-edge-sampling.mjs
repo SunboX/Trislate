@@ -190,6 +190,10 @@ const PERIOD = 2 * Math.PI
 
 /** Shares face repair wire preparations among circular edges in one physical owner traversal. */
 export class PeriodicOwnerWalk {
+    // Faces whose wires leave no seam open, by the list of wires that all incidences of a face share.
+    static #seamless = new WeakMap()
+    static #SEAMLESS = { anchor: NaN, edgePcurves: () => [] }
+
     /**
      * Starts a scratch table for an uninterrupted read of private STEP owner wires. Topology repair
      * publishes new topology and tolerances between face visits, so each caller discards
@@ -228,6 +232,9 @@ export class PeriodicOwnerWalk {
         if (previous) {
             return previous
         }
+        if (bounds && PeriodicOwnerWalk.#seamless.get(bounds) === owner.surface) {
+            return PeriodicOwnerWalk.#SEAMLESS
+        }
         const ownerFace = {
             id: owner.faceId,
             sameSense: owner.faceSameSense,
@@ -251,6 +258,9 @@ export class PeriodicOwnerWalk {
         })
         if (bounds) {
             preparedOwners?.set(bounds, prepared)
+            if (PeriodicSeam.collectSeamRails(ownerFace, owner.surface).length === 0) {
+                PeriodicOwnerWalk.#seamless.set(bounds, owner.surface)
+            }
         }
         return prepared
     }

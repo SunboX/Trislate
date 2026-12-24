@@ -5,6 +5,8 @@ import { resolvePlanarBsplineBounds } from '../geometry/bspline-bounds.mjs'
 export class WireIntersectionBounds {
     // UV bounding box construction uses linear tolerance on each working pcurve, independently of the source length unit.
     static #INTERSECTION_BOX_GAP = 1e-7
+    // Both boxes of a pair are enlarged.
+    static PAIR_GAP = WireIntersectionBounds.#INTERSECTION_BOX_GAP + WireIntersectionBounds.#INTERSECTION_BOX_GAP
 
     /**
      * Builds the finite 2D curve bounds box for a physical edge on its plane.
@@ -145,6 +147,141 @@ export class WireIntersectionBounds {
 }
 
 const PERIOD = 2 * Math.PI
+
+/**
+ * Finds the boxes of a sequence that come close to another box, in sequence order.
+ *
+ * The edges of a wire and the holes of a face mostly follow each other in space as well. A common box around each run of
+ * the sequence therefore rules out many of its members with one test.
+ */
+export class BoxSequence {
+    // Members of a run, and runs in a run of the next level.
+    static #RUN = 8
+    #gap
+    // Each level stores four bounds per box. The first one has the boxes of the sequence, the next ones have those of the runs.
+    #levels
+
+    /**
+     * Copies the boxes, so that later changes of their owners have no effect.
+     * @param {({min: number[], max: number[]}|null|undefined)[]} boxes Boxes in sequence order. A missing one is close to every box.
+     * @param {number} gap Distance on either axis that two boxes have to exceed to be apart.
+     */
+    constructor(boxes, gap) {
+        let level = new Float64Array(boxes.length * 4)
+        for (let index = 0; index < boxes.length; index += 1) {
+            const box = boxes[index]
+            level[index * 4] = box ? box.min[0] : NaN
+            level[index * 4 + 1] = box ? box.min[1] : NaN
+            level[index * 4 + 2] = box ? box.max[0] : NaN
+            level[index * 4 + 3] = box ? box.max[1] : NaN
+        }
+        this.#gap = gap
+        this.#levels = [level]
+        while (level.length > BoxSequence.#RUN * 4) {
+            level = BoxSequence.#combineRuns(level)
+            this.#levels.push(level)
+        }
+    }
+
+    /**
+     * Counts the boxes.
+     * @returns {number} Length of the sequence.
+     */
+    get length() {
+        return this.#levels[0].length / 4
+    }
+
+    /**
+     * Encloses all boxes.
+     * @returns {{min: number[], max: number[]}} Common box, with NaN on an axis on which a member is unknown.
+     */
+    get bounds() {
+        const bounds = BoxSequence.#combine(this.#levels.at(-1), 0, this.#levels.at(-1).length)
+        return { min: [bounds[0], bounds[1]], max: [bounds[2], bounds[3]] }
+    }
+
+    /**
+     * Finds the next box that is not apart from a given one.
+     * @param {{min: number[], max: number[]}|null|undefined} box Box to compare. A missing one is close to every box.
+     * @param {number} start First index to examine.
+     * @returns {number} Index of the next close box, or the length of the sequence.
+     */
+    next(box, start) {
+        const count = this.length
+        if (!box || start >= count) {
+            return Math.min(start, count)
+        }
+        let index = start
+        while (index < count) {
+            let level = 0
+            let size = 1
+            // A run is examined as a whole only from its first member.
+            while (level + 1 < this.#levels.length && index % (size * BoxSequence.#RUN) === 0) {
+                level += 1
+                size *= BoxSequence.#RUN
+            }
+            while (!this.#isApart(level, index / size, box)) {
+                if (level === 0) {
+                    return index
+                }
+                level -= 1
+                size /= BoxSequence.#RUN
+            }
+            index += size
+        }
+        return count
+    }
+
+    /**
+     * Compares a stored box with a given one. An unknown bound never separates them.
+     * @param {number} level Level of the stored box.
+     * @param {number} position Position in this level.
+     * @param {{min: number[], max: number[]}} box Box to compare.
+     * @returns {boolean} Whether the boxes keep more than the gap on an axis. The members of a run then keep it as well.
+     */
+    #isApart(level, position, box) {
+        const bounds = this.#levels[level]
+        const entry = position * 4
+        return (
+            box.min[0] - bounds[entry + 2] > this.#gap ||
+            bounds[entry] - box.max[0] > this.#gap ||
+            box.min[1] - bounds[entry + 3] > this.#gap ||
+            bounds[entry + 1] - box.max[1] > this.#gap
+        )
+    }
+
+    /**
+     * Creates the next level.
+     * @param {Float64Array} level Bounds of the current level.
+     * @returns {Float64Array} Common bounds of each run of eight.
+     */
+    static #combineRuns(level) {
+        const length = BoxSequence.#RUN * 4
+        const runs = new Float64Array(Math.ceil(level.length / length) * 4)
+        for (let entry = 0, first = 0; first < level.length; entry += 4, first += length) {
+            runs.set(BoxSequence.#combine(level, first, Math.min(first + length, level.length)), entry)
+        }
+        return runs
+    }
+
+    /**
+     * Encloses consecutive boxes of one level.
+     * @param {Float64Array} level Bounds of the level.
+     * @param {number} first Position of the first bound.
+     * @param {number} end Position after the last bound.
+     * @returns {number[]} Two lower and two upper bounds. Math.min and Math.max keep an unknown bound as NaN.
+     */
+    static #combine(level, first, end) {
+        const bounds = [Infinity, Infinity, -Infinity, -Infinity]
+        for (let entry = first; entry < end; entry += 4) {
+            bounds[0] = Math.min(bounds[0], level[entry])
+            bounds[1] = Math.min(bounds[1], level[entry + 1])
+            bounds[2] = Math.max(bounds[2], level[entry + 2])
+            bounds[3] = Math.max(bounds[3], level[entry + 3])
+        }
+        return bounds
+    }
+}
 
 /** Repairs overlapping planar intersection pieces. */
 export class PlanarOverlapRepair {
