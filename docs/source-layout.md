@@ -86,7 +86,8 @@ the module that starts it.
 The [general face mesher](../src/mesh/sampler/general/face-mesher.mjs) covers curved faces that no specialized
 sampler knows. It unrolls the wires into the [parameter plane](../src/mesh/sampler/general/surface-chart.mjs),
 finds the [regions between them](../src/mesh/sampler/general/trimmed-regions.mjs) and divides the triangles
-of each region until they follow the surface.
+of each region until they follow the surface. A closed surface needs a cut to become flat. Where the holes leave no straight line
+free, the [cut leads from hole to hole](../src/mesh/sampler/general/hole-route.mjs).
 The [boundary check](../src/mesh/sampler/general/boundary-check.mjs) compares the open sides of a finished mesh with the
 wires of its face. When a specialized sampler missed a part of the face, the general mesher replaces its mesh.
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.

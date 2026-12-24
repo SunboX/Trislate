@@ -40,6 +40,33 @@
  */
 
 /**
+ * An outline that a cut meets. A cut starts and ends at a ring, or at the same hole in the next period. Every hole between them is divided.
+ * @typedef {object} CutStop
+ * @property {ParameterLoop} loop Outline.
+ * @property {number} enter Index of the node at which the cut arrives.
+ * @property {number} leave Index of the node at which it continues.
+ * @property {number[]} shift Translation of the outline in U and V, a whole number of periods.
+ */
+
+/**
+ * A node of an outline in one of the periods.
+ * @typedef {object} RouteNode
+ * @property {ParameterLoop} loop Outline.
+ * @property {number} index Index of the node.
+ * @property {number[]} shift Translation of the outline in U and V.
+ * @property {number[]} uv Translated parameters of the node.
+ */
+
+/**
+ * A place where a parameter line crosses the side of an outline.
+ * @typedef {object} RouteCrossing
+ * @property {ParameterLoop} loop Outline.
+ * @property {number} side Index of the first node of the side.
+ * @property {number[]} shift Translation of the outline in U and V.
+ * @property {number} position Parameter along the line.
+ */
+
+/**
  * A parameter line that collapses to one point of the surface.
  * @typedef {object} SurfacePole
  * @property {0|1} axis Parameter that is constant on the line.
