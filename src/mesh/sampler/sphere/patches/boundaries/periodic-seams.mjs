@@ -13,7 +13,7 @@ import { TangentialDeflection } from '../../../bspline/rails/tangential-deflecti
 import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../../../sampling/edge-settings.mjs'
 import { BsplineCurve } from '../../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { WorkingPoint } from '../../../geometry/working-point.mjs'
-import { PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
+import { PeriodicOwnerWalk, PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
 import { NumericOrder } from '../../../../../runtime/data-utils.mjs'
 import { AffineTransform } from '../../../../../brep/placement/transforms.mjs'
 import { SphericalTriangles } from '../triangles.mjs'
@@ -809,25 +809,25 @@ export const SPHERICAL_RANGE_COINCIDENCE_TOLERANCE = 1e-7
 export class SphericalCircleOwnerCuts {
     /**
      * Returns a shell assembly sphere owner's interior cut parameters and the created working vertices.
-     * @param {object} owner Owner used by the operation.
-     * @param {unknown} edgeId Edge ID used by the operation.
-     * @param {number[]} domain Admissible parameter range for the operation.
-     * @param {object} settings Meshing settings for the current face or occurrence.
-     * @returns {unknown} Value produced by the current spherical circle owner cuts.
+     * @param {object} owner Spherical owner including face orientation and ordered bounds.
+     * @param {number} edgeId Original shared circle.
+     * @param {number[]} domain Increasing parameter range of the circle.
+     * @param {object} settings Transfer units, precision and owner context.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
+     * @returns {{parameter: number, position: number[]}[]} Cuts strictly inside of the range with their vertices.
      */
-    static resolveOwnerCuts(owner, edgeId, domain, settings) {
-        const cuts = SphericalCircleOwnerCuts.#collectOwnerTransfer(owner, settings, false, edgeId)?.edges.get(edgeId)?.cuts ?? []
-        return cuts.filter(
-            (cut) => cut.parameter > domain[0] + 1e-9 && cut.parameter < domain[1] - 1e-9
-        )
+    static resolveOwnerCuts(owner, edgeId, domain, settings, preparedOwners = null) {
+        const transfer = SphericalCircleOwnerCuts.#collectOwnerTransfer(owner, settings, false, edgeId, preparedOwners)
+        const cuts = transfer?.edges.get(edgeId).cuts ?? []
+        return cuts.filter((cut) => cut.parameter > domain[0] + 1e-9 && cut.parameter < domain[1] - 1e-9)
     }
 
     /**
      * Returns the independently projected and placed pcurve owned by each physical circular child.
-     * @param {object} owner Owner used by the operation.
-     * @param {unknown} edgeId Edge ID used by the operation.
+     * @param {object} owner Spherical owner including face orientation and ordered bounds.
+     * @param {number} edgeId Original shared circle.
      * @param {object} settings Meshing settings for the current face or occurrence.
-     * @returns {unknown} Value produced by the current spherical circle owner pieces.
+     * @returns {object[]} Parts of the circle with their pcurve and its evaluator. Empty when the face has no seam.
      */
     static resolveOwnerPieces(owner, edgeId, settings) {
         const pieces = SphericalCircleOwnerCuts.#collectOwnerTransfer(owner, settings, true, edgeId)?.edges.get(edgeId)?.pieces ?? []
@@ -846,30 +846,63 @@ export class SphericalCircleOwnerCuts {
     }
 
     /**
-     * Projects all wire occurrences with one face-local cache before selecting the requested sphere edges.
-     * @param {object} owner Input owner supplying `faceBoundEdges`, surface, `faceId`.
-     * @param {object} settings Meshing settings for the current face or occurrence.
-     * @param {boolean} includeLater Whether to include later.
-     * @param {null} [selectedEdgeId=null] Selected edge ID used by the operation.
-     * @returns {{ edges: Map<unknown, unknown>, seamRange: number[], pole: number }|null} Owner transfer, or null when unavailable.
+     * Divides the circles of a face around a pole at the seam to this pole.
+     * @param {object} owner Spherical owner including face orientation and ordered bounds.
+     * @param {object} settings Transfer units, precision and owner context.
+     * @param {boolean} includeLater Whether to apply the replacements that the following owners of the circles add.
+     * @param {number|null} [selectedEdgeId=null] Circle to divide, or null for all circles of the face.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
+     * @returns {{
+     *     edges: Map<number, {pieces: object[], cuts: {parameter: number, position: number[]}[]}>, seamRange: number[], pole: number
+     * }|null} Parts and cuts of each circle, both ends of the seam and the latitude of the pole. Null when the face has no such seam.
      */
-    static #collectOwnerTransfer(owner, settings, includeLater, selectedEdgeId = null) {
+    static #collectOwnerTransfer(owner, settings, includeLater, selectedEdgeId = null, preparedOwners = null) {
         const edges = owner.faceBoundEdges?.[0]
         if (owner.surface?.type !== 'sphere' || owner.faceBoundEdges?.length !== 1 || !edges?.length) {
             return null
         }
-        if (edges.some((edge) => edge.curveType !== 'CIRCLE')) {
+        const { surface, representationPrecision } = owner
+        const wire = PeriodicOwnerWalk.derive('sphere circles', owner, settings, preparedOwners, (face, faceSettings) =>
+            SphericalCircleOwnerCuts.#projectWire({ ...face, representationPrecision }, surface, faceSettings)
+        )
+        if (!wire) {
             return null
         }
-        const surface = owner.surface
-        const face = {
-            id: owner.faceId,
-            sameSense: owner.faceSameSense,
-            representationPrecision: owner.representationPrecision,
-            bounds: [{ edges, sameSense: owner.faceBoundSameSenses?.[0] !== false }]
+        const { chainsByEdge, seamRange, pole } = wire
+        const result = new Map()
+        for (const edgeId of selectedEdgeId === null ? chainsByEdge.keys() : [selectedEdgeId]) {
+            const record = { pieces: [], cuts: [] }
+            for (const { edge, chain } of chainsByEdge.get(edgeId) ?? []) {
+                let later = null
+                if (includeLater) {
+                    const curve = AnalyticGeometry.describeCurve(edge.curve)
+                    later = SphericalCircleTransfer.resolveLaterSphericalCircleReplacements(edge, curve, owner.faceId, settings)
+                }
+                const physical = resolveSphericalCircleIntervals(chain, seamRange[0], surface, settings, later)
+                record.pieces.push(...physical.pieces)
+                for (const { parameter } of physical.intersections) {
+                    record.cuts.push({ parameter, position: physical.positions.get(parameter) })
+                }
+            }
+            result.set(edgeId, record)
         }
-        const transfer = resolveFaceRepairSettings(face, settings)
-        const wire = SphericalCircleTransfer.buildProjectedSphericalCircleWire(face, surface, transfer)
+        return { edges: result, seamRange, pole }
+    }
+
+    /**
+     * Projects all circles of a wire with one endpoint cache. Each circle depends on the preceding ones, so no edge can do this alone.
+     * @param {object} face Face with one wire.
+     * @param {object} surface Spherical support.
+     * @param {object} settings Transfer units, precision and owner context.
+     * @returns {{chainsByEdge: Map<number, {edge: object, chain: object[]}[]>, seamRange: number[], pole: number}|null} Projected circles
+     *     by the identity of their edge, both ends of the seam and the latitude of the pole. Null for a wire with other curves, and
+     *     when the wire does not lead around a pole.
+     */
+    static #projectWire(face, surface, settings) {
+        if (face.bounds[0].edges.some((edge) => edge.curveType !== 'CIRCLE')) {
+            return null
+        }
+        const wire = SphericalCircleTransfer.buildProjectedSphericalCircleWire(face, surface, resolveFaceRepairSettings(face, settings))
         if (!wire) {
             return null
         }
@@ -878,25 +911,11 @@ export class SphericalCircleOwnerCuts {
             return null
         }
         const endpoints = wire.working.map((chain) => chain[0].projectedUvEvaluator.evaluateRaw(chain.at(-1).parameter)[0])
-        const seamRange = SphericalPoleSeam.resolveWirePoleSeamRange(endpoints)
-        const result = new Map()
-        for (const [index, chain] of wire.chains.entries()) {
-            const edge = wire.face.bounds[0].edges[index]
-            if (selectedEdgeId !== null && edge.id !== selectedEdgeId) {
-                continue
-            }
-            const later = includeLater ? SphericalCircleTransfer.resolveLaterSphericalCircleReplacements(edge, AnalyticGeometry.describeCurve(edge.curve), face.id, settings) : null
-            const physical = resolveSphericalCircleIntervals(chain, seamRange[0], surface, transfer, later)
-            let record = result.get(edge.id)
-            if (!record) {
-                record = { pieces: [], cuts: [] }
-                result.set(edge.id, record)
-            }
-            record.pieces.push(...physical.pieces)
-            for (const { parameter } of physical.intersections) {
-                record.cuts.push({ parameter, position: physical.positions.get(parameter) })
-            }
+        const entries = wire.chains.map((chain, index) => ({ edge: wire.face.bounds[0].edges[index], chain }))
+        return {
+            chainsByEdge: Map.groupBy(entries, ({ edge }) => edge.id),
+            seamRange: SphericalPoleSeam.resolveWirePoleSeamRange(endpoints),
+            pole: (Math.sign(winding) * Math.PI) / 2
         }
-        return { edges: result, seamRange, pole: Math.sign(winding) * Math.PI / 2 }
     }
 }

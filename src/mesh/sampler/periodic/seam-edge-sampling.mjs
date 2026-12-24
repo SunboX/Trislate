@@ -219,6 +219,51 @@ export class PeriodicOwnerWalk {
     }
 
     /**
+     * Describes the face of an owner.
+     * @param {object} owner Owner record with the orientation and the ordered wires of its face.
+     * @returns {{id: number, sameSense: boolean, bounds: {edges: object[], sameSense: boolean}[]}} Face with its ordered wires.
+     */
+    static describeFace(owner) {
+        return {
+            id: owner.faceId,
+            sameSense: owner.faceSameSense,
+            bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] !== false }))
+        }
+    }
+
+    /**
+     * Returns what the current walk or an earlier visit has derived from the wires of an owner, or derives it. All edges of the face ask
+     * for the same.
+     * @template T
+     * @param {string} kind Name of the derived value.
+     * @param {object} owner Owner record with the orientation and the ordered wires of its face.
+     * @param {object} settings Transfer units and projection settings.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} preparedOwners Values that the current walk has derived, by the wires of a
+     *     face. Nothing changes the wires before its end.
+     * @param {function(object, object): T} derive Derives the value from the face and the settings that it receives.
+     * @returns {T} Shared value, which the callers only read.
+     */
+    static derive(kind, owner, settings, preparedOwners, derive) {
+        const { surface, faceBoundEdges } = owner
+        const walked = preparedOwners?.get(faceBoundEdges)
+        if (walked?.has(kind)) {
+            return walked.get(kind)
+        }
+        const face = PeriodicOwnerWalk.describeFace(owner)
+        const context = [face.id, face.sameSense !== false, owner.representationPrecision]
+        for (const { edges, sameSense } of face.bounds) {
+            context.push(edges.length, sameSense)
+        }
+        const derived = RepeatedWire.resolve(kind, surface, faceBoundEdges, context, settings, (faceSettings) => derive(face, faceSettings))
+        if (walked) {
+            walked.set(kind, derived)
+        } else {
+            preparedOwners?.set(faceBoundEdges, new Map([[kind, derived]]))
+        }
+        return derived
+    }
+
+    /**
      * Reads the wires of this physical owner at its current transfer revision, in working units.
      * @param {object} owner Incident cylindrical or conical face from the owner map.
      * @param {number} period Surface U period.
@@ -481,8 +526,7 @@ export class PeriodicCircleSeam {
             const owner = owners[ownerIndex]
             stages?.push({ faceId: owner.faceId, start: cuts.length })
             if (owner.surface?.type === 'sphere') {
-                RepeatedWire.markOpenRead()
-                for (const sample of SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], settings)) {
+                for (const sample of SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], settings, preparedOwners)) {
                     if (cuts.some((cut) => Math.abs(cut - sample.parameter) <= 1e-9)) {
                         continue
                     }
@@ -492,8 +536,18 @@ export class PeriodicCircleSeam {
                 continue
             }
             if (owner.surface?.type === 'torus') {
-                PeriodicCircleSeam.#collectToroidalMeridianCuts(owner, edge, settings, first, last, cuts, seamVertices)
-                for (const { parameter, position } of resolveToroidalCircleOwnerCutSamples(owner, edge.id, [first, last], settings)) {
+                for (const { parameter, vertex } of TorusMeridianPcurveContext.listPartEnds(owner, edge.id, settings, preparedOwners)) {
+                    if (parameter <= first + 1e-9 || parameter >= last - 1e-9 || cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
+                        continue
+                    }
+                    cuts.push(parameter)
+                    // Edge splitting already created this physical vertex before edge range copy
+                    // and wire coefficient shifts. Reuse its transferred XYZ rather
+                    // than evaluating the final pcurve again in source units.
+                    seamVertices.set(parameter, WorkingPoint.copy(vertex, vertex.slice()))
+                }
+                const samples = resolveToroidalCircleOwnerCutSamples(owner, edge.id, [first, last], settings, preparedOwners)
+                for (const { parameter, position } of samples) {
                     if (cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
                         continue
                     }
@@ -570,45 +624,6 @@ export class PeriodicCircleSeam {
             result.stages = stages.map((stage, index) => ({ faceId: stage.faceId, cuts: cuts.slice(stage.start, stages[index + 1]?.start) }))
         }
         return result
-    }
-
-    /**
-     * Retains shell assembly's physical meridian replacements on every shared circle owner.
-     * Plane caps and neighboring surfaces tessellate the same replacement edges as the torus.
-     * @param {object} owner Toroidal owner topology.
-     * @param {object} edge Original shared edge.
-     * @param {object} settings Transfer and owner settings.
-     * @param {number} first Original circle lower parameter.
-     * @param {number} last Original circle upper parameter.
-     * @param {number[]} cuts Collected interior split parameters.
-     * @param {Map<number, number[]>} seamVertices Physical split vertices.
-     * @returns {void}
-     * @private
-     */
-    static #collectToroidalMeridianCuts(owner, edge, settings, first, last, cuts, seamVertices) {
-        const face = {
-            id: owner.faceId,
-            sameSense: owner.faceSameSense,
-            bounds: (owner.faceBoundEdges ?? []).map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] !== false }))
-        }
-        const placement = TorusMeridianPcurveContext.buildToroidalMeridianPcurveContext(face, owner.surface, settings)
-        for (const entry of placement?.context.entries ?? []) {
-            if (entry.sourceEdge.id !== edge.id) {
-                continue
-            }
-            for (const [index, parameter] of entry.domain.entries()) {
-                if (parameter <= first + 1e-9 || parameter >= last - 1e-9 || cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
-                    continue
-                }
-                cuts.push(parameter)
-                // Edge splitting already created this physical vertex before edge range copy
-                // and wire coefficient shifts. Reuse its transferred XYZ rather
-                // than evaluating the final pcurve again in source units.
-                const reversed = entry.edge.curveMatchesEdgeOrientation === false
-                const vertex = index === Number(reversed) ? entry.edge.start : entry.edge.end
-                seamVertices.set(parameter, WorkingPoint.copy(vertex, vertex.slice()))
-            }
-        }
     }
 
     /**

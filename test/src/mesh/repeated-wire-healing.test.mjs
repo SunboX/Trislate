@@ -71,7 +71,7 @@ test('a repeated repair returns its result and leaves the endpoint UVs of a new 
     withPrivateSupport((surface) => {
         const setup = buildRepair()
         /** Requests the repair with the inputs currently held by the setup. */
-        const request = () => RepeatedWire.resolve('wire', surface, [setup.edge], [4, NaN], setup.settings, setup.repair)
+        const request = () => RepeatedWire.resolve('wire', surface, [[setup.edge]], [4, NaN], setup.settings, setup.repair)
         const first = request()
         const left = setup.continuation.endpointUvs
         assert.deepEqual(left, [
@@ -90,11 +90,69 @@ test('a repeated repair returns its result and leaves the endpoint UVs of a new 
         assert.deepEqual(setup.continuation.endpointUvs, left)
         // NaN is an equal scalar input, while the other kind and an additional edge are different repairs.
         setup.continuation.endpointUvs = [[0, 1], null]
-        RepeatedWire.resolve('other', surface, [setup.edge], [4, NaN], setup.settings, setup.repair)
+        RepeatedWire.resolve('other', surface, [[setup.edge]], [4, NaN], setup.settings, setup.repair)
         assert.equal(setup.runs, 3)
         setup.continuation.endpointUvs = [[0, 1], null]
-        RepeatedWire.resolve('wire', surface, [setup.edge, { ...setup.edge }], [4, NaN], setup.settings, setup.repair)
+        RepeatedWire.resolve('wire', surface, [[setup.edge, { ...setup.edge }]], [4, NaN], setup.settings, setup.repair)
         assert.equal(setup.runs, 4)
+    })
+})
+
+test('a repair of several wires depends on their edges and on the wire of each edge', () => {
+    withPrivateSupport((surface) => {
+        const setup = buildRepair()
+        const other = { ...setup.edge, id: 9 }
+        /**
+         * Requests the repair of some wires after the same projections.
+         * @param {object[][]} wires Edges of every wire.
+         * @returns {object} Result of the repair.
+         */
+        const request = (wires) => {
+            setup.continuation.endpointUvs = [[0, 1], null]
+            return RepeatedWire.resolve('face', surface, wires, [], setup.settings, setup.repair)
+        }
+        const together = request([[setup.edge, other]])
+        const separate = request([[setup.edge], [other]])
+        assert.equal(setup.runs, 2)
+        request([[other], [setup.edge]])
+        assert.equal(setup.runs, 3)
+        assert.equal(request([[setup.edge, other]]), together)
+        assert.equal(request([[setup.edge], [other]]), separate)
+        assert.equal(setup.runs, 3)
+    })
+})
+
+test('the edges of a long wire are compared once after the repair of the topology', () => {
+    withPrivateSupport((surface) => {
+        const setup = buildRepair()
+        let reads = 0
+        const wire = Array.from({ length: 50 }, (unused, index) => ({
+            ...setup.edge,
+            id: 100 + index,
+            /**
+             * Counts how often the edge is read.
+             * @returns {number[]} Start vertex.
+             */
+            get start() {
+                reads += 1
+                return setup.edge.start
+            }
+        }))
+        /** Requests the repair of the wire after the same projections, as each of its edges does. */
+        const request = () => {
+            setup.continuation.endpointUvs = [[0, 1], null]
+            RepeatedWire.resolve('wire', surface, [wire], [], setup.settings, setup.repair)
+        }
+        request()
+        reads = 0
+        request()
+        assert.ok(reads >= wire.length, `${reads} reads before`)
+        StepMeshingScope.completeTopology()
+        request()
+        reads = 0
+        request()
+        assert.equal(reads, 0)
+        assert.equal(setup.runs, 1)
     })
 })
 
@@ -174,7 +232,7 @@ test('every changed repair input requires a new repair', () => {
         withPrivateSupport((surface) => {
             const setup = buildRepair()
             /** Requests the repair from the initial continuation values. */
-            const request = () => RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, setup.repair)
+            const request = () => RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, setup.repair)
             request()
             setup.continuation.endpointUvs = [[0, 1], null]
             request()
@@ -190,10 +248,10 @@ test('every changed repair input requires a new repair', () => {
 test('edge polygons and exact projection caches do not separate equal repairs', () => {
     withPrivateSupport((surface) => {
         const setup = buildRepair()
-        RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, setup.repair)
+        RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, setup.repair)
         setup.continuation.endpointUvs = [[0, 1], null]
         const settings = { ...setup.settings, edgePointOverrides: new Map(), stepEdgeParameterCache: new Map() }
-        RepeatedWire.resolve('wire', surface, [setup.edge], [], settings, setup.repair)
+        RepeatedWire.resolve('wire', surface, [[setup.edge]], [], settings, setup.repair)
         assert.equal(setup.runs, 1)
     })
 })
@@ -208,17 +266,17 @@ test('a repair receives the transfer settings only and is shared between meshing
             return setup.repair()
         }
         const meshing = { linearDeflection: 0.1, occurrenceLinearDeflection: 0.2, supportTransform: [[1]], owningFace: {} }
-        const first = RepeatedWire.resolve('wire', surface, [setup.edge], [], { ...meshing, ...setup.settings }, repair)
+        const first = RepeatedWire.resolve('wire', surface, [[setup.edge]], [], { ...meshing, ...setup.settings }, repair)
         assert.deepEqual(received, [setup.settings])
         assert.equal(received[0].edgeOwnerSamplingInputs, setup.settings.edgeOwnerSamplingInputs)
 
         setup.continuation.endpointUvs = [[0, 1], null]
         const other = { ...setup.settings, linearDeflection: 0.3, supportTransform: [[2]] }
-        assert.equal(RepeatedWire.resolve('wire', surface, [setup.edge], [], other, repair), first)
+        assert.equal(RepeatedWire.resolve('wire', surface, [[setup.edge]], [], other, repair), first)
         assert.equal(received.length, 1)
 
         // A repair that cannot be compared is an ordinary call with the settings of its caller.
-        RepeatedWire.resolve('wire', { ...surface }, [setup.edge], [], other, repair)
+        RepeatedWire.resolve('wire', { ...surface }, [[setup.edge]], [], other, repair)
         assert.equal(received[1], other)
     })
 })
@@ -230,7 +288,7 @@ test('registering the scaled vertex coordinates keeps a repair shared', () => {
         /** Requests the repair from the initial continuation values. */
         const request = () => {
             setup.continuation.endpointUvs = [[0, 1], null]
-            RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, setup.repair)
+            RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, setup.repair)
         }
         request()
         WorkingPoint.retain(
@@ -261,7 +319,7 @@ test('endpoint UVs replaced before they are read are no input of a repair', () =
             return continuation.endpointUvs[0][0]
         }
         /** Requests the projecting repair. */
-        const request = () => RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, project)
+        const request = () => RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, project)
         request()
         for (const endpointUvs of [
             [[7, 7], null],
@@ -311,7 +369,7 @@ test('a predecessor projected by the first repair counts as found', () => {
             return predecessor.endpointUvs[0][1]
         }
         /** Requests the repair. */
-        const request = () => RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, repair)
+        const request = () => RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, repair)
         assert.equal(request(), 5)
         assert.equal(request(), 5)
         assert.deepEqual(runs, { repair: 1, projection: 1 })
@@ -347,8 +405,8 @@ test('a first projection that fails or changes another occurrence is not repeate
                 }
                 RepeatedWire.endPreparation(predecessor, enclosing)
             }
-            RepeatedWire.resolve(`wire-${changesOther}`, surface, [setup.edge], [], setup.settings, repair)
-            RepeatedWire.resolve(`wire-${changesOther}`, surface, [setup.edge], [], setup.settings, repair)
+            RepeatedWire.resolve(`wire-${changesOther}`, surface, [[setup.edge]], [], setup.settings, repair)
+            RepeatedWire.resolve(`wire-${changesOther}`, surface, [[setup.edge]], [], setup.settings, repair)
             assert.equal(runs, 2)
         }
     })
@@ -369,7 +427,7 @@ test('first projections, open reads and foreign supports are repaired on every r
             ]
         }
         /** Requests the projecting repair. */
-        const request = () => RepeatedWire.resolve('first', surface, [setup.edge], [], setup.settings, project)
+        const request = () => RepeatedWire.resolve('first', surface, [[setup.edge]], [], setup.settings, project)
         request()
         request()
         assert.equal(runs, 2)
@@ -381,15 +439,15 @@ test('first projections, open reads and foreign supports are repaired on every r
             runs += 1
             RepeatedWire.markOpenRead()
         }
-        RepeatedWire.resolve('open', surface, [setup.edge], [], setup.settings, open)
-        RepeatedWire.resolve('open', surface, [setup.edge], [], setup.settings, open)
+        RepeatedWire.resolve('open', surface, [[setup.edge]], [], setup.settings, open)
+        RepeatedWire.resolve('open', surface, [[setup.edge]], [], setup.settings, open)
         assert.equal(runs, 4)
 
         // A caller-owned support has no private import state, and a wire without edges has no identity.
-        RepeatedWire.resolve('first', { ...surface }, [setup.edge], [], setup.settings, project)
-        RepeatedWire.resolve('first', { ...surface }, [setup.edge], [], setup.settings, project)
-        RepeatedWire.resolve('first', surface, [], [], setup.settings, project)
-        RepeatedWire.resolve('first', surface, [], [], setup.settings, project)
+        RepeatedWire.resolve('first', { ...surface }, [[setup.edge]], [], setup.settings, project)
+        RepeatedWire.resolve('first', { ...surface }, [[setup.edge]], [], setup.settings, project)
+        RepeatedWire.resolve('first', surface, [[]], [], setup.settings, project)
+        RepeatedWire.resolve('first', surface, [[]], [], setup.settings, project)
         assert.equal(runs, 8)
     })
 })
@@ -401,10 +459,10 @@ test('an outer repair depends on everything its nested repairs read', () => {
         let outerRuns = 0
         /** Heals the predecessor with the outer face on the healing path. */
         const request = () =>
-            RepeatedWire.resolve('outer', surface, [outerEdge], [], setup.settings, () => {
+            RepeatedWire.resolve('outer', surface, [[outerEdge]], [], setup.settings, () => {
                 outerRuns += 1
                 const settings = { ...setup.settings, activeHealingFaceIds: new Set([4]) }
-                return RepeatedWire.resolve('inner', surface, [setup.edge], [], settings, () => {
+                return RepeatedWire.resolve('inner', surface, [[setup.edge]], [], settings, () => {
                     // The answer for the calling face follows from the call, the other one from the outer path.
                     assert.equal(RepeatedWire.isHealing(settings, 4), true)
                     assert.equal(RepeatedWire.isHealing(settings, 5), false)
@@ -445,8 +503,8 @@ test('a failed repair propagates its exception and retains nothing', () => {
         const fail = () => {
             throw new RangeError('projection')
         }
-        assert.throws(() => RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, fail), RangeError)
-        RepeatedWire.resolve('wire', surface, [setup.edge], [], setup.settings, setup.repair)
+        assert.throws(() => RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, fail), RangeError)
+        RepeatedWire.resolve('wire', surface, [[setup.edge]], [], setup.settings, setup.repair)
         assert.equal(setup.runs, 1)
     })
 })
@@ -521,7 +579,7 @@ test('complete imports equal a reference that repairs every requested wire again
                     return result
                 }
                 const actual = await ReadStepFile(bytes, parameters)
-                RepeatedWire.resolve = (kind, surface, edges, context, settings, repair) => repair(settings)
+                RepeatedWire.resolve = (kind, surface, wires, context, settings, repair) => repair(settings)
                 const expected = await ReadStepFile(bytes, parameters)
                 assert.equal(actual.success, true)
                 assert.deepStrictEqual(actual, expected)

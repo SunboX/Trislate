@@ -421,6 +421,70 @@ export class NumericOrder {
     }
 }
 
+/** Keeps the values of a periodic scale, such as angles, in their order around the period to find the closest ones. */
+export class PeriodicOrder {
+    /** @type {Float64Array} Values in ascending order, moved into the first period. */
+    #places
+    /** @type {number[]} Index of each of them in the original list. */
+    #indexes
+    #period
+
+    /**
+     * Sorts the values.
+     * @param {number[]} values Finite values in any period.
+     * @param {number} period Positive length of the period.
+     */
+    constructor(values, period) {
+        this.#period = period
+        const wrapped = values.map((value) => this.#wrap(value))
+        this.#indexes = [...wrapped.keys()].sort((first, second) => wrapped[first] - wrapped[second])
+        this.#places = Float64Array.from(this.#indexes, (index) => wrapped[index])
+    }
+
+    /**
+     * Visits all values from the closest to the farthest. Several values at the same distance come in any order.
+     * @param {number} value Place in any period from which the distances are measured.
+     * @yields {{index: number, distance: number}} Index in the original list, and the shorter way to it around the period.
+     */
+    *listClosest(value) {
+        const places = this.#places
+        const count = places.length
+        const place = this.#wrap(value)
+        let above = 0
+        for (let limit = count; above < limit;) {
+            const middle = (above + limit) >>> 1
+            if (places[middle] < place) {
+                above = middle + 1
+            } else {
+                limit = middle
+            }
+        }
+        let below = above - 1
+        for (let visited = 0; visited < count; visited += 1) {
+            // Both walks go on in the neighboring period when they reach an end of the list.
+            const belowGap = below >= 0 ? place - places[below] : place - places[below + count] + this.#period
+            const aboveGap = above < count ? places[above] - place : places[above - count] - place + this.#period
+            if (belowGap < aboveGap) {
+                yield { index: this.#indexes[(below + count) % count], distance: belowGap }
+                below -= 1
+            } else {
+                yield { index: this.#indexes[above % count], distance: aboveGap }
+                above += 1
+            }
+        }
+    }
+
+    /**
+     * Moves a value into the first period.
+     * @param {number} value Value in any period.
+     * @returns {number} Equivalent value from 0 up to the period.
+     */
+    #wrap(value) {
+        const wrapped = value % this.#period
+        return wrapped < 0 ? wrapped + this.#period : wrapped
+    }
+}
+
 /** Compares data that one importer run owns, without encoding it. */
 export class PlainData {
     /**

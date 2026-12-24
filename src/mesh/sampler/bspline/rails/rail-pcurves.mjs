@@ -199,6 +199,33 @@ export function evaluateProjectionCurveEndpoints(curve, domain, scale, workingPa
 
 /** Matches stored pcurve owners by support and oriented edge occurrence. */
 export class StoredPcurveOwner {
+    // Edges by identity for each list of face bounds. The owner map holds these lists unchanged for the whole mesh build.
+    static #edgesByBounds = new WeakMap()
+
+    /**
+     * Finds the first edge of a face which has the identity of another edge and passes a test.
+     * A search through all edges of the face would make each walk along a long border quadratic, so they are grouped once.
+     * @param {(object[]|null)[]|null|undefined} bounds Edge occurrences of each wire.
+     * @param {object} edge Edge whose identity is searched.
+     * @param {(candidate: object) => boolean} matches Test of an occurrence with this identity.
+     * @returns {object|undefined} First matching occurrence in wire order.
+     * @internal
+     */
+    static findOccurrence(bounds, edge, matches) {
+        if (!bounds) {
+            return undefined
+        }
+        let edgesById = StoredPcurveOwner.#edgesByBounds.get(bounds)
+        if (!edgesById) {
+            edgesById = Map.groupBy(
+                bounds.flatMap((edges) => edges ?? []),
+                (candidate) => candidate?.id
+            )
+            StoredPcurveOwner.#edgesByBounds.set(bounds, edgesById)
+        }
+        return edgesById.get(edge?.id)?.find(matches)
+    }
+
     /**
      * Finds the face-owner record containing one exact oriented-edge occurrence.
      *
@@ -212,7 +239,7 @@ export class StoredPcurveOwner {
         // Prefer the exact occurrence before the structural fallback. One edge can have the same
         // orientation on both owning faces while still requiring a separate surface-local UV cache.
         for (const owner of ownerMap.get(edge?.id) ?? []) {
-            if ((owner?.faceBoundEdges ?? []).some((boundEdges) => (boundEdges ?? []).some((candidate) => candidate === edge))) {
+            if (StoredPcurveOwner.findOccurrence(owner?.faceBoundEdges, edge, (candidate) => candidate === edge)) {
                 return owner
             }
         }
@@ -220,10 +247,10 @@ export class StoredPcurveOwner {
         for (const owner of ownerMap.get(edge?.id) ?? []) {
             if (
                 (!surface || StoredPcurveOwner.surfacesMatchExactly(owner?.surface, surface)) &&
-                (owner?.faceBoundEdges ?? []).some((boundEdges) =>
-                    (boundEdges ?? []).some(
-                        (candidate) => candidate === edge || StoredPcurveOwner.orientedEdgeOccurrencesMatch(candidate, edge)
-                    )
+                StoredPcurveOwner.findOccurrence(
+                    owner?.faceBoundEdges,
+                    edge,
+                    (candidate) => candidate === edge || StoredPcurveOwner.orientedEdgeOccurrencesMatch(candidate, edge)
                 )
             ) {
                 return owner

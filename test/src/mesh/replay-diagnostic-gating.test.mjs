@@ -32,7 +32,7 @@ for (const boundaryCount of [12, 47, 210]) {
             assert.deepEqual([...quiet.replayState[key]], [...traced.replayState[key]], key)
         }
         assert.deepEqual(quiet.replayState.triangles.computedEntries(), traced.replayState.triangles.computedEntries())
-        assert.deepEqual(quiet.replayState.deletedLinkIds, traced.replayState.deletedLinkIds)
+        assert.deepEqual([...quiet.replayState.deletedLinkIds], [...traced.replayState.deletedLinkIds])
         assert.deepEqual(quiet.replayState.computedCircleSelection.cells, traced.replayState.computedCircleSelection.cells)
         assert.deepEqual(quiet.replayState.computedCircleSelection.circles, traced.replayState.computedCircleSelection.circles)
     })

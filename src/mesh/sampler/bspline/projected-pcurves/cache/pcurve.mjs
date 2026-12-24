@@ -1,4 +1,4 @@
-import { hasDiagnosticFlag, createExactDataTupleKey } from '../../../../../runtime/data-utils.mjs'
+import { createExactDataTupleKey } from '../../../../../runtime/data-utils.mjs'
 import { generatedWirePcurveCopies, PcurveCopyFactory } from '../straight-pcurve.mjs'
 import { InterpolationFactorInputs, PcurveRetentionCache } from './pcurve-retention.mjs'
 import { BsplineEvaluationTrace } from '../../../../../brep/surfaces/bspline/evaluation/surface-evaluation-polynomials.mjs'
@@ -931,7 +931,7 @@ export class PcurveCache {
      * @returns {boolean} Whether tracing is active.
      */
     static #hasProjectionTracing() {
-        return hasDiagnosticFlag('TRACE_CAD_')
+        return StepMeshingScope.isTracing('TRACE_CAD_')
     }
 
     /**

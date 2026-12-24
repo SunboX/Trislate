@@ -91,6 +91,8 @@ test('transferred circle projections own their coefficients and retain exact ord
                 const ordinary = settings()
                 project(curve, surface, 0, 1, ordinary)
                 process.env.TRACE_CAD_SPHERICAL_LINE_FIT = '1'
+                // The importer looks at the environment again after each callback that could have set a flag.
+                StepMeshingScope.observeDiagnosticEnvironment()
                 let calls = 0
                 console.error = () => calls++
                 project(curve, surface, 0, 1, settings())
@@ -153,10 +155,12 @@ test('a shared circular edge retains the reference child pcurves after its heali
         const owners = EdgePointAccess.buildEdgeOwnerSamplingInputs(faces)
         const incident = owners.get(31)
         const sphere = incident.find((owner) => owner.surface.type === 'sphere')
-        const current = { ...inputs, edgeOwnerSamplingInputs: owners }
+        // Each import lists the faces of an edge once. The two files name the sphere last and first.
+        const imports = [incident[0] === sphere ? incident.toReversed() : incident]
+        imports.push(imports[0].toReversed())
+        const settingsByOrder = imports.map((faces) => ({ ...inputs, edgeOwnerSamplingInputs: new Map(owners).set(31, faces) }))
         for (const order of [0, 1, 0, 1]) {
-            if ((incident[0] === sphere) !== Boolean(order)) incident.reverse()
-            const pieces = SphericalCircleOwnerCuts.resolveOwnerPieces(sphere, sphere.edge.id, current)
+            const pieces = SphericalCircleOwnerCuts.resolveOwnerPieces(sphere, sphere.edge.id, settingsByOrder[order])
             assert.equal(pieces.length, referenceEdges[order].length)
             assert.ok(pieces.length > 1)
             for (const { domain, pcurve } of pieces) {

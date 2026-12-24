@@ -53,7 +53,7 @@ for (const boundary of [
             assert.deepEqual(owned.replayOutcomes, copied.replayOutcomes)
             assert.deepEqual([...owned.replayState.links], [...copied.replayState.links])
             assert.deepEqual([...owned.replayState.triangles], [...copied.replayState.triangles])
-            assert.deepEqual(owned.replayState.deletedLinkIds, copied.replayState.deletedLinkIds)
+            assert.deepEqual([...owned.replayState.deletedLinkIds], [...copied.replayState.deletedLinkIds])
             assert.deepEqual(owned.replayState.computedCircleSelection.cells, copied.replayState.computedCircleSelection.cells)
             assert.deepEqual(owned.replayState.computedCircleSelection.circles, copied.replayState.computedCircleSelection.circles)
         }

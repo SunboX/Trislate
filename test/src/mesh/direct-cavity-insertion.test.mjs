@@ -80,7 +80,7 @@ function snapshot(state) {
         links: [...state.links].map(([id, link]) => [id, { ...link, triangleIds: [...link.triangleIds] }]),
         computedLinks,
         queue: [...state.deletedLinkIds],
-        retained: state.deletedLinkIds.map((id) => ({ ...state.links.get(id) })),
+        retained: [...state.deletedLinkIds].map((id) => ({ ...state.links.get(id) })),
         nextLinkId: state.nextLinkId,
         nextTriangleId: state.nextTriangleId,
         triangles: [...state.triangles].map(([id, triangle]) => [id, [...triangle.edgeIds], [...triangle.edgeOrientations]]),

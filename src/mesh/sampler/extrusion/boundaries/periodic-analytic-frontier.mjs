@@ -19,6 +19,28 @@ export class PeriodicExtrusionBoundary {
     }
 
     /**
+     * Inserts one unique split strictly inside a source parameter interval.
+     *
+     * @param {number[]} parameters Mutable sorted split list.
+     * @param {number} parameter Candidate split.
+     * @param {number[]} range Source interval.
+     * @returns {void}
+     * @internal
+     */
+    static insertInteriorParameter(parameters, parameter, range) {
+        if (
+            !Number.isFinite(parameter) ||
+            parameter <= range[0] + 1e-9 ||
+            parameter >= range[1] - 1e-9 ||
+            parameters.some((candidate) => Math.abs(candidate - parameter) <= 1e-9)
+        ) {
+            return
+        }
+        parameters.push(parameter)
+        parameters.sort((first, second) => first - second)
+    }
+
+    /**
      * Creates an allocator that retains curve-processing order while reusing shared vertices.
      *
      * @param {{position: number[], uv: number[]}[]} boundaryLoop Mutable allocated boundary list.

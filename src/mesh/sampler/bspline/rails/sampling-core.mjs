@@ -616,9 +616,11 @@ export class BsplineRailSampling {
             return state
         }
 
-        const ownerOccurrence = (owner?.facePcurveTransferBoundEdges ?? owner?.faceBoundEdges ?? [])
-            .flatMap((boundEdges) => boundEdges ?? [])
-            .find((candidate) => candidate === edge || StoredPcurveOwner.orientedEdgeOccurrencesMatch(candidate, edge))
+        const ownerOccurrence = StoredPcurveOwner.findOccurrence(
+            owner.facePcurveTransferBoundEdges ?? owner.faceBoundEdges,
+            edge,
+            (candidate) => candidate === edge || StoredPcurveOwner.orientedEdgeOccurrencesMatch(candidate, edge)
+        )
         if (ownerOccurrence && !states.has(ownerOccurrence)) {
             BsplineRailSampling.#populateStoredPcurveProjectionWalkStates(owner, settings, states)
         }

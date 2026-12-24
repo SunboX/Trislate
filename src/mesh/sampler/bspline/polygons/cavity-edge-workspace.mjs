@@ -225,16 +225,6 @@ export class CavityEdges {
     }
 
     /**
-     * Checks membership of a link given as the signed info an element stores.
-     * @param {number} info Nonzero signed link ID.
-     * @returns {boolean} Whether the link is bound, in either orientation.
-     */
-    hasInfo(info) {
-        const key = info > 0 ? info : -info
-        return this.#large === null ? this.#slots[key] > 0 : this.#large.has(key)
-    }
-
-    /**
      * Toggles membership and reports whether the physical link became internal.
      * @param {unknown} key Physical link ID, or the original key of a caller-edited replay graph.
      * @param {unknown} positive Edge orientation, or the unmodified orientation value from a caller-edited graph.
@@ -371,5 +361,139 @@ export class CavityEdges {
             this.#large.delete(key)
         }
         return present
+    }
+}
+
+/**
+ * Finds the elements of a cavity in the order in which Delaunay node insertion deletes them.
+ *
+ * After every deletion the insertion rescans the list of the circles that contain the new node from its start. So it always takes the
+ * first candidate that shares a link with the boundary. A deletion can only bring the links of the deleted element into the boundary,
+ * and an index of the candidates by link leads from there to the next ones. The index holds the links that the elements themselves
+ * store: in a damaged mesh a link does not list every element that uses it.
+ */
+export class CavityElements {
+    // Last indexed use of each link by link ID, counted from the first use of the current cavity. Smaller numbers are older.
+    #lastUses = new Int32Array(64)
+    #firstUse = 1
+    // Three uses for every element: the link, and the use of the same link before this one or -1.
+    #links = new Int32Array(192)
+    #earlierUses = new Int32Array(192)
+    // Whether an element waits in #reached or is deleted.
+    #isSettled = new Uint8Array(64)
+    /** @type {number[]} */
+    #triangleIds = []
+    // Numbers of the elements that have shared a link with the boundary, the first one last.
+    #reached = []
+    #last = 0
+
+    /**
+     * Indexes the elements of a cavity.
+     * @param {import('./types.mjs').ReplayMesh} state Private mesh with an `ElementDomain`.
+     * @param {number} seedTriangleId Element that is deleted first.
+     * @param {number[]} candidates Distinct live elements in selection order, which can include the seed. The list is kept until the
+     * cavity is complete.
+     * @returns {void}
+     */
+    begin(state, seedTriangleId, candidates) {
+        this.#firstUse += 3 * (this.#triangleIds.length + 1)
+        this.#triangleIds = candidates
+        this.#reached.length = 0
+        this.#last = 0
+        this.#reserve(candidates.length + 1, state.nextLinkId)
+        // The seed has the number 0, a candidate the one after its index.
+        this.#hold(state.triangles, seedTriangleId, 0)
+        this.#isSettled[0] = 1
+        for (let index = 0; index < candidates.length; index++) {
+            this.#hold(state.triangles, candidates[index], index + 1)
+            this.#isSettled[index + 1] = candidates[index] === seedTriangleId ? 1 : 0
+        }
+    }
+
+    /**
+     * Takes the element that is deleted after the last one.
+     * @param {CavityEdges} edges Cavity boundary after the last deletion.
+     * @returns {number} Live element, or 0 when the cavity is complete.
+     */
+    next(edges) {
+        const links = this.#links
+        for (let use = this.#last * 3, end = use + 3; use < end; use++) {
+            if (edges.has(links[use])) {
+                this.#reach(links[use])
+            }
+        }
+        while (this.#reached.length > 0) {
+            const element = this.#reached.pop()
+            const use = element * 3
+            if (edges.has(links[use]) || edges.has(links[use + 1]) || edges.has(links[use + 2])) {
+                this.#last = element
+                return this.#triangleIds[element - 1]
+            }
+            // A third user of its link has taken the link out of the boundary again.
+            this.#isSettled[element] = 0
+        }
+        return 0
+    }
+
+    /**
+     * Makes room for a cavity.
+     * @param {number} count Number of elements.
+     * @param {number} linkLimit Number above every link ID.
+     * @returns {void}
+     */
+    #reserve(count, linkLimit) {
+        if (count > this.#isSettled.length) {
+            const length = Math.max(count, 2 * this.#isSettled.length)
+            this.#links = new Int32Array(3 * length)
+            this.#earlierUses = new Int32Array(3 * length)
+            this.#isSettled = new Uint8Array(length)
+        }
+        if (linkLimit > this.#lastUses.length || this.#firstUse > 0x7fffffff - 3 * count) {
+            this.#lastUses = new Int32Array(Math.max(linkLimit, linkLimit > this.#lastUses.length ? 2 * this.#lastUses.length : 0))
+            this.#firstUse = 1
+        }
+    }
+
+    /**
+     * Indexes the links of an element.
+     * @param {import('./element-domain.mjs').ElementDomain} domain Elements of the mesh.
+     * @param {number} triangleId Live element.
+     * @param {number} element Number of the element in the cavity.
+     * @returns {void}
+     */
+    #hold(domain, triangleId, element) {
+        const page = domain.page(triangleId)
+        // An element that has been handed out as a record lists its links there.
+        const infos = page ?? domain.get(triangleId).edgeIds
+        const offset = page === null ? 0 : (triangleId & 63) * 3
+        for (let side = 0; side < 3; side++) {
+            const linkId = Math.abs(infos[offset + side])
+            const use = 3 * element + side
+            this.#links[use] = linkId
+            this.#earlierUses[use] = this.#lastUses[linkId] - this.#firstUse
+            this.#lastUses[linkId] = this.#firstUse + use
+        }
+    }
+
+    /**
+     * Notes the candidates that use a link of the boundary.
+     * @param {number} linkId Positive link ID.
+     * @returns {void}
+     */
+    #reach(linkId) {
+        const reached = this.#reached
+        for (let use = this.#lastUses[linkId] - this.#firstUse; use >= 0; use = this.#earlierUses[use]) {
+            const element = Math.trunc(use / 3)
+            if (this.#isSettled[element] === 1) {
+                continue
+            }
+            this.#isSettled[element] = 1
+            let slot = reached.length
+            while (slot > 0 && reached[slot - 1] < element) {
+                reached[slot] = reached[slot - 1]
+                slot--
+            }
+            reached[slot] = element
+        }
     }
 }

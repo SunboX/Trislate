@@ -1,4 +1,4 @@
-import { encodeDataTuple } from '../../runtime/data-utils.mjs'
+import { encodeDataTuple, hasDiagnosticFlag } from '../../runtime/data-utils.mjs'
 import { StepGeometryScope } from '../surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 
 /** Retains the identity and lifetime of private STEP meshing input. */
@@ -280,6 +280,16 @@ export class StepMeshingScope {
      */
     static hasUnobservedMeshingInput() {
         return StepMeshingScope.#activePrivateInput?.locations != null
+    }
+
+    /**
+     * Tells whether a diagnostic flag asks for a trace. Node reads the whole environment for each look at its names. An import that
+     * has found no flag at its start therefore does not look again.
+     * @param {string} prefix Beginning of the names of the relevant flags.
+     * @returns {boolean} Whether such a flag or a debugging flag is set.
+     */
+    static isTracing(prefix) {
+        return !StepMeshingScope.hasUnobservedMeshingInput() && hasDiagnosticFlag(prefix)
     }
 
     /**

@@ -10,7 +10,7 @@ import { PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
 import { evaluateProjectionCurveEndpoints } from '../bspline/rails/rail-pcurves.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/wire-domain.mjs'
-import { hasDiagnosticFlag } from '../../../runtime/data-utils.mjs'
+import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { AnalyticCurveProjection } from '../pcurves/analytic-pcurves.mjs'
 import { PcurveApproximation } from '../bspline/projected-pcurves/approximation.mjs'
 import { ConeEndpointPcurve } from '../cone/wire-pcurves.mjs'
@@ -566,7 +566,7 @@ export class CylinderWirePcurveContext {
      * @returns {boolean} Whether the input meets the wire projection tracing condition.
      */
     static isWireProjectionTracing() {
-        return hasDiagnosticFlag('TRACE_CAD_')
+        return StepMeshingScope.isTracing('TRACE_CAD_')
     }
 
     /**

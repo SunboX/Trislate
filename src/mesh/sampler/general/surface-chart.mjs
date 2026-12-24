@@ -12,6 +12,7 @@ const COLLAPSE_WIDTH = 1e-9
 const STEP_ASIDE = 1e-3
 // The middle comes first, because it becomes the new node. The other places have no simple ratio to it.
 const LINE_PROBES = [0.5, 0.276, 0.724]
+const SLANTED_DIRECTION = [0.48, 0.6, 0.64]
 
 /** Gives every kind of surface the same view of its parameter plane: periods, limits, collapsed lines, evaluation and projection. */
 export class SurfaceChart {
@@ -294,6 +295,24 @@ export class SurfaceChart {
             this.#periods.some((period, axis) => period !== null && Math.abs(node.uv[axis] - other.uv[axis]) > 0.5 * period) &&
             PointDistance.between(node.position, other.position) <= this.#tolerance
         )
+    }
+
+    /**
+     * Finds the nodes of a loop that are the same place of the surface in different periods.
+     * @param {import('./types.mjs').ChartNode[]} nodes Nodes of a loop.
+     * @yields {[number, number]} Indexes of two such nodes.
+     */
+    *listRepetitions(nodes) {
+        // Nodes at the same place have the same height above every plane. Few other nodes share it when the plane is slanted.
+        const heights = nodes.map(({ position }) => SurfaceChart.#dot(position, SLANTED_DIRECTION))
+        const order = [...heights.keys()].sort((first, second) => heights[first] - heights[second])
+        for (const [index, first] of order.entries()) {
+            for (let next = index + 1; next < order.length && heights[order[next]] - heights[first] <= this.#tolerance; next += 1) {
+                if (this.isRepetition(nodes[first], nodes[order[next]])) {
+                    yield [first, order[next]]
+                }
+            }
+        }
     }
 
     /**

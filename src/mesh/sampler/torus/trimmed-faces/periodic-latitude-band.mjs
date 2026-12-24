@@ -10,6 +10,7 @@ import { buildRetainedPcurveEvaluation } from '../../pcurves/owner-pcurves.mjs'
 import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { DomainLoopClassifier } from '../../bspline/refinement/candidate-walk.mjs'
+import { createUvNodeRegistry } from '../../triangulation/mutable-triangle-edge-index.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { EdgeSampleChainUtils, CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
 import { TorusSeamCurve, TorusPcurveWire } from './pcurves/periodic-pcurve-wire.mjs'
@@ -97,10 +98,11 @@ export function resolveToroidalCircleOwnerCuts(owner, edgeId, domain, settings) 
  * @param {number} edgeId Original circle identity.
  * @param {number[]} domain Original circular interval.
  * @param {object} settings Transfer units.
+ * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
  * @returns {{parameter: number, position: number[]}[]} Physical split vertices.
  */
-export function resolveToroidalCircleOwnerCutSamples(owner, edgeId, domain, settings) {
-    return TorusFacePcurveContext.circleCutSamples(owner, edgeId, domain, settings)
+export function resolveToroidalCircleOwnerCutSamples(owner, edgeId, domain, settings, preparedOwners = null) {
+    return TorusFacePcurveContext.circleCutSamples(owner, edgeId, domain, settings, preparedOwners)
 }
 
 /** Retains owner pcurves and split parameters for toroidal B-spline edges. */
@@ -509,6 +511,7 @@ function buildToroidalLatitudeFrontier(lower, upper, left, right, firstIsUpper) 
     cycle = [...cycle.slice(start), ...cycle.slice(0, start)]
     const healed = EdgeSampleChainUtils.healOrderedWire(cycle)
     const frontier = []
+    const registry = createUvNodeRegistry(1e-9, 1e-9)
     const classifier = []
     const constraintEdges = []
     const registered = new Set()
@@ -526,9 +529,8 @@ function buildToroidalLatitudeFrontier(lower, upper, left, right, firstIsUpper) 
      * @returns {number} Value.
      */
     const bind = (sample) => {
-        let index = frontier.findIndex((entry) => Math.hypot(entry.uv[0] - sample.uv[0], entry.uv[1] - sample.uv[1]) <= 1e-9)
-        if (index < 0) {
-            index = frontier.length
+        const index = registry.register(sample.uv)
+        if (index === frontier.length) {
             frontier.push(sample)
         }
         return index

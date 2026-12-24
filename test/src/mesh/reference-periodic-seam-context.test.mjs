@@ -88,12 +88,16 @@ test('an owner walk shares repaired pcurves only within a fixed private traversa
         assert.ok(walk instanceof WeakMap)
         const first = PeriodicOwnerWalk.prepare(owner, 2 * Math.PI, settings, walk)
         assert.ok(Number.isFinite(first.anchor))
+        // A repair can move a vertex. A walk that began before keeps its pcurves, a new one projects the edges again.
+        edges[0].start = edges[0].start.slice()
+        const changed = PeriodicOwnerWalk.prepare(owner, 2 * Math.PI, settings, PeriodicOwnerWalk.begin(surface, settings))
+        assert.notEqual(changed, first)
+        assert.deepEqual(changed.edgePcurves(edges[0].id), first.edgePcurves(edges[0].id))
         for (const edge of edges) {
             const occurrence = settings.edgeOwnerSamplingInputs.get(edge.id).find((entry) => entry.faceId === face.id)
             const retained = PeriodicOwnerWalk.prepare(occurrence, 2 * Math.PI, settings, walk)
             assert.equal(retained, first)
             const fresh = PeriodicOwnerWalk.prepare(occurrence, 2 * Math.PI, settings, PeriodicOwnerWalk.begin(surface, settings))
-            assert.notEqual(fresh, retained)
             assert.equal(fresh.anchor, retained.anchor)
             assert.deepEqual(fresh.edgePcurves(edge.id), retained.edgePcurves(edge.id))
         }

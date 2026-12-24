@@ -101,9 +101,10 @@ test('private polygon insertion publishes the same writable domain, deleted link
     const right = ordinary.replayState
     assert.equal(Object.getPrototypeOf(left.triangles), PackedMap.prototype)
     assert.equal(Object.getPrototypeOf(left.nodeLinks), Map.prototype)
-    for (const key of ['nextLinkId', 'nextTriangleId', 'deletedLinkIds', 'linkIdsByKey', 'nodeLinks', 'triangles']) {
+    for (const key of ['nextLinkId', 'nextTriangleId', 'linkIdsByKey', 'nodeLinks', 'triangles']) {
         assert.deepEqual(left[key], right[key])
     }
+    assert.deepEqual([...left.deletedLinkIds], [...right.deletedLinkIds])
     for (let id = 1; id < left.nextLinkId; id++) {
         assert.deepEqual(left.links.get(id), right.links.get(id))
     }

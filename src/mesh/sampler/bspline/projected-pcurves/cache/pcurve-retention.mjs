@@ -53,9 +53,11 @@ export class InterpolationFactorInputs {
 }
 
 /**
- * Limits pcurve storage by estimated bytes so small curves can share the same budget.
- * The default 64 MiB limit matches the extrema workspace cache and governs memory
- * use independently of meshing precision.
+ * Keeps the most recently used values within a number of estimated bytes, so that small values can share the same budget.
+ * Stored pcurves and the workspaces of point projections use it. The default limit of 64 MiB is independent of the meshing precision.
+ *
+ * A linked list holds the order of use. Moving a key to the end of a `Map` by deleting and adding it would leave a deleted
+ * place in its hash chain, and each read would then cost more with every other entry of the map.
  */
 export class PcurveRetentionCache {
     #entries = new Map()
@@ -65,7 +67,7 @@ export class PcurveRetentionCache {
     #last = null
 
     /**
-     * Creates a cache for one projection operation.
+     * Creates an empty cache.
      * @param {number} [byteLimit=67108864] Maximum estimated retained storage in bytes.
      */
     constructor(byteLimit = 64 * 1024 * 1024) {

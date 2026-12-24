@@ -610,3 +610,83 @@ export class LiveReplayCleanup {
         LiveReplayCleanup.#trackers.delete(state)
     }
 }
+
+/**
+ * Lists the link slots that are available for reuse, in the order of their removal.
+ * The removal of the auxiliary elements frees the links of a whole mesh at once. Taking the first entry of such a long array would
+ * move all others.
+ */
+export class LinkReuseQueue {
+    static #MIN_FREE_SLOTS = 4096
+
+    // The waiting IDs occupy the slots from the next one up to the end.
+    /** @type {number[]} */
+    #slots
+    #next = 0
+    #end
+
+    /**
+     * Starts with waiting IDs.
+     * @param {Iterable<number>} [ids=[]] IDs in the order of their removal.
+     */
+    constructor(ids = []) {
+        this.#slots = [...ids]
+        this.#end = this.#slots.length
+    }
+
+    /**
+     * Counts the waiting IDs.
+     * @returns {number} Number of links that can be reused.
+     */
+    get length() {
+        return this.#end - this.#next
+    }
+
+    /**
+     * Adds the ID of a removed link.
+     * @param {number} id Link ID that is not waiting already.
+     * @returns {void}
+     */
+    push(id) {
+        if (this.#next > LinkReuseQueue.#MIN_FREE_SLOTS && this.#next * 2 > this.#end) {
+            this.#slots.copyWithin(0, this.#next, this.#end)
+            this.#end -= this.#next
+            this.#next = 0
+        }
+        this.#slots[this.#end] = id
+        this.#end += 1
+    }
+
+    /**
+     * Takes the ID that has waited longest.
+     * @returns {number|undefined} Link ID, or undefined when none is waiting.
+     */
+    shift() {
+        if (this.#next === this.#end) {
+            return undefined
+        }
+        const id = this.#slots[this.#next]
+        this.#next += 1
+        if (this.#next === this.#end) {
+            this.#next = 0
+            this.#end = 0
+        }
+        return id
+    }
+
+    /**
+     * Copies the waiting IDs.
+     * @returns {number[]} IDs in the order of their removal.
+     */
+    slice() {
+        return this.#slots.slice(this.#next, this.#end)
+    }
+
+    /**
+     * Visits a copy of the waiting IDs.
+     * @returns {Iterator<number>} IDs in the order of their removal.
+     */
+    [Symbol.iterator]() {
+        return this.slice().values()
+    }
+}

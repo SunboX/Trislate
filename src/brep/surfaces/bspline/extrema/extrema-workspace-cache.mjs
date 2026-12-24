@@ -1,6 +1,7 @@
 import { createExactDataTupleKey } from '../../../../runtime/data-utils.mjs'
 import { ExactOperationGeometryKeys } from '../../analytic/exact-operation-geometry-keys.mjs'
 import { StepMeshingScope } from '../../../transfer/step-meshing-scope.mjs'
+import { PcurveRetentionCache } from '../../../../mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs'
 
 /**
  * Proves for square blocks of a surface distance search lattice which endpoint every grid edge selects.
@@ -205,7 +206,6 @@ export class ExtremaGridBlocks {
     }
 }
 
-const CACHE_BYTE_LIMIT = 64 * 1024 * 1024
 let activeCache = null
 
 /**
@@ -220,32 +220,17 @@ export function withExtremaWorkspaceCache(operation) {
     if (activeCache) {
         return operation()
     }
-    const cache = {
-        entries: new Map(),
+    // Grids, projected points and support tokens share one budget.
+    const retained = new PcurveRetentionCache()
+    activeCache = {
+        retained,
+        geometryKeys: new ExactOperationGeometryKeys(retained),
         projectionSources: new WeakMap(),
         derivedSupports: new WeakMap(),
         latticeKeys: new WeakMap(),
         scratch: null,
-        countedScratch: null,
-        bytes: 0
+        countedScratch: null
     }
-    cache.geometryKeys = new ExactOperationGeometryKeys({
-        /**
-         * Computes get for extrema workspace cache.
-         * @param {unknown} key Key used by the operation.
-         * @returns {unknown} Value produced by the current operation.
-         */
-        get: (key) => readRetainedValue(cache, key),
-        /**
-         * Computes set for extrema workspace cache.
-         * @param {unknown} key Key used by the operation.
-         * @param {unknown} value Input value to evaluate or validate.
-         * @param {unknown} bytes Bytes used by the operation.
-         * @returns {void}
-         */
-        set: (key, value, bytes) => retainValue(cache, key, value, bytes)
-    })
-    activeCache = cache
     try {
         return operation()
     } finally {
@@ -314,13 +299,13 @@ export function resolveUnseededProjection(surface, point, precision, project) {
     if (key === null) {
         return project()
     }
-    const retained = readRetainedValue(activeCache, key)
+    const retained = activeCache.retained.get(key)
     if (retained) {
         return retained.slice()
     }
     const uv = project()
     if (uv && StepMeshingScope.getUnobservedGeometryState(source)) {
-        retainValue(activeCache, key, uv.slice(), key.length * 2 + 128)
+        activeCache.retained.set(key, uv.slice(), key.length * 2 + 128)
     }
     return uv
 }
@@ -361,7 +346,7 @@ export function resolveExtremaWorkspace(surface, uParameters, vParameters, build
     if (key === null) {
         return build()
     }
-    const cached = readRetainedValue(activeCache, key)
+    const cached = activeCache.retained.get(key)
     if (cached) {
         return cached
     }
@@ -373,7 +358,7 @@ export function resolveExtremaWorkspace(surface, uParameters, vParameters, build
         bytes += countArrayBytes(workspace.scratch)
         activeCache.countedScratch = workspace.scratch
     }
-    retainValue(activeCache, key, workspace, bytes)
+    activeCache.retained.set(key, workspace, bytes)
     return workspace
 }
 
@@ -426,48 +411,4 @@ function resolveSupportToken(cache, surface) {
         }
     }
     return cache.geometryKeys.resolve(surface, true)
-}
-
-/**
- * Reads and promotes one workspace or exact support token from the shared byte budget.
- * @param {object} cache Operation storage.
- * @param {string} key Exact key.
- * @returns {unknown} Retained value, or undefined.
- * @private
- */
-function readRetainedValue(cache, key) {
-    const entry = cache.entries.get(key)
-    if (!entry) {
-        return undefined
-    }
-    cache.entries.delete(key)
-    cache.entries.set(key, entry)
-    return entry.value
-}
-
-/**
- * Retains a grid or canonical support encoding without exceeding the operation budget.
- * @param {object} cache Operation storage.
- * @param {string} key Exact key.
- * @param {unknown} value Internal immutable support token or reusable workspace.
- * @param {number} bytes Estimated retained storage.
- * @returns {void}
- * @private
- */
-function retainValue(cache, key, value, bytes) {
-    if (bytes > CACHE_BYTE_LIMIT) {
-        return
-    }
-    const previous = cache.entries.get(key)
-    if (previous) {
-        cache.bytes -= previous.bytes
-        cache.entries.delete(key)
-    }
-    while (cache.bytes + bytes > CACHE_BYTE_LIMIT && cache.entries.size > 0) {
-        const oldestKey = cache.entries.keys().next().value
-        cache.bytes -= cache.entries.get(oldestKey).bytes
-        cache.entries.delete(oldestKey)
-    }
-    cache.entries.set(key, { value, bytes })
-    cache.bytes += bytes
 }

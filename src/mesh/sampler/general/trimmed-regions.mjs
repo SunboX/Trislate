@@ -2,13 +2,15 @@ import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { MultiwireFrontier } from '../triangulation/frontier.mjs'
 import { ParameterLoops } from './boundary-check.mjs'
 import { HoleRoute, SeamGeometry } from './hole-route.mjs'
-import { LongLists } from '../../../runtime/data-utils.mjs'
+import { LongLists, PeriodicOrder } from '../../../runtime/data-utils.mjs'
 
 const MAX_LINE_LEVEL = 11
 const POLE_NODES = 24
 // A full turn starts and ends at the same point, so its middle alone does not show how far it leads.
 const CLOSED_SIDE_PARTS = 4
 const SEAM_CANDIDATES_PER_NODE = 3
+// A seam along a parameter line needs the fewest nodes, so a short detour across is better than a slanted seam.
+const SLANT_COST = 10
 const SHIFT_TOLERANCE = 1e-6
 
 /**
@@ -146,15 +148,22 @@ export class TrimmedRegions {
      * @returns {boolean} Whether a side of the loop lies one period beside another one that runs against it. A loop that is wider than
      *     the surface, such as a slot that winds around it, has no such sides.
      */
-    #containsSeam(loop) {
+    #containsSeam({ nodes }) {
         const isWide = this.#chart.periods.some((period, axis) => {
-            const [low, high] = TrimmedRegions.#rangeOf([loop], axis)
+            const [low, high] = TrimmedRegions.#rangeOf([{ nodes }], axis)
             return period !== null && high - low >= (1 - SHIFT_TOLERANCE) * period
         })
-        const sides = isWide ? loop.nodes.map((node, index) => [node, loop.nodes[(index + 1) % loop.nodes.length]]) : []
-        return sides.some(([start, end]) =>
-            sides.some(([from, to]) => this.#chart.isRepetition(start, to) && this.#chart.isRepetition(end, from))
-        )
+        if (!isWide) {
+            return false
+        }
+        /**
+         * Tests whether the side behind one node runs back along the side before another one.
+         * @param {number} start Index of the first node.
+         * @param {number} to Index of a node at the same place in another period.
+         * @returns {boolean} Whether the other ends of both sides are at the same place as well.
+         */
+        const runsBack = (start, to) => this.#chart.isRepetition(nodes[(start + 1) % nodes.length], nodes.at(to - 1))
+        return this.#chart.listRepetitions(nodes).some(([first, second]) => runsBack(first, second) || runsBack(second, first))
     }
 
     /**
@@ -433,8 +442,16 @@ export class TrimmedRegions {
         const scale = this.#chart.measureScale(
             lower.nodes.filter((node, index) => index % Math.ceil(lower.nodes.length / 8) === 0).map((node) => node.uv)
         )
+        const target = {
+            nodes: upper.nodes,
+            order: new PeriodicOrder(
+                upper.nodes.map(({ uv }) => uv[axis]),
+                period
+            ),
+            range: TrimmedRegions.#rangeOf([upper], 1 - axis)
+        }
         const candidates = lower.nodes.flatMap((node, start) =>
-            TrimmedRegions.#nearestNodes(node, upper.nodes, axis, period, scale).map((entry) => ({ start, ...entry }))
+            TrimmedRegions.#nearestNodes(node, target, axis, period, scale).map((entry) => ({ start, ...entry }))
         )
         // A seam deviates by at most half a period from its start along the rings, and it ends at the other ring.
         const reach = [0, 1].map((index) => {
@@ -465,24 +482,30 @@ export class TrimmedRegions {
     /**
      * Finds the nodes of the opposite ring to which the straightest seams lead.
      * @param {import('./types.mjs').ChartNode} node Start of the seams.
-     * @param {import('./types.mjs').ChartNode[]} nodes Nodes of the opposite ring.
+     * @param {{nodes: import('./types.mjs').ChartNode[], order: PeriodicOrder, range: number[]}} target Nodes of the opposite ring, their
+     *     order along it and its range across.
      * @param {0|1} axis Parameter in which the rings run.
      * @param {number} period Period of this parameter.
      * @param {number[]} scale Length of one parameter unit on the surface.
      * @returns {{end: number, shift: number, cost: number}[]} Best nodes with their translation, in ascending order of cost.
      */
-    static #nearestNodes(node, nodes, axis, period, scale) {
+    static #nearestNodes(node, { nodes, order, range }, axis, period, scale) {
+        const [along, across] = [node.uv[axis], node.uv[1 - axis]]
+        // Every seam has to cross the gap between the node and the range of the ring.
+        const gap = Math.max(range[0] - across, across - range[1], 0) * scale[1 - axis]
         const best = []
-        for (const [end, { uv }] of nodes.entries()) {
-            const shift = Math.round((node.uv[axis] - uv[axis]) / period) * period
-            const along = Math.abs(uv[axis] + shift - node.uv[axis]) * scale[axis]
-            // A seam along a parameter line needs the fewest nodes, so a short detour across is better than a slanted seam.
-            const cost = 10 * along + Math.abs(uv[1 - axis] - node.uv[1 - axis]) * scale[1 - axis]
-            if (best.length < SEAM_CANDIDATES_PER_NODE || cost < best.at(-1).cost) {
-                best.push({ end, shift, cost })
-                best.sort((first, second) => first.cost - second.cost)
-                best.length = Math.min(best.length, SEAM_CANDIDATES_PER_NODE)
+        for (const { index: end, distance } of order.listClosest(along)) {
+            // The distance is rounded in another way than the cost.
+            const leastCost = SLANT_COST * (distance - SHIFT_TOLERANCE * period) * scale[axis] + gap
+            if (best.length === SEAM_CANDIDATES_PER_NODE && leastCost > best.at(-1).cost) {
+                break
             }
+            const { uv } = nodes[end]
+            const shift = Math.round((along - uv[axis]) / period) * period
+            const cost = SLANT_COST * (Math.abs(uv[axis] + shift - along) * scale[axis]) + Math.abs(uv[1 - axis] - across) * scale[1 - axis]
+            best.push({ end, shift, cost })
+            best.sort((first, second) => first.cost - second.cost || first.end - second.end)
+            best.length = Math.min(best.length, SEAM_CANDIDATES_PER_NODE)
         }
         return best
     }

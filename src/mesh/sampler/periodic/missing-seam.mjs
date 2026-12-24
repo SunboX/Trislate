@@ -1,5 +1,5 @@
 import { PeriodicOwnerWalk, PeriodicReplacementRange } from './seam-edge-sampling.mjs'
-import { RepeatedWire, resolvePeriodicAnalyticEdgeDomain } from './wire-domain.mjs'
+import { PeriodicUv, RepeatedWire, resolvePeriodicAnalyticEdgeDomain } from './wire-domain.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
 import { PcurveApproximation } from '../bspline/projected-pcurves/approximation.mjs'
@@ -23,7 +23,7 @@ import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
 import { resolveToroidalCircleOwnerCuts } from '../torus/trimmed-faces/periodic-latitude-band.mjs'
 import { buildPeriodicBsplineChains, resolvePeriodicLineCutParameters } from './seam-cuts.mjs'
 import { hasCallbackSetting } from '../sampling/edge-settings.mjs'
-import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, PeriodicOrder } from '../../../runtime/data-utils.mjs'
 
 /** Resolves the retained anchors and sampled edges of a repaired periodic seam. */
 export class PeriodicSeam {
@@ -31,6 +31,7 @@ export class PeriodicSeam {
     // Wires that close without a turn around their surface, by edge list. A repair moves a wire only within its tolerance and
     // never changes how often it winds, so this answer outlives the exact pcurves that led to it.
     static #closedWires = new WeakMap()
+    static #occurrencesByEdge = new WeakMap()
 
     /**
      * Whether missing seam repair retained every spline as one complete, independently transferred physical edge.
@@ -106,7 +107,7 @@ export class PeriodicSeam {
                     capParameter = candidate
                 }
             }
-            return Number.isFinite(capParameter) ? PeriodicSeam.#normalizePositivePeriodicParameter(capParameter, period) : NaN
+            return Number.isFinite(capParameter) ? PeriodicUv.wrapPositive(capParameter, period) : NaN
         }
         if (periodicWireIndexes.length !== 2) {
             return NaN
@@ -140,16 +141,19 @@ export class PeriodicSeam {
             }
         }
         let commonParameter = NaN
+        const companions = wires[1].occurrences.map(({ startUv }) => startUv[0])
+        const order = new PeriodicOrder(companions, period)
         for (const occurrence of wires[0].occurrences) {
             const candidate = PeriodicSeam.#normalizeSignedPeriodicParameter(occurrence.endUv[0], period)
-            const isCommon = wires[1].occurrences.some((companion) => PeriodicSeam.#periodicParameterDistance(candidate, companion.startUv[0], period) < 1e-9)
+            const [closest] = order.listClosest(candidate)
+            const isCommon = PeriodicUv.measureDistance(candidate, companions[closest.index], period) < 1e-9
             if (isCommon && (!Number.isFinite(commonParameter) || Math.abs(candidate) < Math.abs(commonParameter))) {
                 commonParameter = candidate
             }
         }
 
         if (Number.isFinite(commonParameter)) {
-            return PeriodicSeam.#normalizePositivePeriodicParameter(commonParameter, period)
+            return PeriodicUv.wrapPositive(commonParameter, period)
         }
         // Missing seam repair's foundU=1 branch keeps the nearest endpoint even when
         // neither wire shares it; shell assembly then splits the opposite rail.
@@ -157,7 +161,7 @@ export class PeriodicSeam {
             wire.occurrences.map((occurrence) => PeriodicSeam.#normalizeSignedPeriodicParameter(occurrence.endUv[0], period))
         )
         const closest = endpoints.reduce((best, candidate) => (Math.abs(candidate) < Math.abs(best) ? candidate : best), Infinity)
-        return Number.isFinite(closest) ? PeriodicSeam.#normalizePositivePeriodicParameter(closest, period) : NaN
+        return Number.isFinite(closest) ? PeriodicUv.wrapPositive(closest, period) : NaN
     }
 
     /**
@@ -186,13 +190,7 @@ export class PeriodicSeam {
      * @returns {({occurrences: object[], periodicDelta: number}|null)[]} Repaired wires, with null for an unsupported one.
      */
     static #repairWires(bounds, face, surface, period, includeSingleClosedRail, options) {
-        const context = [face.id, face.sameSense !== false, period, includeSingleClosedRail]
-        for (const { edges, sameSense, loopType, vertex, vertexId, periodicConicalApex } of bounds) {
-            const vertexTolerance = options.vertexToleranceById?.get(vertexId)
-            context.push(edges?.length, sameSense !== false, loopType, vertex, vertexTolerance, periodicConicalApex)
-        }
-        const occurrences = bounds.flatMap((bound) => bound.edges ?? [])
-        return RepeatedWire.resolve('periodic', surface, occurrences, context, options, (settings) => {
+        return PeriodicSeam.#repeat('periodic', bounds, face, surface, period, includeSingleClosedRail, options, (settings) => {
             // A predecessor shared by multiple circles is healed against the same active face path.
             // A nested owner starts its own walk because its set of eligible predecessors differs.
             const owners = settings.edgeOwnerSamplingInputs && PeriodicOwnerWalk.begin(surface, settings)
@@ -200,6 +198,29 @@ export class PeriodicSeam {
                 PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, includeSingleClosedRail, settings, owners)
             )
         })
+    }
+
+    /**
+     * Returns what an earlier visit has derived from wires of a face, or derives it.
+     * @template T
+     * @param {string} kind Name of the derived value.
+     * @param {object[]} bounds Wires on which the value depends, in the order of the face.
+     * @param {object} face Topology face descriptor.
+     * @param {object} surface Hosting periodic surface.
+     * @param {number} period Surface period.
+     * @param {boolean} includeSingleClosedRail Whether to retain one closed edge as a periodic wire.
+     * @param {object} options Shared owner topology and projection context.
+     * @param {function(object): T} derive Derives the value with the settings that it receives.
+     * @returns {T} Shared value, which the callers only read.
+     */
+    static #repeat(kind, bounds, face, surface, period, includeSingleClosedRail, options, derive) {
+        const context = [face.id, face.sameSense !== false, period, includeSingleClosedRail]
+        for (const { edges, sameSense, loopType, vertex, vertexId, periodicConicalApex } of bounds) {
+            const vertexTolerance = options.vertexToleranceById?.get(vertexId)
+            context.push(edges?.length, sameSense !== false, loopType, vertex, vertexTolerance, periodicConicalApex)
+        }
+        const wires = bounds.map((bound) => bound.edges ?? [])
+        return RepeatedWire.resolve(kind, surface, wires, context, options, derive)
     }
 
     /**
@@ -236,26 +257,39 @@ export class PeriodicSeam {
      * @returns {{anchor: number, edgePcurves: function(number): object[]}} Seam and retained edge occurrences.
      */
     static preparePeriodicMissingSeam(face, surface, period, options = {}) {
-        const wires = new Map()
-        const anchor = PeriodicSeam.resolvePeriodicMissingSeamAnchor(face, surface, period, options, wires)
-        return {
-            anchor,
-            /**
-             * Reads the physical pcurves retained on the face used for seam selection.
-             * @param {number} edgeId Source edge whose physical replacements are requested.
-             * @returns {object[]} Repaired pcurve and parameter interval for each occurrence, in wire order.
-             */
-            edgePcurves(edgeId) {
-                const bound = face.bounds.find((candidate) => candidate.edges.some((edge) => edge.id === edgeId))
-                if (!bound || !['cylinder', 'cone'].includes(surface?.type)) {
-                    return []
+        const includeSingleClosedRail = options.includeSingleClosedRail === true
+        /**
+         * Selects the seam and keeps the wires that decided it.
+         * @param {object} settings Complete owner and projection context.
+         * @returns {{anchor: number, edgePcurves: function(number): object[]}} Seam and retained edge occurrences.
+         */
+        const prepare = (settings) => {
+            const wires = new Map()
+            const seamOptions = { ...settings, includeSingleClosedRail }
+            const anchor = PeriodicSeam.resolvePeriodicMissingSeamAnchor(face, surface, period, seamOptions, wires)
+            return {
+                anchor,
+                /**
+                 * Reads the physical pcurves retained on the face used for seam selection.
+                 * @param {number} edgeId Source edge whose physical replacements are requested.
+                 * @returns {object[]} Repaired pcurve and parameter interval for each occurrence, in wire order.
+                 */
+                edgePcurves(edgeId) {
+                    const bound = face.bounds.find((candidate) => candidate.edges.some((edge) => edge.id === edgeId))
+                    if (!bound || !['cylinder', 'cone'].includes(surface?.type)) {
+                        return []
+                    }
+                    // The intersection API also supports a single closed rail even when
+                    // anchor selection did not request it. Preserve that fallback path.
+                    const wire = wires.get(bound) ?? PeriodicSeam.#repairWires([bound], face, surface, period, true, settings)[0]
+                    return PeriodicSeam.#periodicWireEdgePcurves(wire, edgeId)
                 }
-                // The intersection API also supports a single closed rail even when
-                // anchor selection did not request it. Preserve that fallback path.
-                const wire = wires.get(bound) ?? PeriodicSeam.#repairWires([bound], face, surface, period, true, options)[0]
-                return PeriodicSeam.#periodicWireEdgePcurves(wire, edgeId)
             }
         }
+        // All circles of a neighboring wire ask for the same seam. A face with one wire has none.
+        return face.bounds.length < 2
+            ? prepare(options)
+            : PeriodicSeam.#repeat('periodic seam', face.bounds, face, surface, period, includeSingleClosedRail, options, prepare)
     }
 
     /**
@@ -292,7 +326,6 @@ export class PeriodicSeam {
         const cuts = []
         for (const owner of owners.slice(0, currentIndex)) {
             if (owner.surface?.type === 'sphere') {
-                RepeatedWire.markOpenRead()
                 cuts.push(
                     ...SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], options)
                         .map((sample) => sample.parameter)
@@ -383,11 +416,18 @@ export class PeriodicSeam {
      * @returns {unknown} Value produced by the current operation.
      */
     static #periodicWireEdgePcurves(wire, edgeId) {
-        return (
-            wire?.occurrences
-                .filter((occurrence) => occurrence.sourceEdgeId === edgeId && occurrence.pcurve)
-                .map((occurrence) => ({ pcurve: occurrence.pcurve, domain: NumericOrder.ascending(occurrence.parameters) })) ?? []
-        )
+        if (!wire) {
+            return []
+        }
+        // Every edge of a long wire asks for its own pcurves.
+        let occurrencesByEdge = PeriodicSeam.#occurrencesByEdge.get(wire.occurrences)
+        if (!occurrencesByEdge) {
+            occurrencesByEdge = Map.groupBy(wire.occurrences, (occurrence) => occurrence.sourceEdgeId)
+            PeriodicSeam.#occurrencesByEdge.set(wire.occurrences, occurrencesByEdge)
+        }
+        return (occurrencesByEdge.get(edgeId) ?? [])
+            .filter((occurrence) => occurrence.pcurve)
+            .map((occurrence) => ({ pcurve: occurrence.pcurve, domain: NumericOrder.ascending(occurrence.parameters) }))
     }
 
     /**
@@ -923,36 +963,6 @@ export class PeriodicSeam {
             normalized += period
         }
         return normalized
-    }
-
-    /**
-     * Wraps a parameter into the positive natural period.
-     *
-     * @param {number} parameter Periodic parameter.
-     * @param {number} period Period length.
-     * @returns {number} Positive normalized parameter.
-     * @private
-     */
-    static #normalizePositivePeriodicParameter(parameter, period) {
-        let normalized = parameter % period
-        if (normalized < 0) {
-            normalized += period
-        }
-        return normalized
-    }
-
-    /**
-     * Measures the shortest distance between two periodic parameters.
-     *
-     * @param {number} first First parameter.
-     * @param {number} second Second parameter.
-     * @param {number} period Period length.
-     * @returns {number} Shortest periodic distance.
-     * @private
-     */
-    static #periodicParameterDistance(first, second, period) {
-        const delta = Math.abs(first - second) % period
-        return Math.min(delta, period - delta)
     }
 
     /**

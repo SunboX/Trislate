@@ -84,7 +84,7 @@ for (const boundary of [
                     assert.deepEqual(actual[key], copied[key], key)
                 assert.deepEqual([...actual.replayState.links], [...copied.replayState.links])
                 assert.deepEqual([...actual.replayState.triangles], [...copied.replayState.triangles])
-                assert.deepEqual(actual.replayState.deletedLinkIds, copied.replayState.deletedLinkIds)
+                assert.deepEqual([...actual.replayState.deletedLinkIds], [...copied.replayState.deletedLinkIds])
                 assert.deepEqual(actual.replayState.computedCircleSelection.cells, copied.replayState.computedCircleSelection.cells)
             }
             const final = session.materialize()

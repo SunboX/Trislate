@@ -80,22 +80,30 @@ export class ComposedCylinderFrontier {
                 return registered
             })
         })
-        const seen = new Set(),
-            groups = []
-        for (let i = 0; i < all.length; i++) {
-            if (seen.has(i)) {
+        const chainsByNode = new Map()
+        for (const [index, nodes] of ends.entries()) {
+            for (const node of nodes) {
+                if (chainsByNode.has(node)) {
+                    chainsByNode.get(node).push(index)
+                } else {
+                    chainsByNode.set(node, [index])
+                }
+            }
+        }
+        const seen = new Set()
+        const groups = []
+        for (const start of all.keys()) {
+            if (seen.has(start)) {
                 continue
             }
-            const group = [],
-                stack = [i]
-            seen.add(i)
-            while (stack.length) {
-                const j = stack.pop()
-                group.push(j)
-                for (let k = 0; k < all.length; k++) {
-                    if (!seen.has(k) && ends[j].some((v) => ends[k].includes(v))) {
-                        seen.add(k)
-                        stack.push(k)
+            const group = [start]
+            seen.add(start)
+            // The list grows while it is walked.
+            for (const chain of group) {
+                for (const neighbor of ends[chain].flatMap((node) => chainsByNode.get(node))) {
+                    if (!seen.has(neighbor)) {
+                        seen.add(neighbor)
+                        group.push(neighbor)
                     }
                 }
             }

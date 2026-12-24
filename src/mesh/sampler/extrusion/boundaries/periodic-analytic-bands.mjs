@@ -200,7 +200,7 @@ export class PeriodicExtrusionBands {
                     continue
                 }
                 for (const intersection of CylinderSplineCuts.resolvePeriodicPcurveIntersections(ownerPcurve, interval, ownerCut)) {
-                    PeriodicExtrusionBands.#insertSortedUniqueInteriorParameter(splitParameters, intersection.parameter, range)
+                    PeriodicExtrusionBoundary.insertInteriorParameter(splitParameters, intersection.parameter, range)
                     splitParameters.computedIntersections.push({ ...intersection, faceId: owner.faceId })
                 }
             }
@@ -478,6 +478,35 @@ export class PeriodicExtrusionBands {
     }
 
     /**
+     * Finds what earlier requests have prepared for the faces of one owner map.
+     * @param {object} settings Projection and topology settings.
+     * @returns {Map<string, object>|null} Prepared values by context key, or null without an owner map.
+     */
+    static #ownerContexts(settings) {
+        const ownerMap = settings.edgeOwnerSamplingInputs
+        if (!(ownerMap instanceof Map)) {
+            return null
+        }
+        let contexts = PeriodicExtrusionBands.#preparedPeriodicExtrusionWires.get(ownerMap)
+        if (!contexts) {
+            contexts = new Map()
+            PeriodicExtrusionBands.#preparedPeriodicExtrusionWires.set(ownerMap, contexts)
+        }
+        return contexts
+    }
+
+    /**
+     * Names a prepared value of a face.
+     * @param {object} face Source face.
+     * @param {string|number} part Index of a wire, or the name of a value that belongs to the whole face.
+     * @param {object} settings Projection and topology settings.
+     * @returns {string} Key that also contains the units and precisions.
+     */
+    static #contextKey(face, part, settings) {
+        return `${face.id}|${part}|${settings.lengthUnitScale}|${settings.modelPrecision}|${settings.repairPrecision}`
+    }
+
+    /**
      * Applies the STEP-transfer and face-healing periodic wire shift correction passes before seam splitting.
      * Original projection endpoint caches remain unchanged; only stored coefficients move.
      * @param {object} face Source face.
@@ -488,17 +517,12 @@ export class PeriodicExtrusionBands {
      * @returns {{pcurves: Map<number, Map<string, object>>, bsplines: Map<number, object>}} Retained wire representations.
      */
     static #preparePeriodicExtrusionWire(face, bound, surface, settings, period) {
-        const ownerMap = settings.edgeOwnerSamplingInputs
-        let contexts = ownerMap instanceof Map ? PeriodicExtrusionBands.#preparedPeriodicExtrusionWires.get(ownerMap) : null
-        if (!contexts && ownerMap instanceof Map) {
-            contexts = new Map()
-            PeriodicExtrusionBands.#preparedPeriodicExtrusionWires.set(ownerMap, contexts)
-        }
-        const key = `${face.id}|${face.bounds.indexOf(bound)}|${settings.lengthUnitScale}|${settings.modelPrecision}|${settings.repairPrecision}`
+        const contexts = PeriodicExtrusionBands.#ownerContexts(settings)
+        const key = PeriodicExtrusionBands.#contextKey(face, face.bounds.indexOf(bound), settings)
         if (contexts?.has(key)) {
             return contexts.get(key)
         }
-        const faceKey = `${face.id}|projection|${settings.lengthUnitScale}|${settings.modelPrecision}|${settings.repairPrecision}`
+        const faceKey = PeriodicExtrusionBands.#contextKey(face, 'projection', settings)
         let projectionCache = contexts?.get(faceKey)
         if (!projectionCache) {
             projectionCache = []
@@ -611,6 +635,13 @@ export class PeriodicExtrusionBands {
      * @returns {{cut:number, trimmedDomain:number[], preparedWires:object[]}} Seam anchor and retained wire representations.
      */
     static #resolvePreparedPeriodicExtrusionSeam(face, surface, settings, period) {
+        // All edges of the face ask for the same seam. Nothing changes its wires once the topology is complete.
+        const isFinal = StepMeshingScope.hasCompleteTopology() && !settings.activeHealingFaceIds?.size
+        const contexts = isFinal ? PeriodicExtrusionBands.#ownerContexts(settings) : null
+        const key = PeriodicExtrusionBands.#contextKey(face, 'seam', settings)
+        if (contexts?.has(key)) {
+            return contexts.get(key)
+        }
         const periodicPcurveOccurrences = new Map()
         const preparedWires = face.bounds.map((bound) => PeriodicExtrusionBands.#preparePeriodicExtrusionWire(face, bound, surface, settings, period))
         face.bounds.forEach((bound, boundIndex) => {
@@ -646,7 +677,9 @@ export class PeriodicExtrusionBands {
         // Parameter tolerance below the natural upper endpoint retains its negative residual.
         const domain = surface.basisCurve?.domain ?? [0, period]
         const trimmed = Number.isFinite(cut) ? adjustPeriodicParameterRange([cut, cut + period], domain) : [cut, cut]
-        return { cut: trimmed[0], trimmedDomain: trimmed, preparedWires }
+        const seam = { cut: trimmed[0], trimmedDomain: trimmed, preparedWires }
+        contexts?.set(key, seam)
+        return seam
     }
 
     /**
@@ -759,28 +792,6 @@ export class PeriodicExtrusionBands {
         PeriodicExtrusionBands.#shiftPieceOntoPeriodicRange(piece, cut, period)
         PeriodicExtrusionBoundary.refreshPieceTopologySamples(piece)
         return piece
-    }
-
-    /**
-     * Inserts one unique split strictly inside a source parameter interval.
-     *
-     * @param {number[]} parameters Mutable sorted split list.
-     * @param {number} parameter Candidate split.
-     * @param {number[]} range Source interval.
-     * @returns {void}
-     * @private
-     */
-    static #insertSortedUniqueInteriorParameter(parameters, parameter, range) {
-        if (
-            !Number.isFinite(parameter) ||
-            parameter <= range[0] + 1e-9 ||
-            parameter >= range[1] - 1e-9 ||
-            parameters.some((candidate) => Math.abs(candidate - parameter) <= 1e-9)
-        ) {
-            return
-        }
-        parameters.push(parameter)
-        parameters.sort((first, second) => first - second)
     }
 
     /**

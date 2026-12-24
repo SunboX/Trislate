@@ -1,4 +1,4 @@
-import { ElementDomain, LiveReplayCleanup } from './element-domain.mjs'
+import { ElementDomain, LiveReplayCleanup, LinkReuseQueue } from './element-domain.mjs'
 import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { PlanarMesher } from '../../planar-mesher.mjs'
 import { BoundaryConstraintEdges, ReplayTriangleGeometry, ReplayLinkIndex } from './boundary-constraint-edges.mjs'
@@ -872,7 +872,7 @@ export class ReplayInteriorInsertion {
                 edgeIds: triangle.edgeIds.slice(),
                 edgeOrientations: triangle.edgeOrientations.slice()
             })),
-            deletedLinkIds: Array.isArray(replayState?.deletedLinkIds) ? replayState.deletedLinkIds.slice() : [],
+            deletedLinkIds: new LinkReuseQueue(replayState?.deletedLinkIds),
             nextLinkId: Number.isInteger(replayState?.nextLinkId) ? replayState.nextLinkId : 1,
             nextTriangleId: Number.isInteger(replayState?.nextTriangleId) ? replayState.nextTriangleId : 1,
             computedCircleSelection: replayState?.computedCircleSelection?.clone?.() ?? null,

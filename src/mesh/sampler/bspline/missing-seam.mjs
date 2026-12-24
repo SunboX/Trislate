@@ -20,6 +20,7 @@ import { intersectMonotonePcurveWithLine } from '../../../brep/pcurves/retained-
 import { buildRetainedPcurveEvaluation } from '../pcurves/owner-pcurves.mjs'
 import { resolveOrderedWorkingBsplineSurface } from '../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import { evaluateBsplineIsoLattice } from '../../../brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
+import { PcurveWireOrder } from '../pcurves/wire-order.mjs'
 import { EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
@@ -207,22 +208,10 @@ export class BsplineSeamComposition {
         const entries = [...pieces[0], ...pieces[1], ...seams]
         // Shell wire collection begins with the first non-external segment and connects its
         // endpoint in UV. The singly periodic monotone graph has one continuation.
-        const ordered = [pieces[0][0]]
-        const remaining = entries.filter((entry) => entry !== ordered[0])
-        while (remaining.length) {
-            const end = BsplineSeamComposition.#orderingEndpoint(ordered.at(-1), true, axis)
-            let nearest = -1
-            let distance = Infinity
-            for (let index = 0; index < remaining.length; index += 1) {
-                const start = BsplineSeamComposition.#orderingEndpoint(remaining[index], false, axis)
-                const gap = Math.hypot(start[0] - end[0], start[1] - end[1])
-                if (gap < distance) {
-                    distance = gap
-                    nearest = index
-                }
-            }
-            ordered.push(remaining.splice(nearest, 1)[0])
-        }
+        const [starts, ends] = [false, true].map((isLast) =>
+            entries.map((entry) => BsplineSeamComposition.#orderingEndpoint(entry, isLast, axis))
+        )
+        const ordered = PcurveWireOrder.resolveNearestOrder(starts, ends, axis).map((index) => entries[index])
         // The initial cut yields two coincident seam pcurves.
         // Shift the second pcurve by one period before adjusting the wire.
         // The edge orientation determines which pcurve each occurrence uses.

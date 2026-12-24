@@ -1,10 +1,10 @@
 import { NodeLinkIncidence } from './node-incidence.mjs'
-import { ElementDomain, LiveReplayCleanup } from './element-domain.mjs'
+import { ElementDomain, LinkReuseQueue, LiveReplayCleanup } from './element-domain.mjs'
 import { BoundaryConstraintEdges, ReplayLinkIndex } from './boundary-constraint-edges.mjs'
 import { ReplayLinks } from './link-replay.mjs'
 import { IndexedLinkMap, PackedMap } from './packed-tables.mjs'
 import { MeshingFailure } from '../../triangulation/frontier.mjs'
-import { CavityEdges } from './cavity-edge-workspace.mjs'
+import { CavityEdges, CavityElements } from './cavity-edge-workspace.mjs'
 
 /** @import { ReplayMesh, DeferredCavityEdges, ReplayLink } from './types.mjs' */
 
@@ -41,7 +41,7 @@ export class ReplayTriangles {
             linkIdsByKey: new Map(),
             nodeLinks: new Map(),
             triangles: new PackedMap(),
-            deletedLinkIds: [],
+            deletedLinkIds: new LinkReuseQueue(),
             nextLinkId: 1,
             nextTriangleId: 1
         }
@@ -110,7 +110,7 @@ export class ReplayTriangles {
             }
         }
 
-        const queued = Array.isArray(replayState.deletedLinkIds) && replayState.deletedLinkIds.length > 0
+        const queued = replayState.deletedLinkIds?.length > 0
         const nextLinkId = queued ? replayState.deletedLinkIds.shift() : replayState.nextLinkId
         replayState.nextLinkId = Math.max(replayState.nextLinkId, nextLinkId + 1)
         const fixed = ReplayTriangles.#isFixedEdge(replayState, firstIndex, secondIndex)
@@ -613,6 +613,8 @@ export class DirectInsertion {
     static #stamps = new Int32Array(64)
     static #insertion = 0
 
+    static #elements = new CavityElements()
+
     /**
      * Reports whether a mesh is still private to its builder in all of its storages.
      * @param {ReplayMesh} state Replay mesh about to receive a node.
@@ -624,7 +626,7 @@ export class DirectInsertion {
             state.nodeLinks instanceof NodeLinkIncidence &&
             state.triangles instanceof ElementDomain &&
             !state.triangles.published &&
-            Array.isArray(state.deletedLinkIds) &&
+            Boolean(state.deletedLinkIds) &&
             typeof state.computedCircleSelection?.deleteTriangle === 'function' &&
             typeof state.computedCircleSelection.bindNodeValues === 'function' &&
             ReplayLinkIndex.isOwned(state)
@@ -661,7 +663,7 @@ export class DirectInsertion {
      * @param {number} pointIndex Inserted node.
      * @param {number} seedTriangleId Live element containing the node.
      * @param {number[]} candidateTriangleIds Distinct live elements whose circles contain the node, in the solver
-     * selection order. The list is consumed.
+     * selection order.
      * @returns {DeferredCavityEdges|null} Cavity links that need the left-polygon remesh, or null for a complete star.
      * @throws {MeshingFailure} When a link would receive a third element.
      */
@@ -679,54 +681,22 @@ export class DirectInsertion {
      * Deletes the seed and every candidate connected to it through the current cavity boundary.
      * @param {ReplayMesh} state Private mesh.
      * @param {number} seedTriangleId First deleted element.
-     * @param {number[]} candidates Candidate elements in selection order; deleted entries are zeroed.
+     * @param {number[]} candidates Candidate elements in selection order.
      * @returns {number[]} Signed infos of the surviving cavity links in hash map order.
      */
     static #removeCavity(state, seedTriangleId, candidates) {
         const edges = CavityEdges.acquire(state)
+        const elements = DirectInsertion.#elements
         try {
-            DirectInsertion.#deleteElement(state, seedTriangleId, edges)
-            const count = candidates.length
-            let firstLive = 0
-            let index = 0
-            while (index < count) {
-                const triangleId = candidates[index]
-                if (triangleId === seedTriangleId) {
-                    candidates[index] = 0
-                } else if (triangleId !== 0 && DirectInsertion.#touchesBoundary(state.triangles, triangleId, edges)) {
-                    DirectInsertion.#deleteElement(state, triangleId, edges)
-                    candidates[index] = 0
-                    // Delaunay node insertion rescans the shot-circle list from its start after every
-                    // deletion. Only the already deleted prefix is skipped.
-                    while (firstLive < count && candidates[firstLive] === 0) {
-                        firstLive++
-                    }
-                    index = firstLive
-                    continue
-                }
-                index++
+            elements.begin(state, seedTriangleId, candidates)
+            for (let triangleId = seedTriangleId; triangleId !== 0; triangleId = elements.next(edges)) {
+                DirectInsertion.#deleteElement(state, triangleId, edges)
             }
             // A cavity that outgrew the direct slots still holds physical link IDs and orientations only.
             return edges.computedInfos() ?? edges.computedEntries().map(([id, isPositive]) => (isPositive ? id : -id))
         } finally {
             edges.release()
         }
-    }
-
-    /**
-     * Reports whether a live element shares a link with the current cavity boundary.
-     * @param {ElementDomain} domain Elements of the private mesh.
-     * @param {number} triangleId Candidate element.
-     * @param {CavityEdges} edges Current cavity boundary.
-     * @returns {boolean} Whether one of the element's links is bound; false for an element that is not live.
-     */
-    static #touchesBoundary(domain, triangleId, edges) {
-        const page = domain.page(triangleId)
-        if (page === null) {
-            return domain.get(triangleId)?.edgeIds.some((edgeId) => edges.has(edgeId)) === true
-        }
-        const offset = (triangleId & 63) * 3
-        return edges.hasInfo(page[offset]) || edges.hasInfo(page[offset + 1]) || edges.hasInfo(page[offset + 2])
     }
 
     /**

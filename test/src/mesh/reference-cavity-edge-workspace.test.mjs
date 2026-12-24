@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { CavityEdges, IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/cavity-edge-workspace.mjs'
+import { CavityEdges, CavityElements, IntegerDataMap } from '../../../src/mesh/sampler/bspline/polygons/cavity-edge-workspace.mjs'
+import { ElementDomain } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
 test('cavity edge toggles preserve insertion, removal, rehashing and signed iteration order', async () => {
@@ -122,13 +123,13 @@ test('signed link infos toggle and list like separate keys and orientations acro
             const key = 1 + pick(range) * (round % 3 === 0 ? 101 : 1)
             const positive = pick(2) === 0
             const present = reference.has(key)
-            assert.equal(edges.hasInfo(positive ? key : -key), present)
+            assert.equal(edges.has(key), present)
             assert.equal(edges.toggleInfo(positive ? key : -key), present)
             reference.set(key, positive)
             if (present) {
                 reference.delete(key)
             }
-            assert.equal(edges.hasInfo(-key), !present)
+            assert.equal(edges.has(key), !present)
         }
         const entries = reference.computedEntries()
         assert.deepEqual(edges.computedEntries(), entries)
@@ -138,6 +139,67 @@ test('signed link infos toggle and list like separate keys and orientations acro
         }
         assert.equal(infos === null, range === 4000)
         edges.release()
-        assert.equal(edges.hasInfo(1), false)
+        assert.equal(edges.has(1), false)
     }
+})
+
+test('the next element of a cavity is the first candidate that shares a link with the boundary', () => {
+    let state = 5
+    /**
+     * Returns the next pseudo-random integer.
+     * @param {number} count Number above all results.
+     * @returns {number} Integer from 0.
+     */
+    const pick = (count) => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        return Math.floor((state / 2 ** 32) * count)
+    }
+    const elements = new CavityElements()
+    const lengths = new Set()
+    for (let round = 0; round < 400; round += 1) {
+        const count = 2 + pick(60)
+        // Few links make a damaged mesh, in which several elements use one link and an element can use a link twice.
+        const linkCount = 3 + pick(round % 2 ? 40 : 240)
+        const triangles = new ElementDomain()
+        const infos = new Map()
+        for (let id = 1; id <= count; id += 1) {
+            infos.set(
+                id,
+                Array.from({ length: 3 }, () => (1 + pick(linkCount)) * (pick(2) ? 1 : -1))
+            )
+            triangles.append(id, ...infos.get(id))
+        }
+        const ids = [...infos.keys()].sort(() => pick(3) - 1).slice(0, 1 + pick(count))
+        const seed = round % 3 ? ids[pick(ids.length)] : 1 + pick(count)
+        const boundary = new CavityEdges()
+        /**
+         * Moves the links of an element to the other side of the boundary.
+         * @param {number} id Deleted element.
+         * @returns {void}
+         */
+        const remove = (id) => infos.get(id).forEach((info) => boundary.toggleInfo(info))
+        // The whole list is read again after every deletion.
+        const expected = [seed]
+        remove(seed)
+        for (let next = 0; next !== undefined;) {
+            next = ids.find((id) => !expected.includes(id) && infos.get(id).some((info) => boundary.has(Math.abs(info))))
+            if (next !== undefined) {
+                expected.push(next)
+                remove(next)
+            }
+        }
+        const links = boundary.computedEntries()
+        boundary.release()
+        const actual = []
+        elements.begin({ triangles, nextLinkId: linkCount + 1 }, seed, ids)
+        for (let id = seed; id !== 0; id = elements.next(boundary)) {
+            actual.push(id)
+            remove(id)
+        }
+        assert.deepEqual(actual, expected, `Round ${round}`)
+        assert.deepEqual(boundary.computedEntries(), links)
+        boundary.release()
+        lengths.add(actual.length)
+    }
+    assert.ok(lengths.size > 20, 'The cavities have different sizes')
 })

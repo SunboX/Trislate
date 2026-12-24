@@ -1,5 +1,5 @@
 import { ReplayLinks } from './link-replay.mjs'
-import { ElementDomain } from './element-domain.mjs'
+import { ElementDomain, LinkReuseQueue } from './element-domain.mjs'
 import { NodeLinkIncidence, ReplayStateExport } from './node-incidence.mjs'
 import { DirectInsertion, ReplayTriangles } from './cavity-state.mjs'
 import { BoundaryConstraintEdges, ReplayTriangleGeometry, ReplayLinkIndex } from './boundary-constraint-edges.mjs'
@@ -878,7 +878,7 @@ export class ReplayBoundaryTriangles {
             linkIdsByKey: new Map(),
             nodeLinks: privateDomain ? new NodeLinkIncidence() : new Map(),
             triangles: privateDomain ? new ElementDomain() : new PackedMap(),
-            deletedLinkIds: [],
+            deletedLinkIds: new LinkReuseQueue(),
             nextLinkId: 1,
             nextTriangleId: 1,
             computedCircleSelection: null

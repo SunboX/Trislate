@@ -325,7 +325,7 @@ export class PeriodicSurfaceBands {
                     continue
                 }
 
-                const distance = PeriodicSurfaceBands.#periodicParameterDistance(firstParameter, secondParameter, period)
+                const distance = PeriodicUv.measureDistance(firstParameter, secondParameter, period)
                 let normalizedParameter = secondParameter % period
                 if (normalizedParameter < 0) {
                     normalizedParameter += period
@@ -337,22 +337,6 @@ export class PeriodicSurfaceBands {
             }
         }
         return bestParameter
-    }
-
-    /**
-     * Wraps a parameter into the positive natural period.
-     *
-     * @param {number} parameter Periodic parameter.
-     * @param {number} period Period length.
-     * @returns {number} Positive normalized parameter.
-     * @private
-     */
-    static #normalizePositivePeriodicParameter(parameter, period) {
-        let normalized = parameter % period
-        if (normalized < 0) {
-            normalized += period
-        }
-        return normalized
     }
 
     /**
@@ -393,7 +377,7 @@ export class PeriodicSurfaceBands {
         let anchorIndex = 0
         let anchorDistance = Infinity
         for (let index = 0; index < loop.length; index += 1) {
-            const distance = PeriodicSurfaceBands.#periodicParameterDistance(loop[index].uv[periodicAxis], anchorParameter, period)
+            const distance = PeriodicUv.measureDistance(loop[index].uv[periodicAxis], anchorParameter, period)
             if (distance < anchorDistance) {
                 anchorDistance = distance
                 anchorIndex = index
@@ -419,12 +403,12 @@ export class PeriodicSurfaceBands {
      */
     static #buildPeriodicRailCandidate(loop, periodicAxis, anchorIndex, direction, period) {
         const samples = []
-        let previousParameter = PeriodicSurfaceBands.#normalizePositivePeriodicParameter(Number(loop[anchorIndex].uv[periodicAxis]), period)
+        let previousParameter = PeriodicUv.wrapPositive(Number(loop[anchorIndex].uv[periodicAxis]), period)
         let maximumStep = 0
         for (let offset = 0; offset < loop.length; offset += 1) {
             const index = (anchorIndex + direction * offset + loop.length * 2) % loop.length
             const sample = loop[index]
-            let parameter = PeriodicSurfaceBands.#normalizePositivePeriodicParameter(Number(sample.uv[periodicAxis]), period)
+            let parameter = PeriodicUv.wrapPositive(Number(sample.uv[periodicAxis]), period)
             if (offset > 0) {
                 while (parameter < previousParameter - 1e-12) {
                     parameter += period
@@ -438,20 +422,6 @@ export class PeriodicSurfaceBands {
         }
 
         return { samples, maximumStep }
-    }
-
-    /**
-     * Measures the shortest distance between two periodic parameters.
-     *
-     * @param {number} first First parameter.
-     * @param {number} second Second parameter.
-     * @param {number} period Period length.
-     * @returns {number} Shortest periodic distance.
-     * @private
-     */
-    static #periodicParameterDistance(first, second, period) {
-        const delta = Math.abs(first - second) % period
-        return Math.min(delta, period - delta)
     }
 
     /**

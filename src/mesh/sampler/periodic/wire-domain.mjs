@@ -136,6 +136,29 @@ function resolveTransferredAnalyticPointParameter(curve, point, scale, precision
 /** Unwraps sampled UV loops and normalizes coordinates against periodic support. */
 export class PeriodicUv {
     /**
+     * Wraps a parameter into the positive natural period.
+     * @param {number} parameter Periodic parameter.
+     * @param {number} period Period length.
+     * @returns {number} Equivalent parameter from 0 to below the period.
+     */
+    static wrapPositive(parameter, period) {
+        const wrapped = parameter % period
+        return wrapped < 0 ? wrapped + period : wrapped
+    }
+
+    /**
+     * Measures the shortest distance between two periodic parameters.
+     * @param {number} first First parameter.
+     * @param {number} second Second parameter.
+     * @param {number} period Period length.
+     * @returns {number} Distance of at most half a period.
+     */
+    static measureDistance(first, second, period) {
+        const delta = Math.abs(first - second) % period
+        return Math.min(delta, period - delta)
+    }
+
+    /**
      * Unwraps periodic U coordinates so a trimmed cylinder/cone loop stays continuous across the seam.
      *
      * @param {object} surface Analytic surface descriptor.
@@ -567,15 +590,16 @@ export class RepeatedWire {
      * @template T
      * @param {string} kind Name of the repair, separating results of different shape on one support.
      * @param {object} surface Transferred support that owns the pcurves. Its private state keeps the results for this import.
-     * @param {object[]} edges Edge occurrences in the order the repair visits them.
+     * @param {object[][]} wires Edge occurrences of each wire in the order the repair visits them.
      * @param {unknown[]} context Scalar or identity inputs of the repair beyond `settings`, in a fixed order.
      * @param {object} settings Transfer units, precision and owner context passed to the repair.
      * @param {function(object): T} repair Performs the repair with exactly these inputs and the settings it receives,
      *     which lack the fields of later algorithms when the result can be retained.
      * @returns {T} New or previously retained result.
      */
-    static resolve(kind, surface, edges, context, settings, repair) {
-        const comparable = edges.length > 0 && RepeatedWire.#isComparable(surface, settings)
+    static resolve(kind, surface, wires, context, settings, repair) {
+        const first = wires.find((edges) => edges.length > 0)?.[0]
+        const comparable = first !== undefined && RepeatedWire.#isComparable(surface, settings)
         const state = comparable ? StepMeshingScope.getUnobservedGeometryState(surface) : null
         if (!state) {
             RepeatedWire.markOpenRead()
@@ -584,9 +608,9 @@ export class RepeatedWire {
         const inputs = [...context]
         const repairSettings = RepeatedWire.#selectSettings(kind, settings, inputs)
         const kinds = (state.repeatedWires ??= new Map())
-        let records = kinds.get(kind)?.get(edges[0])
+        let records = kinds.get(kind)?.get(first)
         for (const record of records ?? []) {
-            if (RepeatedWire.#matches(record, edges, inputs, settings)) {
+            if (RepeatedWire.#matches(record, wires, inputs, settings)) {
                 RepeatedWire.#repeatReads(record.reads, record.writes)
                 for (const [continuation, endpointUvs] of record.writes) {
                     continuation.endpointUvs = endpointUvs
@@ -600,7 +624,7 @@ export class RepeatedWire {
         let writes = null
         RepeatedWire.#reads = reads
         try {
-            for (const edge of edges) {
+            for (const edge of wires.flat()) {
                 RepeatedWire.#collectEdge(reads, edge)
             }
             result = repair(repairSettings)
@@ -612,35 +636,14 @@ export class RepeatedWire {
         if (writes) {
             records = kinds.get(kind) ?? new Map()
             kinds.set(kind, records)
-            const record = { edges: edges.slice(), inputs, reads, writes, result }
-            if (records.has(edges[0])) {
-                records.get(edges[0]).push(record)
+            const record = { wires: wires.slice(), edges: wires.flat(), inputs, reads, writes, result, compared: null }
+            if (records.has(first)) {
+                records.get(first).push(record)
             } else {
-                records.set(edges[0], [record])
+                records.set(first, [record])
             }
         }
         return result
-    }
-
-    /**
-     * Lists the settings on which a repair of transferred wires depends. Nothing changes the edges and the healed tolerances any more
-     * once the topology is complete, so that equal lists then stand for equal repairs.
-     * @param {string} kind Name of the repair.
-     * @param {object} surface Transferred support of the wires.
-     * @param {object} settings Settings of the current visit.
-     * @returns {unknown[]|null} Compared names and values, or null when a repair can still depend on something else.
-     */
-    static listCompleteInputs(kind, surface, settings) {
-        if (
-            !StepMeshingScope.hasCompleteTopology() ||
-            settings.activeHealingFaceIds?.size ||
-            !RepeatedWire.#isComparable(surface, settings)
-        ) {
-            return null
-        }
-        const inputs = []
-        RepeatedWire.#selectSettings(kind, settings, inputs)
-        return inputs
     }
 
     /**
@@ -654,13 +657,13 @@ export class RepeatedWire {
         inputs.push(settings.activeHealingFaceIds && settings.activeHealingFaceIds.size > 0)
         const repairSettings = {}
         for (const key of Object.keys(settings)) {
-            // Wire validation receives the rail policy in the periodic repair's context.
-            // A torus never consults that policy, and sets its own face ID before visiting donors.
-            // Neither repair depends on the decision or identity of an enclosing owner.
+            // Wire validation receives the rail policy in the periodic repair's context. A torus and a sphere never consult it.
+            // Only the wire of a torus reads the owner in the settings, which its visit has replaced by its own face.
+            // No repair depends on the decision or identity of an enclosing owner.
             if (
                 RepeatedWire.#FOREIGN_SETTINGS.has(key) ||
-                ((kind === 'periodic' || kind === 'torus') && key === 'includeSingleClosedRail') ||
-                (kind === 'periodic' && key === 'ownerFaceId')
+                key === 'includeSingleClosedRail' ||
+                (kind !== 'torus' && key === 'ownerFaceId')
             ) {
                 continue
             }
@@ -813,19 +816,21 @@ export class RepeatedWire {
     /**
      * Compares every recorded input by SameValue, which keeps signed zeros and NaN distinct from other numbers.
      * @param {import('./types.mjs').RepeatedWireRecord} record Retained repair.
-     * @param {object[]} edges Current edge occurrences.
+     * @param {object[][]} wires Current edge occurrences of each wire.
      * @param {unknown[]} inputs Current additional inputs followed by the compared setting names and values.
      * @param {object} settings Current settings holding the healing path and the owner and tolerance maps.
      * @returns {boolean} Whether the repair would read identical inputs.
      */
-    static #matches(record, edges, inputs, settings) {
-        if (record.edges.length !== edges.length || record.inputs.length !== inputs.length) {
+    static #matches(record, wires, inputs, settings) {
+        // All edges of a face ask for the same wires. Once the topology is complete, an unchanged list still holds unchanged edges.
+        const isFinal = StepMeshingScope.hasCompleteTopology()
+        const isCompared = isFinal && record.compared !== null && RepeatedWire.#sharesMaps(record.compared, settings)
+        if (
+            record.inputs.length !== inputs.length ||
+            record.wires.length !== wires.length ||
+            (!(isCompared && wires.every((edges, index) => edges === record.wires[index])) && !RepeatedWire.#listsEdges(record, wires))
+        ) {
             return false
-        }
-        for (let index = 0; index < edges.length; index += 1) {
-            if (record.edges[index] !== edges[index]) {
-                return false
-            }
         }
         for (let index = 0; index < inputs.length; index += 1) {
             if (!Object.is(record.inputs[index], inputs[index])) {
@@ -848,12 +853,35 @@ export class RepeatedWire {
                 return false
             }
         }
+        if (isCompared) {
+            return true
+        }
         for (const [edge, entry] of record.reads.edges) {
             if (!RepeatedWire.#matchesEdge(edge, entry, settings)) {
                 return false
             }
         }
+        record.compared = isFinal ? settings : null
         return true
+    }
+
+    /**
+     * Tests whether wires consist of the recorded occurrences in the same order.
+     * @param {import('./types.mjs').RepeatedWireRecord} record Retained repair.
+     * @param {object[][]} wires Current edge occurrences of each wire.
+     * @returns {boolean} Whether all occurrences are the same.
+     */
+    static #listsEdges({ edges }, wires) {
+        let count = 0
+        for (const wire of wires) {
+            for (const edge of wire) {
+                if (edges[count] !== edge) {
+                    return false
+                }
+                count += 1
+            }
+        }
+        return count === edges.length
     }
 
     /**

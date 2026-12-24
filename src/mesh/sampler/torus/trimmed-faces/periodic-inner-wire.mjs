@@ -30,6 +30,7 @@ import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { PeriodicUv } from '../../periodic/wire-domain.mjs'
 import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
 import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
+import { createUvNodeRegistry } from '../../triangulation/mutable-triangle-edge-index.mjs'
 import { sampleRevolutionTrimFrontier } from '../../bands/revolution-frontier.mjs'
 import { sampleBsplineTrimControlReplay, sampleTrimmedSurfaceUvGrid } from '../../bspline/trim-control-replay.mjs'
 import { sampleMixedBoundarySphericalCapPatch } from '../../sphere/patches/wire-pcurves.mjs'
@@ -153,22 +154,14 @@ function buildComposedToroidalWire(occurrences) {
     const frontierLoop = []
     const constraintEdges = []
     const boundaryConstraintEdges = []
-    const visited = new Set()
-    for (const sourceIndex of order) {
-        const identity = occurrences[sourceIndex].identity
-        if (visited.has(identity)) {
-            continue
-        }
-        visited.add(identity)
-        // Mesh generation visits both pcurves of a shared seam together.
-        for (const index of order.filter((index) => occurrences[index].identity === identity)) {
-            const samples = bySource.get(index)
+    const registry = createUvNodeRegistry(PARAMETRIC_COINCIDENCE_TOLERANCE, PARAMETRIC_COINCIDENCE_TOLERANCE)
+    // Mesh generation visits both pcurves of a shared seam together.
+    for (const indexes of Map.groupBy(order, (index) => occurrences[index].identity).values()) {
+        for (const index of indexes) {
             const reversed = reversedBySource.get(index)
-            const stored = samples
-            const nodes = stored.map((sample) => {
-                let node = frontierLoop.findIndex((entry) => Math.hypot(entry.uv[0] - sample.uv[0], entry.uv[1] - sample.uv[1]) <= 1e-9)
-                if (node < 0) {
-                    node = frontierLoop.length
+            const nodes = bySource.get(index).map((sample) => {
+                const node = registry.register(sample.uv)
+                if (node === frontierLoop.length) {
                     frontierLoop.push(sample)
                 }
                 return node

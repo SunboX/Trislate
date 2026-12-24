@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
+import { PcurveWireOrder } from '../../../src/mesh/sampler/pcurves/wire-order.mjs'
 import { EdgeSampleChainUtils } from '../../../src/mesh/sampler/sampling/edge-sample-parameters.mjs'
 import {
     resolveAnalyticWorkingWireOccurrences,
@@ -170,4 +171,33 @@ test('reference pcurve wire oracle rejects malformed endpoint descriptors', asyn
     const empty = reference.TracePcurveWireOrder({ edges: [] })
     assert.equal(empty.success, true)
     assert.deepEqual(empty.indices, [])
+})
+
+test('edges with a fixed direction follow each other like in a search over all remaining ones', () => {
+    let state = 11
+    /**
+     * Returns the next pseudo-random number.
+     * @returns {number} Value from 0 to 1.
+     */
+    const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        return state / 2 ** 32
+    }
+    for (let round = 0; round < 600; round += 1) {
+        const count = 1 + Math.floor(40 * random())
+        // Points on a coarse grid repeat and have equal distances.
+        const cells = [3, 20, 1e9][round % 3]
+        const [begins, ends] = [0, 1].map(() =>
+            Array.from({ length: count }, () => [Math.floor(cells * random()) / 4, Math.floor(cells * random()) / 4])
+        )
+        const expected = [0]
+        while (expected.length < count) {
+            const [u, v] = ends[expected.at(-1)]
+            const gaps = begins.map((begin, index) => (expected.includes(index) ? Infinity : Math.hypot(begin[0] - u, begin[1] - v)))
+            expected.push(gaps.indexOf(Math.min(...gaps)))
+        }
+        for (const axis of [0, 1]) {
+            assert.deepEqual(PcurveWireOrder.resolveNearestOrder(begins, ends, axis), expected, `Round ${round}, axis ${axis}`)
+        }
+    }
 })

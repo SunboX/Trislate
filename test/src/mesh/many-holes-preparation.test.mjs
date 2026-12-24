@@ -3,19 +3,27 @@ import test from 'node:test'
 import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { PlainCoordinates } from '../../../src/brep/placement/transforms.mjs'
 import { Vector3 } from '../../../src/brep/placement/vector3-utils.mjs'
+import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
+import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { ReplayPolygonPredicates } from '../../../src/mesh/sampler/bspline/polygons/polygon-predicates.mjs'
+import { StoredPcurveOwner } from '../../../src/mesh/sampler/bspline/rails/rail-pcurves.mjs'
 import {
     resolveCylinderFaceWireBoundingUvs,
     resolveCylinderWirePcurveBoundingUvs
 } from '../../../src/mesh/sampler/cylinder/boundary-pcurves.mjs'
 import { CylinderWirePcurveContext } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
 import { resolveSphericalOwnerTolerance } from '../../../src/mesh/sampler/sphere/edge-amplification.mjs'
+import { SphericalCircleTransfer } from '../../../src/mesh/sampler/sphere/patches/boundaries/circle-transfer.mjs'
+import { SphericalCircleOwnerCuts } from '../../../src/mesh/sampler/sphere/patches/boundaries/periodic-seams.mjs'
 import { TorusFacePcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
+import { TorusMeridianPcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/meridian-pcurve-context.mjs'
+import { PeriodicOrder } from '../../../src/runtime/data-utils.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { PerforatedTube } from '../helpers/perforated-tube.mjs'
+import { buildSplitMeridianTorusFixture } from '../helpers/split-meridian-torus-fixture.mjs'
 import { transferFaces } from '../helpers/transferred-faces.mjs'
 import { WireCombinations } from '../helpers/wire-combinations.mjs'
 
@@ -133,6 +141,91 @@ for (const [support, isWhole] of [
     })
 }
 
+for (const [support, name] of [
+    ['cone', 'band with steps'],
+    ['sphere', 'band with steps'],
+    ['sphere', 'cap with steps'],
+    ['torus', 'band with steps'],
+    ['extruded circle', 'band with steps']
+]) {
+    test(`each tooth of a border costs the same, however many teeth there are: ${support}, ${name}`, async () => {
+        await assertEvenWork(support, (count) => WireCombinations.step(support, name, { teeth: count }).bytes, [20, 80])
+    })
+}
+
+test('the wire of a sphere is projected once for all of its edges', (t) => {
+    const { bytes } = WireCombinations.step('sphere', 'cap with steps', { teeth: 5 })
+    StepMeshingScope.withPrivateStepMeshingInputs(() =>
+        withMeshEvaluationScope(() => {
+            const [{ face, surface, settings }] = transferFaces(bytes)
+            const wires = face.bounds.map(({ edges }) => edges)
+            const senses = face.bounds.map(({ sameSense }) => sameSense)
+            const owner = { surface, faceBoundEdges: wires, faceId: face.id, faceSameSense: face.sameSense, faceBoundSameSenses: senses }
+            const { mock } = t.mock.method(SphericalCircleTransfer, 'buildProjectedSphericalCircleWire')
+            const { edges } = SphericalCircleOwnerCuts.resolveOwnerTransfer(owner, settings)
+            assert.equal(edges.size, wires.flat().length)
+            for (const { id } of wires.flat()) {
+                assert.ok(SphericalCircleOwnerCuts.resolveOwnerPieces(owner, id, settings).length > 0)
+                SphericalCircleOwnerCuts.resolveOwnerCuts(owner, id, [-10, 10], settings)
+            }
+            assert.equal(mock.callCount(), 1)
+        })
+    )
+})
+
+test('the seam between two toothed borders is searched among the closest nodes', async (t) => {
+    const { listClosest } = PeriodicOrder.prototype
+    let visited = 0
+    t.mock.method(PeriodicOrder.prototype, 'listClosest', function* (value) {
+        for (const closest of listClosest.call(this, value)) {
+            visited += 1
+            yield closest
+        }
+    })
+    for (const support of ['sphere', 'torus', 'extruded circle']) {
+        const visits = []
+        for (const teeth of [10, 40]) {
+            visited = 0
+            const { bytes } = WireCombinations.step(support, 'band with steps', { teeth })
+            assert.equal((await ReadStepFile(bytes, null)).success, true)
+            visits.push(visited / teeth)
+        }
+        assert.ok(visits[0] > 0 && visits[1] < 1.5 * visits[0], `${support}: ${visits} visits for each tooth`)
+    }
+})
+
+test('the face of an edge is found without a search through the whole border', () => {
+    const count = 500
+    let reads = 0
+    const edges = Array.from({ length: count }, (unused, index) => ({
+        /**
+         * Counts how often an edge is examined.
+         * @returns {number} Identity of the edge.
+         */
+        get id() {
+            reads += 1
+            return index + 1
+        }
+    }))
+    const [face, neighbor] = [edges.slice(0, 5), edges].map((wire) => ({ surface: { type: 'sphere' }, faceBoundEdges: [wire, null] }))
+    const owners = new Map(edges.map((unused, index) => [index + 1, index < 5 ? [face, neighbor] : [neighbor]]))
+    edges.forEach((edge, index) => {
+        assert.equal(StoredPcurveOwner.findProjectionOwner(edge, owners), index < 5 ? face : neighbor)
+    })
+    assert.ok(reads < 10 * count, `${reads} reads for ${count} edges`)
+    // A copy of an edge belongs to the face with the same occurrence on the same surface.
+    const occurrence = { id: 7, startVertexId: 1, endVertexId: 2, start: [0, 0, 0], end: [1, 0, 0] }
+    const copy = structuredClone(occurrence)
+    const [first, second] = [1, 2].map((radius) => ({
+        surface: { type: 'sphere', radius, origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1] },
+        faceBoundEdges: [[{ id: 7, startVertexId: 2, endVertexId: 1 }, { ...occurrence }]]
+    }))
+    const copies = new Map([[7, [first, second]]])
+    assert.equal(StoredPcurveOwner.findProjectionOwner(copy, copies, structuredClone(second.surface)), second)
+    assert.equal(StoredPcurveOwner.findProjectionOwner({ ...copy, end: [2, 0, 0] }, copies), null)
+    assert.equal(StoredPcurveOwner.findProjectionOwner({ ...copy, id: 8 }, copies), null)
+})
+
 test('all wires of a cylinder are bounded with one pass over its edges', (t) => {
     withPerforatedFace('cylinder', 13, ({ face, surface, settings }) => {
         assert.ok(face.bounds.length > 8)
@@ -177,7 +270,7 @@ test('the wires of a sphere are read once for the tolerances of all its edges', 
     })
 })
 
-test('the parameter curves of a torus are kept for its other edges only after the repair', (t) => {
+test('the parameter curves of a torus are derived once for all its edges', (t) => {
     withPerforatedFace('torus', 13, ({ face, surface, settings }) => {
         const passes = t.mock.method(TorusFacePcurveContext, 'buildFacePcurveContext')
         const faceBoundEdges = face.bounds.map((bound) => bound.edges)
@@ -200,20 +293,55 @@ test('the parameter curves of a torus are kept for its other edges only after th
             }
             return TorusFacePcurveContext.resolveOwnerPcurve(owner, { ...options, ...changes })
         }
-        const early = edges.map((edge) => resolve(edge))
-        assert.ok(early.every(Boolean))
-        assert.equal(passes.mock.callCount(), edges.length)
+        const first = edges.map((edge) => resolve(edge))
+        assert.ok(first.every(Boolean))
+        assert.equal(passes.mock.callCount(), 1)
+        // The repair of the topology can move a vertex of any edge. Then the curves are derived again.
+        edges[0].start = edges[0].start.slice()
+        assert.deepEqual(
+            edges.map((edge) => resolve(edge)),
+            first
+        )
+        assert.equal(passes.mock.callCount(), 2)
         StepMeshingScope.completeTopology()
         assert.deepEqual(
             edges.map((edge) => resolve(edge)),
-            early
+            first
         )
-        assert.equal(passes.mock.callCount(), edges.length + 1)
-        // Another precision can give other curves. They replace the stored ones.
+        assert.equal(passes.mock.callCount(), 2)
+        // Another precision can give other curves.
         const other = edges.map((edge) => resolve(edge, { modelPrecision: 1e-5 }))
         assert.ok(other.every(Boolean))
-        assert.equal(passes.mock.callCount(), edges.length + 2)
-        assert.deepEqual(resolve(edges[0]), early[0])
-        assert.equal(passes.mock.callCount(), edges.length + 3)
+        assert.equal(passes.mock.callCount(), 3)
+        assert.deepEqual(resolve(edges[0]), first[0])
     })
+})
+
+test('the seam between two circles around a bent pipe is derived once for all their edges', (t) => {
+    const bytes = buildSplitMeridianTorusFixture({ scale: 1 })
+    StepMeshingScope.withPrivateStepMeshingInputs(() =>
+        withMeshEvaluationScope(() => {
+            const { face, surface, settings } = transferFaces(bytes).find((transferred) => transferred.surface.type === 'torus')
+            const passes = t.mock.method(TorusMeridianPcurveContext, 'buildToroidalMeridianPcurveContext')
+            const faceBoundEdges = face.bounds.map((bound) => bound.edges)
+            const owner = { surface, faceBoundEdges, faceId: face.id, faceSameSense: face.sameSense }
+            const options = { ...settings, workingUnitScale: 1 }
+            const walk = new WeakMap()
+            for (const edge of faceBoundEdges.flat()) {
+                const ends = TorusMeridianPcurveContext.listPartEnds(owner, edge.id, options, walk)
+                const curve = AnalyticGeometry.describeCurve(edge.curve)
+                assert.ok(ends.length >= 2 && ends.length % 2 === 0)
+                for (const { parameter, vertex } of ends) {
+                    const point = CurveGeometry.evaluatePoint(curve, parameter)
+                    assert.ok(Math.hypot(...point.map((value, axis) => value - vertex[axis])) < 1e-6)
+                }
+            }
+            assert.equal(passes.mock.callCount(), 1)
+            assert.deepEqual(TorusMeridianPcurveContext.listPartEnds(owner, -1, options, walk), [])
+            // A pipe with a hole has no such seam.
+            const pierced = { ...owner, faceBoundEdges: [...faceBoundEdges, faceBoundEdges[0]] }
+            assert.deepEqual(TorusMeridianPcurveContext.listPartEnds(pierced, faceBoundEdges[0][0].id, options, walk), [])
+            assert.equal(passes.mock.callCount(), 1)
+        })
+    )
 })

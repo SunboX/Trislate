@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
+import { LinkReuseQueue } from '../../../src/mesh/sampler/bspline/polygons/element-domain.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 
@@ -51,4 +52,31 @@ test('flat export consumes diagnostic triangle vertex readers that supply their 
     const result = ReplayStateExport.exportFlatTriangulation(state)
     nodes[0] = 23
     assert.deepEqual(result.indices, [14, 17, 12, 14, 17, 12, 14, 17, 12, 14, 17, 12])
+})
+
+test('free link slots are reused in the order of their removal', () => {
+    const queue = new LinkReuseQueue([7, 3])
+    const added = [7, 3]
+    let taken = 0
+    for (let step = 0; step < 60000; step += 1) {
+        // The queue grows first. Later it loses more slots than it receives, so that it gives back the used ones at its front.
+        if (step < 20000 || step % 5 < 2) {
+            queue.push(10 + step)
+            added.push(10 + step)
+        } else {
+            assert.equal(queue.shift(), added[taken])
+            taken += 1
+        }
+        assert.equal(queue.length, added.length - taken)
+    }
+    assert.deepEqual([...queue], added.slice(taken))
+    const copy = new LinkReuseQueue(queue)
+    while (queue.length > 0) {
+        assert.equal(queue.shift(), added[taken])
+        taken += 1
+    }
+    assert.equal(queue.shift(), undefined)
+    queue.push(4)
+    assert.deepEqual(queue.slice(), [4])
+    assert.ok(copy.length > 10000, 'A copy keeps its slots')
 })

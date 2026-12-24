@@ -14,6 +14,7 @@ import { AnalyticCurveTessellation } from '../../ruled-surfaces/boundaries/analy
 import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { RepeatedWire } from '../../periodic/wire-domain.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
@@ -248,26 +249,31 @@ export class SphericalWirePcurves {
         if (boundIndex < 0 || edgeIndex < 0) {
             return null
         }
-
-        const bounds = owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
+        const { surface } = owner
         const face = { sameSense: owner.faceSameSense }
+        const bounds = owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
         // The projector remembers the ends of the preceding curve and reads them again where the next curve touches them.
         // A wire away from the preceding one therefore starts like the first wire of the face.
         let first = boundIndex
         while (first > 0 && !SphericalWirePcurves.#startsApart(face, bounds[first - 1], bounds[first], settings)) {
             first -= 1
         }
-        const projection = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
-        for (let index = first; index <= boundIndex; index += 1) {
-            const chains = SphericalWirePcurves.buildWirePcurves(face, bounds[index], owner.surface, projection)
-            if (!chains) {
-                return null
+        const visited = bounds.slice(first, boundIndex + 1)
+        const context = [face.sameSense !== false, ...visited.flatMap(({ edges, sameSense }) => [edges.length, sameSense !== false])]
+        const wires = visited.map((bound) => bound.edges)
+        // All edges of the wire ask for its pcurves.
+        const evaluators = RepeatedWire.resolve('sphere', surface, wires, context, settings, (repairSettings) => {
+            const projection = { ...repairSettings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
+            let chains = null
+            for (const bound of visited) {
+                chains = SphericalWirePcurves.buildWirePcurves(face, bound, surface, projection)
+                if (!chains) {
+                    break
+                }
             }
-            if (index === boundIndex) {
-                return chains[edgeIndex][0].projectedUvEvaluator
-            }
-        }
-        return null
+            return chains?.map(([sample]) => sample.projectedUvEvaluator) ?? null
+        })
+        return evaluators?.[edgeIndex] ?? null
     }
 
     /**

@@ -757,8 +757,8 @@ export class BsplinePrecontrol {
         return {
             nextLinkId: Number.isInteger(replayState.nextLinkId) ? replayState.nextLinkId : null,
             linkCount: replayState.links?.size ?? 0,
-            deletedLinkCount: Array.isArray(replayState.deletedLinkIds) ? replayState.deletedLinkIds.length : 0,
-            deletedLinkIds: Array.isArray(replayState.deletedLinkIds) ? replayState.deletedLinkIds.slice() : []
+            deletedLinkCount: replayState.deletedLinkIds?.length ?? 0,
+            deletedLinkIds: replayState.deletedLinkIds?.slice() ?? []
         }
     }
 

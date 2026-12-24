@@ -83,6 +83,84 @@ export class PcurveWireOrder {
     }
 
     /**
+     * Orders edges that keep their direction. Each one is followed by the remaining edge that starts closest to its end, the first of the
+     * list where several do.
+     * @param {number[][]} begins Start points. The order begins with the first edge.
+     * @param {number[][]} ends End points.
+     * @param {number} axis Coordinate that differs between most start points. The search leaves an end in both directions of it.
+     * @returns {number[]} Indexes of all edges.
+     */
+    static resolveNearestOrder(begins, ends, axis) {
+        const count = begins.length
+        const sorted = [...begins.keys()].sort((first, second) => begins[first][axis] - begins[second][axis])
+        // Places in the sorted list count from one. Each leads to the nearest one in its direction whose edge is still available, or
+        // behind an end of the list.
+        const places = new Int32Array(count)
+        for (const [index, edge] of sorted.entries()) {
+            places[edge] = index + 1
+        }
+        const lower = Int32Array.from({ length: count + 2 }, (unused, place) => place)
+        const upper = lower.slice()
+        const order = [0]
+        while (order.length < count) {
+            const last = order.at(-1)
+            lower[places[last]] -= 1
+            upper[places[last]] += 1
+            const end = ends[last]
+            let above = 1
+            for (let limit = count + 1; above < limit;) {
+                const middle = (above + limit) >>> 1
+                if (begins[sorted[middle - 1]][axis] < end[axis]) {
+                    above = middle + 1
+                } else {
+                    limit = middle
+                }
+            }
+            let below = PcurveWireOrder.#availablePlace(lower, above - 1)
+            above = PcurveWireOrder.#availablePlace(upper, above)
+            let nearest = sorted[(below > 0 ? below : above) - 1]
+            let distance = Infinity
+            while (below > 0 || above <= count) {
+                const belowGap = below > 0 ? end[axis] - begins[sorted[below - 1]][axis] : Infinity
+                const aboveGap = above <= count ? begins[sorted[above - 1]][axis] - end[axis] : Infinity
+                // From here on, this coordinate alone is farther away than the best start.
+                if (Math.min(belowGap, aboveGap) > distance) {
+                    break
+                }
+                const isBelow = above > count || belowGap < aboveGap
+                const edge = sorted[(isBelow ? below : above) - 1]
+                const gap = Math.hypot(begins[edge][0] - end[0], begins[edge][1] - end[1])
+                if (gap < distance || (gap === distance && edge < nearest)) {
+                    distance = gap
+                    nearest = edge
+                }
+                if (isBelow) {
+                    below = PcurveWireOrder.#availablePlace(lower, below - 1)
+                } else {
+                    above = PcurveWireOrder.#availablePlace(upper, above + 1)
+                }
+            }
+            order.push(nearest)
+        }
+        return order
+    }
+
+    /**
+     * Follows the links over used places, and shortens them for the next search.
+     * @param {Int32Array} links Links of one direction. A place whose edge is available leads to itself.
+     * @param {number} place Place at which the search starts.
+     * @returns {number} Nearest such place in this direction, or the place behind the end of the list.
+     */
+    static #availablePlace(links, place) {
+        let current = place
+        while (links[current] !== current) {
+            links[current] = links[links[current]]
+            current = links[current]
+        }
+        return current
+    }
+
+    /**
      * Resolves nested loop/edge gap selection, preserving its strict tie rules.
      * @param {number[]} main Signed edge sequence of the current main loop.
      * @param {number[][]} loops Remaining signed loops.

@@ -3,7 +3,7 @@ import { TorusFacePcurveContext } from './face-pcurve-context.mjs'
 import { AnalyticGeometry } from '../../../../../brep/surfaces/analytic/core.mjs'
 import { WorkingPoint } from '../../../geometry/working-point.mjs'
 import { TorusPcurveWire } from './periodic-pcurve-wire.mjs'
-import { PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
+import { PeriodicOwnerWalk, PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
 import { CircularRailSampling } from '../../../bands/circular-rail-parameters.mjs'
 import { adjustPeriodicParameterRange } from '../../../../../brep/curves/curve-transfer.mjs'
 import { buildWorkingToroidalSurface } from '../periodic-latitude-band.mjs'
@@ -11,6 +11,30 @@ import { LongLists } from '../../../../../runtime/data-utils.mjs'
 
 /** Prepares toroidal meridian chains in their working parameter frame. */
 export class TorusMeridianPcurveContext {
+    /**
+     * Lists the ends of the parts into which the seam between two meridians divides a circle.
+     * @param {object} owner Toroidal owner including face orientation and ordered bounds.
+     * @param {number} edgeId Original shared circle.
+     * @param {object} settings Transfer and owner settings.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
+     * @returns {{parameter: number, vertex: number[]}[]} Ends in the order of the parts with their physical vertices. Empty when the face
+     *     has no such seam.
+     */
+    static listPartEnds(owner, edgeId, settings, preparedOwners = null) {
+        if (owner.faceBoundEdges?.length !== 2) {
+            return []
+        }
+        const endsByEdge = PeriodicOwnerWalk.derive('torus meridians', owner, settings, preparedOwners, (face, faceSettings) => {
+            const placement = TorusMeridianPcurveContext.buildToroidalMeridianPcurveContext(face, owner.surface, faceSettings)
+            const ends = (placement?.context.entries ?? []).flatMap(({ sourceEdge, edge, domain }) => {
+                const vertices = edge.curveMatchesEdgeOrientation === false ? [edge.end, edge.start] : [edge.start, edge.end]
+                return domain.map((parameter, index) => ({ sourceId: sourceEdge.id, parameter, vertex: vertices[index] }))
+            })
+            return Map.groupBy(ends, ({ sourceId }) => sourceId)
+        })
+        return endsByEdge.get(edgeId) ?? []
+    }
+
     /**
      * Retains missing seam repair and shell assembly's actual two-meridian pcurve coefficients.
      * The original support's periodic wire shift correction precedes pcurve reassignment onto the trimmed support.

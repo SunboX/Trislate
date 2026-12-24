@@ -737,10 +737,11 @@ export function resolveOwnerPcurveTolerance(edge, surface, options) {
         ownerContexts.set(face, contexts)
     }
     if (!contexts.has(key)) {
-        contexts.set(key, TorusFacePcurveContext.buildFacePcurveContext(face, surface, { ...options, workingUnitScale: scale }))
+        const context = TorusFacePcurveContext.buildFacePcurveContext(face, surface, { ...options, workingUnitScale: scale })
+        contexts.set(key, { context, entries: Map.groupBy(context?.entries ?? [], (entry) => entry.edge) })
     }
-    const context = contexts.get(key)
-    const entry = context?.entries.find((candidate) => candidate.edge === edge)
+    const { context, entries } = contexts.get(key)
+    const entry = entries.get(edge)?.[0]
     if (!entry) {
         return null
     }

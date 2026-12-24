@@ -51,7 +51,7 @@ test('only a closed, positively oriented Delaunay graph can skip boundary passes
             return {
                 links: [...replayState.links],
                 triangles: ReplayStateExport.exportFlatTriangulation(replayState),
-                queue: replayState.deletedLinkIds,
+                queue: [...replayState.deletedLinkIds],
                 cells: replayState.computedCircleSelection.cells
             }
         })

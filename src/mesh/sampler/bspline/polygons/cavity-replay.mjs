@@ -209,7 +209,7 @@ export class ReplayCavity {
                   directTriangleEdgeIds: [],
                   directEdgeIds: [],
                   externalEdgeIds,
-                  deletedLinkIdsBefore: Array.isArray(replayState.deletedLinkIds) ? replayState.deletedLinkIds.slice() : []
+                  deletedLinkIdsBefore: replayState.deletedLinkIds?.slice() ?? []
               }
             : null
         if (!replayDetails && !debugReplay) {

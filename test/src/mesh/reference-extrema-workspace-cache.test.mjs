@@ -212,3 +212,23 @@ test('unseeded private projections preserve numerical inputs, independent output
         assert.deepEqual(resolveUnseededProjection(first, [-0, 1, 2], 1e-7, project), [6, 0])
     })))
 })
+
+test('reading a retained workspace leaves its place in the lookup table unchanged', (t) => {
+    const surfaces = Array.from({ length: 5 }, (unused, index) => ({ ...surfaceFor(), uDomain: [0, 1 + index] }))
+    withExtremaWorkspaceCache(() => {
+        /**
+         * Reads the workspaces of all surfaces, or builds them.
+         * @returns {object[]} Workspaces.
+         */
+        const read = () =>
+            surfaces.map((surface) => resolveExtremaWorkspace(surface, [0, 1], [0, 1], () => ({ data: new Float64Array(1), busy: false })))
+        const built = read()
+        // Each deleted and repeated entry of a table makes its later reads slower.
+        const removals = t.mock.method(Map.prototype, 'delete')
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            assert.ok(read().every((workspace, index) => workspace === built[index]))
+        }
+        assert.equal(removals.mock.callCount(), 0)
+        removals.mock.restore()
+    })
+})

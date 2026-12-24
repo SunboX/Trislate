@@ -5,7 +5,7 @@ import { resolvePeriodicLineCutParameters } from '../../../periodic/seam-cuts.mj
 import { hasCallbackSetting } from '../../../sampling/edge-settings.mjs'
 import { StepMeshingScope } from '../../../../../brep/transfer/step-meshing-scope.mjs'
 import { CircularTorusPcurve, TorusPcurveWire, projectToroidalReplacementCircles } from './periodic-pcurve-wire.mjs'
-import { PeriodicCircleSeam } from '../../../periodic/seam-edge-sampling.mjs'
+import { PeriodicCircleSeam, PeriodicOwnerWalk } from '../../../periodic/seam-edge-sampling.mjs'
 import { TransferredEdgeRange } from '../../../../../brep/transfer/edge-ranges.mjs'
 import { TorusSeamPlacement, selectToroidalMissingSeam, placeToroidalLatitudePatch } from '../missing-seam.mjs'
 import { CylinderSplineCuts } from '../../../cylinder/periodic-spline-cuts.mjs'
@@ -205,44 +205,23 @@ export class TorusFacePcurveContext {
     static #PARAMETRIC_COINCIDENCE_TOLERANCE = 1e-9
 
     /**
-     * Pcurves of the faces whose topology is complete, by the ordered wires of the face.
-     * @type {WeakMap<object[][], {surface: object, inputs: unknown[], pcurves: Map<object, object>}>}
-     */
-    static #ownerPcurves = new WeakMap()
-
-    /**
      * Finds the pcurve of one shared edge. The edges of a face ask for them one after the other.
      * @param {object} owner Physical edge incidence with the ordered wires of its face.
      * @param {object} settings Transfer units and projection precision, including `workingUnitScale`.
      * @returns {object|undefined} Retained pcurve, or undefined when the face has a curve that cannot be projected.
      */
     static resolveOwnerPcurve(owner, settings) {
-        const { edge, surface, faceBoundEdges } = owner
-        const inputs = RepeatedWire.listCompleteInputs('torus', surface, settings)
-        const stored = inputs && TorusFacePcurveContext.#ownerPcurves.get(faceBoundEdges)
-        if (
-            stored?.surface === surface &&
-            stored.inputs.length === inputs.length &&
-            stored.inputs.every((value, index) => Object.is(value, inputs[index]))
-        ) {
-            return stored.pcurves.get(edge)
-        }
-        const face = {
-            id: owner.faceId,
-            sameSense: owner.faceSameSense,
-            bounds: faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
-        }
-        const pcurves = new Map()
-        for (const entry of TorusFacePcurveContext.buildFacePcurveContext(face, surface, settings)?.entries ?? []) {
-            // The first occurrence of an edge determines its pcurve.
-            if (!pcurves.has(entry.edge)) {
-                pcurves.set(entry.edge, entry.pcurve)
+        const pcurves = PeriodicOwnerWalk.derive('torus pcurves', owner, settings, null, (face, faceSettings) => {
+            const byEdge = new Map()
+            for (const entry of TorusFacePcurveContext.buildFacePcurveContext(face, owner.surface, faceSettings)?.entries ?? []) {
+                // The first occurrence of an edge determines its pcurve.
+                if (!byEdge.has(entry.edge)) {
+                    byEdge.set(entry.edge, entry.pcurve)
+                }
             }
-        }
-        if (inputs) {
-            TorusFacePcurveContext.#ownerPcurves.set(faceBoundEdges, { surface, inputs, pcurves })
-        }
-        return pcurves.get(edge)
+            return byEdge
+        })
+        return pcurves.get(owner.edge)
     }
 
     /**
@@ -335,7 +314,8 @@ export class TorusFacePcurveContext {
         for (const bound of face.bounds) {
             const reverse = ((face.sameSense === false) !== bound.sameSense) === false
             const workingSettings = { ...settings, lengthUnitScale: scale, ownerFaceId: face.id }
-            const repaired = RepeatedWire.resolve('torus', surface, bound.edges ?? [], [face.id, reverse], workingSettings, (repairSettings) =>
+            const edgeLists = [bound.edges ?? []]
+            const repaired = RepeatedWire.resolve('torus', surface, edgeLists, [face.id, reverse], workingSettings, (repairSettings) =>
                 TorusFacePcurveContext.#repairProjectedWire(face, bound, surface, repairSettings, reverse)
             )
             if (!repaired) {
@@ -375,11 +355,12 @@ export class TorusFacePcurveContext {
      * @param {number} edgeId Original circle identity.
      * @param {number[]} domain Original circular interval.
      * @param {object} settings Transfer units.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
      * @returns {{parameter: number, position: number[]}[]} Physical split vertices.
      */
-    static circleCutSamples(owner, edgeId, domain, settings) {
+    static circleCutSamples(owner, edgeId, domain, settings, preparedOwners = null) {
         const cutStage = TorusFacePcurveContext.#canReadCutStage(owner, settings)
-        const { cuts, wires } = TorusFacePcurveContext.#findCircleCuts(owner, edgeId, domain, settings, cutStage)
+        const { cuts, wires } = TorusFacePcurveContext.#findCircleCuts(owner, edgeId, domain, settings, cutStage, preparedOwners)
         if (!cuts.length) {
             return []
         }
@@ -437,66 +418,93 @@ export class TorusFacePcurveContext {
      * @param {number[]} domain Original circular interval in radians.
      * @param {object} settings Transfer units and projection settings.
      * @param {boolean} cutStage Whether the caller consumes the unplaced working wires directly.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} [preparedOwners=null] Values that the current walk has derived.
      * @returns {{cuts: {parameter: number, childParameter: number, pcurve: object, companion: boolean}[], wires?: object[]}}
      *     Interior intersections and, when needed, the source wires for positioning those vertices.
      */
-    static #findCircleCuts(owner, edgeId, domain, settings, cutStage) {
+    static #findCircleCuts(owner, edgeId, domain, settings, cutStage, preparedOwners = null) {
         // A missing seam joins a full latitude and one companion wire. No other number of wires has a cut to look for.
         if (owner.surface?.type !== 'torus' || owner.faceBoundEdges?.length !== 2) {
             return { cuts: [] }
         }
-        const face = {
-            id: owner.faceId,
-            sameSense: owner.faceSameSense,
-            bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses[index] !== false }))
-        }
-        let wires
-        let selection
-        if (cutStage) {
-            // Missing seam repair reads the retained pcurves before shell assembly translates the companion.
-            // Keep these chains private. Only scalar parameters and newly lifted vertices can escape.
-            wires = TorusFacePcurveContext.#projectWires(face, owner.surface, settings, null, true)
-            selection = selectToroidalMissingSeam(wires)
-            if (!selection || !wires.every(TorusSeamPlacement.torusWireUOpening)) {
-                return { cuts: [] }
-            }
-        } else {
-            const composition = TorusFacePcurveContext.buildFacePcurveContext(face, owner.surface, settings)?.missingSeam
-            if (!composition) {
-                return { cuts: [] }
-            }
-            selection = composition.selection
-            // The recorded raw entries have already undergone the companion V translation.
-            wires = [{ chains: composition.rawEntries }]
-        }
+        const { wires, seamU, chainsByEdge } = cutStage
+            ? TorusFacePcurveContext.#prepareCutWires(owner, settings, preparedOwners)
+            : TorusFacePcurveContext.#composeCutWires(owner, settings)
         const cuts = []
-        for (const [index, wire] of wires.entries()) {
-            for (const chain of wire.chains) {
-                if (chain.edge.id !== edgeId) {
+        for (const { chain, companion } of chainsByEdge.get(edgeId) ?? []) {
+            const children = chain.replacementChains ?? chain.children
+            for (const child of children ?? [chain]) {
+                const pcurve = child.pcurve
+                if (pcurve.controlPoints) {
                     continue
                 }
-                const children = chain.replacementChains ?? chain.children
-                for (const child of children ?? [chain]) {
-                    const pcurve = child.pcurve
-                    if (pcurve.controlPoints) {
-                        continue
-                    }
-                    const range = children ? child.domain : domain
-                    const parameters = resolvePeriodicLineCutParameters({ type: 'line', ...pcurve }, range, selection.seamU)
-                    for (const childParameter of parameters) {
-                        const offset = child.sourceDomain ? TAU * Math.round((child.sourceDomain[0] - range[0]) / TAU) : 0
-                        const parameter = offset ? childParameter + offset : childParameter
-                        if (
-                            parameter > domain[0] + TorusFacePcurveContext.#PARAMETRIC_COINCIDENCE_TOLERANCE &&
-                            parameter < domain[1] - TorusFacePcurveContext.#PARAMETRIC_COINCIDENCE_TOLERANCE
-                        ) {
-                            cuts.push({ parameter, childParameter, pcurve, companion: index === 1 })
-                        }
+                const range = children ? child.domain : domain
+                const parameters = resolvePeriodicLineCutParameters({ type: 'line', ...pcurve }, range, seamU)
+                for (const childParameter of parameters) {
+                    const offset = child.sourceDomain ? TAU * Math.round((child.sourceDomain[0] - range[0]) / TAU) : 0
+                    const parameter = offset ? childParameter + offset : childParameter
+                    if (
+                        parameter > domain[0] + TorusFacePcurveContext.#PARAMETRIC_COINCIDENCE_TOLERANCE &&
+                        parameter < domain[1] - TorusFacePcurveContext.#PARAMETRIC_COINCIDENCE_TOLERANCE
+                    ) {
+                        cuts.push({ parameter, childParameter, pcurve, companion })
                     }
                 }
             }
         }
         return { cuts, wires }
+    }
+
+    /**
+     * Finds the seam and the wires in which the circles of a face look for their cuts. All circles of a face read the same wires.
+     * @param {object} owner Toroidal owner including face orientation and ordered bounds.
+     * @param {object} settings Transfer units and projection settings.
+     * @param {WeakMap<object[][], Map<string, unknown>>|null} preparedOwners Values that the current walk has derived.
+     * @returns {import('../../types.mjs').ToroidalCutWires} Projected wires. Without a seam, no edge has a chain.
+     */
+    static #prepareCutWires(owner, settings, preparedOwners) {
+        return PeriodicOwnerWalk.derive('torus cuts', owner, settings, preparedOwners, (face, faceSettings) => {
+            // Missing seam repair reads the retained pcurves before shell assembly translates the companion.
+            // Keep these chains private. Only scalar parameters and newly lifted vertices can escape.
+            const wires = TorusFacePcurveContext.#projectWires(face, owner.surface, faceSettings, null, true)
+            const selection = selectToroidalMissingSeam(wires)
+            const isOpen = selection && wires.every(TorusSeamPlacement.torusWireUOpening)
+            return TorusFacePcurveContext.#indexCutWires(wires, isOpen ? selection.seamU : NaN)
+        })
+    }
+
+    /**
+     * Reads the seam and the wires of the complete face projection, which traces and custom evaluators can observe.
+     * @param {object} owner Toroidal owner including face orientation and ordered bounds.
+     * @param {object} settings Transfer units and projection settings.
+     * @returns {import('../../types.mjs').ToroidalCutWires} Projected wires. Without a seam, no edge has a chain.
+     */
+    static #composeCutWires(owner, settings) {
+        const face = PeriodicOwnerWalk.describeFace(owner)
+        const composition = TorusFacePcurveContext.buildFacePcurveContext(face, owner.surface, settings)?.missingSeam
+        // The recorded raw entries have already undergone the companion V translation.
+        return TorusFacePcurveContext.#indexCutWires([{ chains: composition?.rawEntries ?? [] }], composition?.selection.seamU ?? NaN)
+    }
+
+    /**
+     * Lists the chains of every edge.
+     * @param {{chains: object[]}[]|null} wires Projected wires, the companion of the full latitude last.
+     * @param {number} seamU Angle of the seam, or NaN when the wires leave none.
+     * @returns {import('../../types.mjs').ToroidalCutWires} Wires with the chains of their edges. Without a seam, no edge has one.
+     */
+    static #indexCutWires(wires, seamU) {
+        const chainsByEdge = new Map()
+        for (const [index, { chains }] of Number.isNaN(seamU) ? [] : wires.entries()) {
+            for (const chain of chains) {
+                const entry = { chain, companion: index === 1 }
+                if (chainsByEdge.has(chain.edge.id)) {
+                    chainsByEdge.get(chain.edge.id).push(entry)
+                } else {
+                    chainsByEdge.set(chain.edge.id, [entry])
+                }
+            }
+        }
+        return { wires, seamU, chainsByEdge }
     }
 
     /**
@@ -706,7 +714,8 @@ export class TorusFacePcurveContext {
             chain.circleRange = range
             chains.push(chain)
         }
-        return chains.length ? (bound.edges ?? []).map((edge) => chains.find((chain) => chain.edge === edge)) : null
+        const chainsByEdge = Map.groupBy(chains, (chain) => chain.edge)
+        return chains.length ? (bound.edges ?? []).map((edge) => chainsByEdge.get(edge)[0]) : null
     }
 
     /**

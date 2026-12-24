@@ -61,7 +61,7 @@ for (const [boundaryIndex, boundary] of boundaries.entries()) {
             }
             assert.deepStrictEqual([...retained.replayState.triangles], [...copied.replayState.triangles])
             assert.deepStrictEqual([...retained.replayState.links], [...copied.replayState.links])
-            assert.deepStrictEqual(retained.replayState.deletedLinkIds, copied.replayState.deletedLinkIds)
+            assert.deepStrictEqual([...retained.replayState.deletedLinkIds], [...copied.replayState.deletedLinkIds])
             assert.deepStrictEqual(retained.replayState.computedCircleSelection.cells, copied.replayState.computedCircleSelection.cells)
         }
         assert.deepStrictEqual(initial.nodeEvaluationUvs, initialUvs)

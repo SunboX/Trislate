@@ -34,11 +34,13 @@
 /**
  * Completed repair that can be applied again where its inputs recur.
  * @typedef {object} RepeatedWireRecord
- * @property {object[]} edges Edge occurrences in visiting order.
+ * @property {object[][]} wires Lists of the wires in visiting order.
+ * @property {object[]} edges Edge occurrences of these wires at the time of the repair.
  * @property {unknown[]} inputs Additional inputs followed by the compared setting names and values.
  * @property {RepeatedWireReads} reads Collected inputs.
  * @property {[ProjectorContinuation, (number[]|null)[]][]} writes Changed continuations with their final endpoint UVs.
  * @property {unknown} result Shared repair result.
+ * @property {object|null} compared Settings of a visit that found all edges unchanged after the topology was complete.
  */
 
 /**
