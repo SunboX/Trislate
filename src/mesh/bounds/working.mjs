@@ -34,6 +34,7 @@ import { MeshingProgress } from '../../brep/transfer/step-meshing-scope.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
 import { buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
 import { resolvePlanarBsplineBounds } from '../../brep/planar/geometry/bspline-bounds.mjs'
+import { resolveNaturalRectangle } from '../../brep/surfaces/analytic/descriptors/trims-and-offsets.mjs'
 
 /**
  * Bounds a planar face using its retained edge curves. Transfer each curve into working units,
@@ -582,6 +583,14 @@ export class WorkingSurfaceBounds {
                 box.max.fill(1e100)
                 continue
             }
+            const grid = WorkingSurfaceBounds.#evaluateNaturalGrid(face, surface, scale, options)
+            if (grid) {
+                for (const point of grid) {
+                    BoundsMath.accumulatePoint(AffineTransform.point(point, matrix), box.min, box.max)
+                }
+                computedZeroGap = false
+                continue
+            }
             // Scaling is supported here for planes with explicit edge curves. Other supports use the placement fallback.
             if (scaledPlacement && (surface?.type !== 'plane' || !face.bounds.some((bound) => bound.edges?.length))) {
                 return null
@@ -687,6 +696,34 @@ export class WorkingSurfaceBounds {
             box.computedZeroGap = true
         }
         return box
+    }
+
+    /**
+     * Evaluates a face without edges on a grid of its parameter rectangle.
+     * @param {object} face Transferred face.
+     * @param {object|null} surface Support in source units.
+     * @param {number} scale Source-to-working length factor.
+     * @param {object} options Private preparation options that own the cache.
+     * @returns {number[][]|null} Points in working units before the occurrence placement, or null for a face with wires, for an unlimited
+     *     support and for a support with bounds of its own.
+     */
+    static #evaluateNaturalGrid(face, surface, scale, options) {
+        const isWhole = face.computedNaturalBoundary && ['sphere', 'torus'].includes(surface?.type) && !surface.rectangularTrimmed
+        if (face.bounds.length > 0 || isWhole || ['bspline_surface', 'linear_extrusion'].includes(surface?.type)) {
+            return null
+        }
+        return WorkingSurfaceBounds.#unplacedSupport(face, scale, options, 'rectangle', () => {
+            const rectangle = resolveNaturalRectangle(surface)
+            if (!rectangle) {
+                return null
+            }
+            const [us, vs] = rectangle.domains.map(([first, last]) =>
+                Array.from({ length: 33 }, (_, index) => first + ((last - first) * index) / 32)
+            )
+            return us.flatMap((u) =>
+                vs.map((v) => AnalyticGeometry.evaluateSurface(rectangle.surface, [u, v]).position.map((value) => value * scale))
+            )
+        })
     }
 
     /**

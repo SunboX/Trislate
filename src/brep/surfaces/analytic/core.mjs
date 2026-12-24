@@ -11,6 +11,7 @@ import { Vector3 } from '../../placement/vector3-utils.mjs'
 import {
     applyTrimmedCurveDomain,
     describeRectangularAnalyticTrim,
+    describeRevolutionTrim,
     exceedsSplineTrimBounds,
     describeOffsetSurface,
     describeOffsetCurve
@@ -599,7 +600,13 @@ export class AnalyticGeometry {
                 origin: Vector3.add(axisFrame.origin, Vector3.scale(axisFrame.zAxis, axialOrigin)),
                 xAxis: axisFrame.xAxis,
                 yAxis: Vector3.scale(axisFrame.yAxis, side),
-                zAxis: Vector3.scale(axisFrame.zAxis, side)
+                zAxis: Vector3.scale(axisFrame.zAxis, side),
+                // Only a face without edges needs the parameters of the line.
+                parameterSurface: {
+                    type: 'surface_of_revolution',
+                    basisCurve,
+                    ...axisFrame
+                }
             }
         }
 
@@ -665,6 +672,10 @@ export class AnalyticGeometry {
             return null
         }
 
+        const revolutionTrim = describeRevolutionTrim(basisSurface, surfaceEntity)
+        if (revolutionTrim) {
+            return { ...revolutionTrim, sourceKind: basisSurface.sourceKind ?? 'rectangular_trimmed' }
+        }
         const analyticTrim =
             basisSurface.type === 'linear_extrusion'
                 ? ExtrusionParameterTransfer.describeRectangularExtrusionTrim(basisSurface, surfaceEntity)

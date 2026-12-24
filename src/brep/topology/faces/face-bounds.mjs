@@ -4,6 +4,7 @@ import { RetracedEdges, pcurveWireArea } from '../wires/wire-vertices.mjs'
 import { FaceColors } from '../colors.mjs'
 import { Hyperbola, Parabola } from '../../surfaces/analytic/conics.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
+import { resolveNaturalRectangle } from '../../surfaces/analytic/descriptors/trims-and-offsets.mjs'
 import { adjustPeriodicParameterRange } from '../../curves/curve-transfer.mjs'
 import { stepIntegerArguments } from '../../../step/parser.mjs'
 import { PcurveWireOrder } from '../../../mesh/sampler/pcurves/wire-order.mjs'
@@ -153,14 +154,18 @@ export class BoundedSurfaceTopology {
     /**
      * Extracts meshable surfaces grouped under one geometric set.
      *
-     * @param {object} geometricSet `GEOMETRIC_SET` representation item.
+     * @param {object} geometricSet `GEOMETRIC_SET` or `GEOMETRIC_CURVE_SET` representation item.
      * @param {{faceColorsById: Map<number, {color: object}>}} faceColors Face colors by id.
      * @param {Set<number>} consumedFaceIds Face ids that are already grouped.
      * @param {object} options Topology transfer options.
      * @returns {object[]} Supported face descriptors.
      */
     static extractFacesFromGeometricSet(geometricSet, faceColors, consumedFaceIds, options) {
-        return BoundedSurfaceTopology.#extractSurfaceMembers(geometricSet?.linkedArgs?.[1] ?? [], faceColors, consumedFaceIds, options)
+        const isCurveSet = geometricSet?.name === 'GEOMETRIC_CURVE_SET'
+        return BoundedSurfaceTopology.#extractSurfaceMembers(geometricSet?.linkedArgs?.[1] ?? [], faceColors, consumedFaceIds, {
+            ...options,
+            isCurveSet
+        })
     }
 
     /**
@@ -267,7 +272,7 @@ export class BoundedSurfaceTopology {
      */
     static #extractStandaloneGeometricSetSurfaceFace(surfaceItem, faceColors, options = {}) {
         // A geometric set can use both length and angular units distinct from the main representation.
-        if (surfaceItem.name === 'RECTANGULAR_TRIMMED_SURFACE' && surfaceItem.linkedArgs?.[1]?.name === 'SURFACE_OF_LINEAR_EXTRUSION') {
+        if (surfaceItem.name === 'RECTANGULAR_TRIMMED_SURFACE') {
             surfaceItem = {
                 ...surfaceItem,
                 planeAngleUnitScale: options.planeAngleUnitScale,
@@ -275,8 +280,9 @@ export class BoundedSurfaceTopology {
                 extrusionWorkingTransfer: options.extrusionWorkingTransfer
             }
         }
-        const surface = AnalyticGeometry.describeSurface(surfaceItem)
-        if (!BoundedSurfaceTopology.#isFiniteStandaloneSurface(surface)) {
+        const rectangle = resolveNaturalRectangle(AnalyticGeometry.describeSurface(surfaceItem))
+        // STEP allows no surfaces in a curve set. Some files put patches there, but a whole sphere or torus only supports the curves.
+        if (!rectangle || (options.isCurveSet && !(rectangle.surface.uDomain && rectangle.surface.vDomain))) {
             return null
         }
 
@@ -291,38 +297,6 @@ export class BoundedSurfaceTopology {
             bounds: [],
             color: FaceColors.resolveColor(surfaceItem.id, faceColors)
         }
-    }
-
-    /**
-     * Reports whether one described surface has a finite parameter domain that can be sampled without trims.
-     *
-     * @param {object|null} surface Surface descriptor.
-     * @returns {boolean} `true` when the surface can be represented by its full parameter rectangle.
-     * @private
-     */
-    static #isFiniteStandaloneSurface(surface) {
-        if (!surface || !BoundedSurfaceTopology.#hasFiniteDomain(surface.uDomain) || !BoundedSurfaceTopology.#hasFiniteDomain(surface.vDomain)) {
-            return false
-        }
-
-        return ['bspline_surface', 'linear_extrusion', 'plane', 'cone'].includes(surface.type)
-    }
-
-    /**
-     * Reports whether one parameter interval is finite and non-empty.
-     *
-     * @param {number[]|undefined} domain Surface parameter domain.
-     * @returns {boolean} Whether the domain is usable.
-     * @private
-     */
-    static #hasFiniteDomain(domain) {
-        return (
-            Array.isArray(domain) &&
-            domain.length >= 2 &&
-            Number.isFinite(domain[0]) &&
-            Number.isFinite(domain[1]) &&
-            Math.abs(domain[1] - domain[0]) > 1e-12
-        )
     }
 
     /**

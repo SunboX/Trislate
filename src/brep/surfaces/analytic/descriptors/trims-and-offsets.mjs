@@ -125,6 +125,115 @@ export function describeRectangularAnalyticTrim(basis, entity) {
 }
 
 /**
+ * Applies rectangular trimming to a surface of revolution. The first parameter turns the profile around the axis, the second one runs
+ * along the profile.
+ *
+ * A plane, cone or cylinder that a line sweeps has other parameters than its trim. The limits then belong to the source surface, and a
+ * face with edges uses the plane, cone or cylinder without limits.
+ * @param {object} basis Descriptor of the untrimmed surface.
+ * @param {object} entity STEP rectangular trim.
+ * @returns {object|null} Trimmed descriptor, or null for a surface that no profile sweeps.
+ */
+export function describeRevolutionTrim(basis, entity) {
+    const source = resolveParameterSurface(basis)
+    if (source.type !== 'surface_of_revolution') {
+        return null
+    }
+    const angleScale = Number(entity.planeAngleUnitScale) || 1
+    const [uFirst, uLast, vFirst, vLast] = entity.linkedArgs.slice(2, 6).map(Number)
+    const senses = [6, 7].map((index) => entity.linkedArgs[index] !== '.F.' && entity.linkedArgs[index] !== false)
+    const profile = source.basisCurve
+    const period = resolveProfilePeriod(profile)
+    // An open profile runs backwards between limits in descending order.
+    const isReversed = senses[0] !== (period || vFirst < vLast ? senses[1] : !senses[1])
+    const uDomain = trimPeriodic([uFirst * angleScale, uLast * angleScale], [0, Math.PI * 2])
+    const profileScale = isConicProfile(profile) ? angleScale : 1
+    const vRange = [vFirst * profileScale, vLast * profileScale]
+    // Reversing one of both directions turns the normal around, like the opposite axis does.
+    const direction = isReversed
+        ? { yAxis: source.yAxis.map((value) => -value), zAxis: source.zAxis.map((value) => -value) }
+        : null
+    const trimmed = {
+        ...source,
+        ...direction,
+        uDomain: isReversed ? [Math.PI * 2 - uDomain[1], Math.PI * 2 - uDomain[0]] : uDomain,
+        vDomain: period ? trimPeriodic(vRange, period) : [Math.min(...vRange), Math.max(...vRange)]
+    }
+    if (basis === source) {
+        return trimmed
+    }
+    return { ...basis, [basis.parameterSurface ? 'parameterSurface' : 'sourceSurfaceOfRevolution']: trimmed }
+}
+
+/**
+ * Returns the surface whose parameters limit a face.
+ * @param {object} surface Support descriptor.
+ * @returns {object} Surface of revolution of a line that sweeps a plane, cone or cylinder, otherwise the surface itself.
+ */
+function resolveParameterSurface(surface) {
+    return surface.parameterSurface ?? surface.sourceSurfaceOfRevolution ?? surface
+}
+
+/**
+ * Places a trim within one period of a closed direction.
+ * @param {[number, number]} range First and last parameter of the trim.
+ * @param {[number, number]} domain Natural range of the closed direction.
+ * @returns {[number, number]} Increasing range.
+ */
+function trimPeriodic([first, last], domain) {
+    return adjustPeriodicParameterRange([first, last], domain, Math.min(Math.abs(last - first) / 2, 1e-9))
+}
+
+/**
+ * Tests whether the parameter of a profile is an angle.
+ * @param {object} profile Profile descriptor.
+ * @returns {boolean} Whether it is a circle or an ellipse.
+ */
+function isConicProfile(profile) {
+    return profile?.type === 'circle' || profile?.type === 'ellipse'
+}
+
+/**
+ * Resolves the range in which a profile repeats.
+ * @param {object} profile Profile descriptor.
+ * @returns {number[]|null} Natural range of a closed profile, otherwise null.
+ */
+function resolveProfilePeriod(profile) {
+    if (profile.periodic || profile.parameterPeriodic) {
+        return profile.domain
+    }
+    const [first, last] = profile.domain ?? [0, Math.PI * 2]
+    return isConicProfile(profile) && last - first > Math.PI * 2 - 1e-9 ? [first, last] : null
+}
+
+/**
+ * Resolves the parameter rectangle that a face without edges covers.
+ * @param {object|null} surface Support descriptor of the face.
+ * @returns {{surface: object, domains: number[][]}|null} Surface whose parameters limit the face, with its first and last parameter in U
+ *     and V. A line that sweeps a plane, cone or cylinder has the limits of the profile. The result is null for an unlimited surface.
+ */
+export function resolveNaturalRectangle(surface) {
+    const source = surface && resolveParameterSurface(surface)
+    let limits = [null, null]
+    if (source?.type === 'surface_of_revolution') {
+        const profile = source.basisCurve
+        limits = [[0, Math.PI * 2], profile?.domain ?? (isConicProfile(profile) ? [0, Math.PI * 2] : null)]
+    } else if (source?.type === 'sphere') {
+        limits = [
+            [0, Math.PI * 2],
+            [-Math.PI / 2, Math.PI / 2]
+        ]
+    } else if (source?.type === 'torus') {
+        limits = [
+            [0, Math.PI * 2],
+            [0, Math.PI * 2]
+        ]
+    }
+    const domains = [source?.uDomain ?? limits[0], source?.vDomain ?? limits[1]]
+    return domains.every((domain) => isFiniteDomain(domain) && domain[1] > domain[0]) ? { surface: source, domains } : null
+}
+
+/**
  * Checks finite B-spline support bounds before rectangularly trimmed surface reverses either parameter direction.
  * @param {object} basis Input basis supplying `uDegree`, `vDegree`, `uKnotVector`.
  * @param {number} uFirst U first used by the operation.
@@ -364,8 +473,8 @@ export function hasInfiniteParameterDomain(surface) {
             if (isFiniteDomain(surface.uDomain) && isFiniteDomain(surface.vDomain)) {
                 return false
             }
-            // A meridian line revolved into a cylinder or cone can carry the trim of its source curve.
-            return !isFiniteDomain(surface.sourceSurfaceOfRevolution?.basisCurve?.domain)
+            // A line that sweeps a plane, cylinder or cone can carry the trim of its source curve.
+            return !resolveNaturalRectangle(surface)
         }
         case 'surface_of_revolution':
             return (

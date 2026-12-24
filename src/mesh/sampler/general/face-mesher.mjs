@@ -67,6 +67,36 @@ export class GeneralFaceMesher {
      *     not bound exactly one region.
      */
     static sample(face, surface, settings) {
+        // A revolved line can run against the axis. Then the face looks the other way than the cone or cylinder of the same shape.
+        const source = surface?.sourceSurfaceOfRevolution ?? surface
+        return GeneralFaceMesher.#mesh(source, face.sameSense !== false, settings, (chart, limits) => {
+            const loops = ParameterLoops.resolve(face, surface, chart, settings)
+            return loops && new TrimmedRegions(chart, limits).assemble(loops)
+        })
+    }
+
+    /**
+     * Meshes a surface between constant parameters. No edge limits such a face.
+     * @param {{surface: object, domains: number[][]}} rectangle Surface with its first and last parameter in U and V.
+     * @param {boolean} sameSense Whether the face has the direction of its surface.
+     * @param {{faceChordTolerance: number, angularDeflection?: number}} settings Meshing settings of the face in document units.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Mesh of the rectangle.
+     */
+    static fill({ surface, domains }, sameSense, settings) {
+        return GeneralFaceMesher.#mesh(surface, sameSense, settings, (chart, limits) => new TrimmedRegions(chart, limits).enclose(domains))
+    }
+
+    /**
+     * Meshes one region of a surface.
+     * @param {object|null} surface Surface whose parameters the region has.
+     * @param {boolean} sameSense Whether the face has the direction of its surface.
+     * @param {{faceChordTolerance: number, angularDeflection?: number}} settings Meshing settings of the face in document units.
+     * @param {(chart: SurfaceChart, limits: import('./types.mjs').RefinementLimits) => import('./types.mjs').TrimmedRegion|null} assemble
+     *     Finds the region in the parameter plane.
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Mesh, without triangles when there is no simply bounded
+     *     region.
+     */
+    static #mesh(surface, sameSense, settings, assemble) {
         const deflection = settings.faceChordTolerance
         if (!surface || !(deflection > 0)) {
             return PlanarGeometry.createEmptySample()
@@ -77,10 +107,8 @@ export class GeneralFaceMesher {
             angle: settings.angularDeflection > 0 ? settings.angularDeflection : DEFAULT_ANGULAR_DEFLECTION,
             minimumSize: RELATIVE_MINIMUM_SIZE * deflection
         }
-        // A revolved line can run against the axis. Then the face looks the other way than the cone or cylinder of the same shape.
-        const chart = new SurfaceChart(surface.sourceSurfaceOfRevolution ?? surface, RELATIVE_POINT_TOLERANCE * deflection)
-        const loops = ParameterLoops.resolve(face, surface, chart, settings)
-        const region = loops && new TrimmedRegions(chart, limits).assemble(loops)
+        const chart = new SurfaceChart(surface, RELATIVE_POINT_TOLERANCE * deflection)
+        const region = assemble(chart, limits)
         if (!region) {
             return PlanarGeometry.createEmptySample()
         }
@@ -89,7 +117,7 @@ export class GeneralFaceMesher {
             return PlanarGeometry.createEmptySample()
         }
         mesh.refine()
-        return GeneralFaceMesher.#buildSample(mesh, face.sameSense !== false)
+        return GeneralFaceMesher.#buildSample(mesh, sameSense)
     }
 
     /**

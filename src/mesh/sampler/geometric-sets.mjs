@@ -27,6 +27,8 @@ import { StructuredBsplinePolygon } from './bspline/polygons/sample.mjs'
 import { ConeRange } from './bands/conical/cone-range.mjs'
 import { ConicalApexFrontier } from './bands/conical/trim-frontier.mjs'
 import { createConicalNodeRegistry } from './cone/seam-insertion.mjs'
+import { GeneralFaceMesher } from './general/face-mesher.mjs'
+import { resolveNaturalRectangle } from '../../brep/surfaces/analytic/descriptors/trims-and-offsets.mjs'
 
 /** Samples standalone B-spline faces from STEP geometric sets. */
 export class GeometricSetBsplineFace {
@@ -791,48 +793,29 @@ function sampleGeometricSetConicalFace(face, surface, settings) {
  * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sampled face geometry.
  */
 export function sampleGeometricSetSurfaceFace(face, surface, settings) {
-    if (
-        (face?.sourceKind !== 'geometric_set_surface' && face?.computedNaturalBoundary !== true) ||
-        !isSupportedGeometricSetSurface(surface)
-    ) {
+    const isStandalone = face?.sourceKind === 'geometric_set_surface'
+    const rectangle = isStandalone || face?.computedNaturalBoundary === true ? resolveNaturalRectangle(surface) : null
+    if (!rectangle) {
         return PlanarGeometry.createEmptySample()
     }
-
-    if (surface.type === 'bspline_surface') {
-        return GeometricSetBsplineFace.sampleFace(face, surface, settings)
+    // A line that sweeps a plane or cone has other parameters than this surface.
+    switch (rectangle.surface === surface ? surface.type : null) {
+        case 'bspline_surface':
+            return GeometricSetBsplineFace.sampleFace(face, surface, settings)
+        case 'linear_extrusion':
+            return GeometricSetExtrusionFace.sampleFace(face, surface, settings)
+        case 'plane':
+            return sampleGeometricSetPlanarFace(face, surface, settings)
+        case 'cone':
+            return sampleGeometricSetConicalFace(face, surface, settings)
+        case 'sphere':
+        case 'torus':
+            if (!isStandalone && !surface.rectangularTrimmed) {
+                // Whole spheres and tori within a shell have samplers of their own.
+                return PlanarGeometry.createEmptySample()
+            }
+            break
+        default:
     }
-    if (surface.type === 'plane') {
-        return sampleGeometricSetPlanarFace(face, surface, settings)
-    }
-    if (surface.type === 'cone') {
-        return sampleGeometricSetConicalFace(face, surface, settings)
-    }
-
-    return GeometricSetExtrusionFace.sampleFace(face, surface, settings)
-}
-
-/**
- * Reports whether one standalone geometric-set surface has a finite rectangle domain.
- *
- * @param {object|null} surface Surface descriptor.
- * @returns {boolean} Whether the surface can be sampled directly.
- * @private
- */
-function isSupportedGeometricSetSurface(surface) {
-    if (!hasFiniteDomain(surface?.uDomain) || !hasFiniteDomain(surface?.vDomain)) {
-        return false
-    }
-
-    return ['bspline_surface', 'linear_extrusion', 'plane', 'cone'].includes(surface.type)
-}
-
-/**
- * Reports whether one parameter interval is finite and non-empty.
- *
- * @param {number[]|undefined} domain Surface parameter domain.
- * @returns {boolean} Whether the domain can be sampled.
- * @private
- */
-function hasFiniteDomain(domain) {
-    return Array.isArray(domain) && domain.length >= 2 && Number.isFinite(domain[0]) && Number.isFinite(domain[1]) && domain[1] > domain[0]
+    return GeneralFaceMesher.fill(rectangle, face.sameSense !== false, settings)
 }

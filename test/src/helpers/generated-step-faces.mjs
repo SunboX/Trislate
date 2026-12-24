@@ -186,6 +186,18 @@ export class GeneratedStepFaces {
     }
 
     /**
+     * Writes a face without edges. Its only bound is a point.
+     * @param {string} surface Surface reference.
+     * @param {number[]} point Position of the point.
+     * @param {{sameSense?: boolean}} [orientation={}] Direction of the face against its surface.
+     * @returns {void}
+     */
+    pointFace(surface, point, { sameSense = true } = {}) {
+        const bound = this.add(`FACE_BOUND('',${this.add(`VERTEX_LOOP('',${this.#vertex(point)})`)},.T.)`)
+        this.#faces.push(this.add(`ADVANCED_FACE('',(${bound}),${surface},${sameSense ? '.T.' : '.F.'})`))
+    }
+
+    /**
      * Writes a planar face whose boundary is a POLY_LOOP.
      * @param {number[][]} corners Distinct corner positions.
      * @param {number[]} order Corner index of each listed point, where equal indices reference one point entity.
@@ -208,21 +220,38 @@ export class GeneratedStepFaces {
     }
 
     /**
-     * Finishes the file as one open shell in millimetres.
+     * Writes a trimmed surface.
+     * @param {string} surface Reference of the whole surface.
+     * @param {number[]} us First and last limit of the first parameter.
+     * @param {number[]} vs First and last limit of the second parameter.
+     * @param {boolean[]} [senses=[true, true]] Whether each parameter keeps its direction.
+     * @returns {string} Surface reference.
+     */
+    trim(surface, us, vs, senses = [true, true]) {
+        const limits = [...us, ...vs].map((value) => value.toFixed(12))
+        const flags = senses.map((sense) => (sense ? '.T.' : '.F.'))
+        return this.add(`RECTANGULAR_TRIMMED_SURFACE('',${surface},${limits.join()},${flags.join()})`)
+    }
+
+    /**
+     * Finishes the file in millimetres as one open shell with all faces or as a set of surfaces.
+     * @param {{surfaces?: string[]|null, usesDegrees?: boolean}} [options={}] References of the surfaces in a geometric set, which replaces
+     *     the shell, and whether the file states angles in degrees instead of radians.
      * @returns {Uint8Array} STEP bytes.
      */
-    bytes() {
-        const shell = this.add(`OPEN_SHELL('',(${this.#faces.join(',')}))`)
-        const model = this.add(`SHELL_BASED_SURFACE_MODEL('',(${shell}))`)
+    bytes({ surfaces = null, usesDegrees = false } = {}) {
+        const shell = surfaces ? null : this.add(`OPEN_SHELL('',(${this.#faces.join(',')}))`)
+        const model = this.add(surfaces ? `GEOMETRIC_SET('',(${surfaces.join(',')}))` : `SHELL_BASED_SURFACE_MODEL('',(${shell}))`)
         const length = this.add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))')
-        const angle = this.add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))')
+        const angle = this.#angleUnit(usesDegrees)
         const solidAngle = this.add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())')
         const uncertainty = this.add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),${length},'distance_accuracy_value','')`)
         const context = this.add(
             `(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((${uncertainty}))` +
                 `GLOBAL_UNIT_ASSIGNED_CONTEXT((${length},${angle},${solidAngle}))REPRESENTATION_CONTEXT('','3D'))`
         )
-        const shape = this.add(`MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(${model},${this.placement()}),${context})`)
+        const kind = surfaces ? 'GEOMETRICALLY_BOUNDED_SURFACE' : 'MANIFOLD_SURFACE'
+        const shape = this.add(`${kind}_SHAPE_REPRESENTATION('',(${model},${this.placement()}),${context})`)
         const application = this.add("APPLICATION_CONTEXT('mechanical design')")
         const product = this.add(`PRODUCT('part','part','',(${this.add(`PRODUCT_CONTEXT('',${application},'mechanical')`)}))`)
         const formation = this.add(`PRODUCT_DEFINITION_FORMATION('','',${product})`)
@@ -255,6 +284,21 @@ export class GeneratedStepFaces {
             this.#vertices.set(key, this.add(`VERTEX_POINT('',${this.point(this.#placeVertex(point))})`))
         }
         return this.#vertices.get(key)
+    }
+
+    /**
+     * Writes the unit of all angles.
+     * @param {boolean} usesDegrees Whether the unit is a degree instead of a radian.
+     * @returns {string} Unit reference.
+     */
+    #angleUnit(usesDegrees) {
+        const radian = this.add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))')
+        if (!usesDegrees) {
+            return radian
+        }
+        const factor = this.add(`PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(${Math.PI / 180}),${radian})`)
+        const dimensions = this.add('DIMENSIONAL_EXPONENTS(0.,0.,0.,0.,0.,0.,0.)')
+        return this.add(`(CONVERSION_BASED_UNIT('DEGREE',${factor})NAMED_UNIT(${dimensions})PLANE_ANGLE_UNIT())`)
     }
 
     /**

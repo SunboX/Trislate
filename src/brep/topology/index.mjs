@@ -12,7 +12,7 @@ import { retainCollapsedPeriodicPcurve } from '../pcurves/pcurve-wire-repair.mjs
 import { collectShellFaceGroups, createVoidSolidGroups, hasFreeShellBoundary } from './shells.mjs'
 import { retainPeriodicVertexReplacementRanges } from '../placement/shared-edge-replacements.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
-import { hasInfiniteParameterDomain } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
+import { hasInfiniteParameterDomain, resolveNaturalRectangle } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
 import { LongLists } from '../../runtime/data-utils.mjs'
 
 /**
@@ -649,13 +649,14 @@ export class PlanarTopology {
         // Natural boundary insertion rebuilds an empty face when its support
         // has finite UV bounds. Reuse the natural-domain samplers for finite supports.
         const support = AnalyticGeometry.describeSurface(transferredSurface)
-        const finiteRectangle =
-            ['bspline_surface', 'linear_extrusion', 'plane', 'cone'].includes(support?.type) &&
-            [support.uDomain, support.vDomain].every((domain) => domain?.length === 2 && domain.every(Number.isFinite) && domain[1] > domain[0])
-        // Topology repair removes the 3D curve-less point wire on a bounded cone and
-        // Natural boundary insertion then builds its finite supporting rectangle.
+        const finiteRectangle = resolveNaturalRectangle(support) !== null
+        // Topology repair removes the 3D curve-less point wires on a bounded support and
+        // Natural boundary insertion then builds its finite supporting rectangle. Whole spheres and tori keep their point.
         const finitePointWire =
-            finiteRectangle && support.type === 'cone' && extractedBounds.length === 1 && extractedBounds[0].loopType === 'vertex'
+            finiteRectangle &&
+            (support.rectangularTrimmed || !['sphere', 'torus'].includes(support.type)) &&
+            extractedBounds.length > 0 &&
+            extractedBounds.every((bound) => bound.loopType === 'vertex')
         const degeneratePeriodicWire =
             support?.type === 'torus' &&
             extractedBounds.length > 0 &&
@@ -667,10 +668,7 @@ export class PlanarTopology {
                 }, 0)
                 return Math.abs(Math.abs(delta) - 2 * Math.PI) < 0.1 * 2 * Math.PI
             })
-        const computedNaturalBoundary =
-            finitePointWire ||
-            degeneratePeriodicWire ||
-            (extractedBounds.length === 0 && (['sphere', 'torus'].includes(support?.type) || finiteRectangle))
+        const computedNaturalBoundary = finitePointWire || degeneratePeriodicWire || (extractedBounds.length === 0 && finiteRectangle)
         // Natural boundary insertion leaves a face without wires on an infinite support. STEP shell transfer has already
         // added it to its shell, which keeps the face although meshing cannot triangulate it.
         const unboundedFace =

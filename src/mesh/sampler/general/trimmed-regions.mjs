@@ -6,6 +6,8 @@ import { LongLists } from '../../../runtime/data-utils.mjs'
 
 const MAX_LINE_LEVEL = 11
 const POLE_NODES = 24
+// A full turn starts and ends at the same point, so its middle alone does not show how far it leads.
+const CLOSED_SIDE_PARTS = 4
 const SEAM_CANDIDATES_PER_NODE = 3
 const SHIFT_TOLERANCE = 1e-6
 
@@ -48,6 +50,65 @@ export class TrimmedRegions {
         }
         const band = rings.length === 2 ? this.#orderRings(rings, axis) : this.#closeAtPole(rings[0], axis)
         return band && this.#cutBand(band, TrimmedRegions.#directHoles(holes), axis)
+    }
+
+    /**
+     * Describes the part of the surface between constant parameters.
+     * @param {number[][]} domains First and last parameter in U and V.
+     * @returns {import('./types.mjs').TrimmedRegion} Rectangle of the parameter plane. Its sides share their points where they meet at a
+     *     seam or a pole.
+     */
+    enclose(domains) {
+        const [bottom, top] = [0, 1].map((end) => this.#sampleSide(0, domains, end))
+        const [left, right] = [0, 1].map((end) => this.#sampleSide(1, domains, end))
+        if (this.#isRepeated(0, domains)) {
+            right.splice(0, right.length, ...left.map((node) => TrimmedRegions.#translateNode(node, 0, domains[0][1] - domains[0][0])))
+        }
+        if (this.#isRepeated(1, domains)) {
+            top.splice(0, top.length, ...bottom.map((node) => TrimmedRegions.#translateNode(node, 1, domains[1][1] - domains[1][0])))
+        }
+        // The horizontal sides supply the corners.
+        return { outer: [...bottom, ...right.slice(1, -1), ...top.toReversed(), ...left.slice(1, -1).toReversed()], holes: [] }
+    }
+
+    /**
+     * Tests whether both ends of a parameter range are the same line of the surface.
+     * @param {0|1} axis Parameter.
+     * @param {number[][]} domains First and last parameter in U and V.
+     * @returns {boolean} Whether the range covers a whole period.
+     */
+    #isRepeated(axis, domains) {
+        const period = this.#chart.periods[axis]
+        return period !== null && domains[axis][1] - domains[axis][0] >= (1 - SHIFT_TOLERANCE) * period
+    }
+
+    /**
+     * Divides one side of a parameter rectangle.
+     * @param {0|1} axis Parameter in which the side runs.
+     * @param {number[][]} domains First and last parameter in U and V.
+     * @param {0|1} end Which limit of the other parameter the side lies on.
+     * @returns {import('./types.mjs').ChartNode[]} Nodes in ascending order, including both ends.
+     */
+    #sampleSide(axis, domains, end) {
+        const [first, last] = domains[axis]
+        const value = domains[1 - axis][end]
+        // Only a closed direction can bring both ends together.
+        const parts = this.#chart.periods[axis] === null ? 1 : CLOSED_SIDE_PARTS
+        const corners = Array.from({ length: parts + 1 }, (unused, index) => {
+            const uv = [value, value]
+            uv[axis] = index === parts ? last : first + ((last - first) * index) / parts
+            return this.#chart.locate(uv)
+        })
+        const pole = this.#chart.poleAt(corners[0].position)
+        if (pole?.axis === 1 - axis && corners.every(({ position }) => this.#chart.poleAt(position) === pole)) {
+            return Array.from({ length: POLE_NODES + 1 }, (unused, index) =>
+                TrimmedRegions.#poleNode({ ...pole, value }, index === POLE_NODES ? last : first + ((last - first) * index) / POLE_NODES)
+            )
+        }
+        return corners.flatMap((corner, index) => [
+            { position: corner.position, uv: corner.uv },
+            ...(index < parts ? this.#sampleLine(corner, corners[index + 1]) : [])
+        ])
     }
 
     /**

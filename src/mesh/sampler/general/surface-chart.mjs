@@ -23,6 +23,8 @@ export class SurfaceChart {
     #poles = null
     /** Whether collapsed lines leave rounding noise in the derivatives, as splines and profiles do. */
     #hasNoisyPoles
+    /** Whether a trim reverses one parameter. Such an analytic surface keeps its formula for the normal, but looks the other way. */
+    #isMirrored
 
     /**
      * Reads the parameterization of a surface.
@@ -33,6 +35,9 @@ export class SurfaceChart {
         this.#surface = surface
         this.#tolerance = tolerance
         this.#hasNoisyPoles = ['bspline_surface', 'surface_of_revolution'].includes(surface.type)
+        this.#isMirrored =
+            ['cylinder', 'cone', 'sphere', 'torus'].includes(surface.type) &&
+            Vector3.dot(Vector3.cross(surface.xAxis, surface.yAxis), surface.zAxis) < 0
         this.#sphericalHalf =
             surface.type === 'surface_of_revolution' ? CircularRevolutionParameters.resolveSphericalHalf(surface, tolerance) : null
         this.#limits = this.#sphericalHalf ? [[0, TAU], this.#sphericalHalf] : SurfaceChart.#resolveLimits(surface)
@@ -94,7 +99,7 @@ export class SurfaceChart {
      *     surroundings.
      */
     evaluate(uv) {
-        const sample = AnalyticGeometry.evaluateSurface(this.#surface, this.#wrap(uv))
+        const sample = this.#evaluateSide(uv)
         // The noise on a collapsed line can have the length of a normal by chance.
         const pole = this.#hasNoisyPoles && this.#poleLineAt(uv)
         if (!pole && SurfaceChart.#isUnit(sample.normal)) {
@@ -105,12 +110,22 @@ export class SurfaceChart {
             const middle = limits ? 0.5 * (limits[0] + limits[1]) : 0
             const beside = uv.slice()
             beside[axis] += (middle - beside[axis]) * STEP_ASIDE
-            const { normal } = AnalyticGeometry.evaluateSurface(this.#surface, this.#wrap(beside))
+            const { normal } = this.#evaluateSide(beside)
             if (SurfaceChart.#isUnit(normal)) {
                 return { position: sample.position, normal }
             }
         }
         return sample
+    }
+
+    /**
+     * Evaluates the formulas of the surface without regard to collapsed lines.
+     * @param {number[]} uv Surface parameters, which can lie in any period.
+     * @returns {{position: number[], normal: number[]}} Position and normal to the left of the parameters.
+     */
+    #evaluateSide(uv) {
+        const sample = AnalyticGeometry.evaluateSurface(this.#surface, this.#wrap(uv))
+        return this.#isMirrored ? { position: sample.position, normal: sample.normal.map((value) => -value) } : sample
     }
 
     /**
