@@ -316,6 +316,7 @@ export function composeCylindricalRailRoots(face, surface, settings, analyticCon
     const workingSurface = { ...surface, radius: surface.radius * scale, origin: surface.origin.map((value) => value * scale) }
     const patch = adjustPeriodicParameterRange([retained.anchor, retained.anchor + PERIOD], [0, PERIOD])
     const registry = CylinderCompositionVertices.createCylindricalCompositionRegistry(settings)
+    CylinderCompositionGraph.connectWires(wires, settings, registry)
     const notchReplacements = repairCylindricalWireNotches(wires, workingSurface, settings, registry)
     if (!PeriodicWireTopology.repairWireOrientations(wires, settings)) {
         return null

@@ -90,6 +90,17 @@ test('a complete circle that starts on the seam line of a spline surface leads f
     }
 })
 
+test('a border can end at another vertex than it starts from, at the same place', async () => {
+    for (const support of ['cylinder', 'cone', 'sphere', 'torus', 'spline cylinder', 'spline sphere']) {
+        for (const teeth of [2, 5]) {
+            const face = WireCombinations.step(support, 'band with steps', { teeth, isSeparate: true })
+            const vertices = new TextDecoder().decode(face.bytes).match(/VERTEX_POINT/g).length
+            assert.equal(vertices, 2 * (5 * teeth + 1), 'Each border has one vertex more than edges')
+            await assertFace(face, `${support}, ${teeth} teeth`, null)
+        }
+    }
+})
+
 test('a cone reaches to its tip when its border consists of straight lines', async () => {
     const [height, angle, sides] = [5, 0.5, 5]
     const radius = height * Math.tan(angle)

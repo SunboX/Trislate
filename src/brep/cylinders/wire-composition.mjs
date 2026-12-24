@@ -105,10 +105,10 @@ export class CylinderCompositionVertices {
                 return --scope.nextId
             },
             /**
-             * Returns a shared physical source endpoint in working units.
-             * @param {unknown} id Identity used to look up or register this item.
-             * @param {unknown[]} xyz XYZ used by the operation.
-             * @returns {unknown} Value produced by the current operation.
+             * Returns a shared physical source endpoint in working units, or the vertex that it has been joined with.
+             * @param {number} id Vertex ID.
+             * @param {number[]} xyz Position in document units.
+             * @returns {{id: number, point: number[], position: number[], tolerance: number}} Vertex.
              */
             original(id, xyz) {
                 if (!nodes.has(id)) {
@@ -119,7 +119,7 @@ export class CylinderCompositionVertices {
                         tolerance: Math.max(CylinderCompositionVertices.#COINCIDENCE_TOLERANCE, (settings.vertexToleranceById.get(id) ?? 0) * scale)
                     })
                 }
-                return nodes.get(id)
+                return CylinderCompositionVertices.replacedVertex(nodes.get(id))
             },
             /**
              * Shares a child for each actual source edge and physical 3D curve interval.
@@ -557,6 +557,49 @@ export class CylinderCompositionGraph {
                     parameter: domain[index],
                     uv: CylinderCutEvents.valueOnPcurve(pcurve, domain[index])
                 }))
+            }
+        }
+    }
+
+    /**
+     * Gives the ends of neighboring edges one vertex. A file can state separate vertices for them, and only wires that share their
+     * vertices with the seam can be collected.
+     * @param {{chains: {edge: object, reversed: boolean}[]}[]} wires Wires with their edges in traversal order.
+     * @param {{modelPrecision?: number, lengthUnitScale: number}} settings Precision of the model and working units per document unit.
+     * @param {{original: Function, fresh: Function}} registry Vertices of this composition. Joined vertices refer to their common one.
+     * @returns {void}
+     */
+    static connectWires(wires, settings, registry) {
+        const maximum = Math.max(1, (settings.modelPrecision ?? 0) * settings.lengthUnitScale)
+        /**
+         * Finds the vertex at one end of an edge.
+         * @param {{edge: object, reversed: boolean}} chain Edge in the direction of its wire.
+         * @param {boolean} last Whether the end is meant instead of the start.
+         * @returns {{id: number, point: number[], tolerance: number}} Vertex in working units.
+         */
+        const readVertex = ({ edge, reversed }, last) => {
+            const endpoints = CylinderCompositionGraph.#sourceEndpoints(edge)
+            return registry.original(...endpoints[reversed === last ? 0 : 1])
+        }
+        for (const { chains } of wires) {
+            for (let index = chains.length - 1; index >= 0; index -= 1) {
+                const first = readVertex(chains.at(index - 1), true)
+                const second = readVertex(chains[index], false)
+                if (first === second) {
+                    continue
+                }
+                const gap = Math.sqrt(CylinderCompositionVertices.squaredDistance(first.point, second.point))
+                if (gap === 0) {
+                    // The file repeats the vertex. A closed edge keeps its own one.
+                    if (second === readVertex(chains[index], true)) {
+                        first.replacement = second
+                    } else {
+                        second.replacement = first
+                    }
+                } else if (gap <= maximum) {
+                    const { point, tolerance } = combineOrderedVertices(first, second, gap)
+                    first.replacement = second.replacement = registry.fresh(point, tolerance)
+                }
             }
         }
     }
