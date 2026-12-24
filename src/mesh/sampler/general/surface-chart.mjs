@@ -125,14 +125,15 @@ export class SurfaceChart {
     /**
      * Tests whether the chord between two places follows the surface.
      *
-     * The distance is measured along the normal, because the parameters can run unevenly. A test in the middle alone would miss a wave
-     * that the line crosses once or twice, since its middle then lies on the chord as well.
+     * The height above the chord is measured along the normal, because the parameters can run unevenly. A chord can also leave its line
+     * within the surface, as around the flat side of a ring. A test in the middle alone would miss a wave that the line crosses once or
+     * twice, since its middle then lies on the chord as well.
      * @param {import('./types.mjs').SurfacePoint} from Start of a straight line in the parameter plane.
      * @param {import('./types.mjs').SurfacePoint} to End of the line.
-     * @param {import('./types.mjs').RefinementLimits} limits Allowed distance, angle and size.
+     * @param {import('./types.mjs').RefinementLimits} limits Allowed distances, angle and size.
      * @returns {import('./types.mjs').SurfacePoint|null} Middle of the line when it needs a node, otherwise null.
      */
-    findMissingNode(from, to, { deflection, angle, minimumSize }) {
+    findMissingNode(from, to, { deflection, drift, angle, minimumSize }) {
         const interpolate = (key, share) => from[key].map((value, axis) => value + share * (to[key][axis] - value))
         const probe = (share) => this.locate(interpolate('uv', share))
         const measureOffset = ({ position }, share) => {
@@ -151,12 +152,13 @@ export class SurfaceChart {
         const isMissing = LINE_PROBES.some((share, index) => {
             const point = index === 0 ? middle : probe(share)
             const height = Math.abs(SurfaceChart.#dot(measureOffset(point, share), point.normal))
+            const distance = SurfaceChart.distanceToSegment(point.position, from.position, to.position)
             const lowest = Math.min(
                 SurfaceChart.#dot(from.normal, to.normal),
                 SurfaceChart.#dot(from.normal, point.normal),
                 SurfaceChart.#dot(point.normal, to.normal)
             )
-            return height > deflection || lowest < Math.cos(angle)
+            return height > deflection || distance > drift || lowest < Math.cos(angle)
         })
         return isMissing ? middle : null
     }

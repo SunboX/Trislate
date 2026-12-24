@@ -24,11 +24,12 @@ export class TrimmedRegions {
     /**
      * Prepares the assembly for one surface.
      * @param {import('./surface-chart.mjs').SurfaceChart} chart Parameter plane of the surface.
-     * @param {import('./types.mjs').RefinementLimits} limits Limits for the subdivision of seams.
+     * @param {import('./types.mjs').RefinementLimits} limits Limits for the subdivision of the face.
      */
     constructor(chart, limits) {
         this.#chart = chart
-        this.#limits = limits
+        // The sides of a seam stay as they are, however close other nodes come to them. Triangles would cross sides that leave its line.
+        this.#limits = { ...limits, drift: limits.deflection }
     }
 
     /**

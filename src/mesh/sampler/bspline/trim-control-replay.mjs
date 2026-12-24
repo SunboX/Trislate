@@ -37,7 +37,8 @@ import { LongLists } from '../../../runtime/data-utils.mjs'
  * @param {object} surface Doubly periodic B-spline support.
  * @param {object[]} wires Prepared, forward-face pcurve wires.
  * @param {object} settings Edge sampling tolerances.
- * @returns {object[]|null} Natural outer wire followed by translated holes.
+ * @returns {object[]|null} Natural outer wire followed by translated holes, or null when the holes leave no straight line free for one of
+ *     the seams. The natural wire would cross them.
  */
 function addBsplineNaturalBoundary(surface, wires, settings) {
     if (!wires.some((wire) => wire?.computedNaturalBoundaryRequired)) {
@@ -67,9 +68,12 @@ function addBsplineNaturalBoundary(surface, wires, settings) {
                 best = interval
             }
         }
-        const shift = best ? (best[0] + best[1]) * 0.5 : 0
-        return [shift, shift + period]
+        const shift = best && (best[0] + best[1]) * 0.5
+        return best && [shift, shift + period]
     })
+    if (domains.includes(null)) {
+        return null
+    }
     const boundary = GeometricSetBsplineFace.buildBoundary(surface, settings, { domains })
     if (!boundary) {
         return null

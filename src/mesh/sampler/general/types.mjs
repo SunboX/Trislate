@@ -78,6 +78,8 @@
  * Limits for the interior of a face.
  * @typedef {object} RefinementLimits
  * @property {number} deflection Largest distance between a triangle and the surface in document units.
+ * @property {number} drift Largest distance between an edge and its line on the surface in document units, in any direction. It is
+ *     infinite where the triangulation can still replace an edge that comes close to other nodes.
  * @property {number} angle Largest angle between the normals at the ends of an edge in radians.
  * @property {number} minimumSize Edge length in document units below which nothing is divided.
  */

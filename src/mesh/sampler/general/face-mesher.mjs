@@ -62,6 +62,7 @@ export class GeneralFaceMesher {
         }
         const limits = {
             deflection,
+            drift: Infinity,
             angle: settings.angularDeflection > 0 ? settings.angularDeflection : DEFAULT_ANGULAR_DEFLECTION,
             minimumSize: RELATIVE_MINIMUM_SIZE * deflection
         }

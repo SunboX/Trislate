@@ -287,8 +287,10 @@ const REVERSED_WIRE_GAIN = 0.9
  * hole twice instead of leaving it out. A second mesh can tell which of them is the case.
  *
  * On a surface without a border, both parts beside a wire have the same boundary. The direction of the wires then tells which of
- * them is the face. A wire that contains a seam tells it better, because only one of both parts has this seam inside. A doubled
- * surface has both normals everywhere, so that the direction says nothing.
+ * them is the face. All integrals vanish when the wires are spread evenly over the surface, as six equal holes on the axes of a
+ * sphere are. The sides that a mesh shares with the wires tell the direction in this case. A wire that contains a seam tells it
+ * better, because only one of both parts has this seam inside. A doubled surface has both normals everywhere, so that the direction
+ * says nothing.
  */
 export class BoundaryCheck {
     #face
@@ -347,7 +349,8 @@ export class BoundaryCheck {
         // The integrals of symmetrical wires can vanish. Then they do not tell the direction.
         const isUndecided = Math.max(forwardGap, backwardGap) <= MAXIMUM_GAP
         return {
-            endsAtWires: (isExact || this.#hasWiresAsBorder(sample)) && (isUndecided || this.#isOnMaterialSide(sample, isForward)),
+            endsAtWires:
+                (isExact || this.#hasWiresAsBorder(sample)) && this.#isOnMaterialSide(sample, isUndecided ? null : isForward),
             hasReversedWire: !isExact && this.#isReversalBetter(isForward ? forward : backward, isForward ? 1 : -1),
             gap
         }
@@ -370,7 +373,7 @@ export class BoundaryCheck {
     /**
      * Tests on which side of the wires a mesh lies. This matters only on a surface without a border.
      * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
-     * @param {boolean} isForward Whether the triangles have the direction of the wires.
+     * @param {boolean|null} isForward Whether the triangles have the direction of the wires, or null when the integrals do not tell it.
      * @returns {boolean} Whether the mesh covers the part of the surface that the wires enclose.
      */
     #isOnMaterialSide(sample, isForward) {
@@ -378,12 +381,30 @@ export class BoundaryCheck {
             return true
         }
         const chart = new SurfaceChart(this.#surface, RELATIVE_POINT_TOLERANCE * this.#deflection)
+        if (!chart.isClosed || chart.isDoubled) {
+            return true
+        }
+        const isDirected = isForward ?? this.#hasDirectionOfWires(sample)
         return (
-            !chart.isClosed ||
-            chart.isDoubled ||
-            BoundaryCheck.#isAlongNormal(sample, chart) === (isForward === (this.#face.sameSense !== false)) ||
+            isDirected === null ||
+            BoundaryCheck.#isAlongNormal(sample, chart) === (isDirected === (this.#face.sameSense !== false)) ||
             this.#containsSeam(sample)
         )
+    }
+
+    /**
+     * Compares the direction of the triangles with that of the wires along their common sides.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @returns {boolean|null} Whether most of these sides have the same direction in the mesh and in the wires, or null when neither
+     *     direction prevails.
+     */
+    #hasDirectionOfWires(sample) {
+        const name = this.#createSideNaming()
+        const names = new Set(this.#removeOpposites(this.#listWireSides()).map(name))
+        const border = this.#removeOpposites(BoundaryCheck.#listMeshSides(sample))
+        const along = border.filter((side) => names.has(name(side))).length
+        const against = border.filter(([start, end]) => names.has(name([end, start]))).length
+        return along === against ? null : along > against
     }
 
     /**
@@ -393,14 +414,14 @@ export class BoundaryCheck {
      * @returns {boolean} Whether one of the wires has a seam and triangles meet along all of its sides.
      */
     #containsSeam(sample) {
-        const identify = this.#createNodeNumbering()
-        const name = (side) => side.map(identify).join()
+        const name = this.#createSideNaming()
         const seam = this.#polygons.flatMap((polygon) => {
-            const names = new Set(BoundaryCheck.#listPolygonSides(polygon).map(name))
-            return [...names].filter((side) => names.has(side.split(',').reverse().join()))
+            const sides = BoundaryCheck.#listPolygonSides(polygon)
+            const names = new Set(sides.map(name))
+            return sides.filter(([start, end]) => names.has(name([end, start])))
         })
-        const sides = new Set(BoundaryCheck.#listMeshSides(sample).map(name))
-        return seam.length > 0 && seam.every((side) => sides.has(side))
+        const names = new Set(BoundaryCheck.#listMeshSides(sample).map(name))
+        return seam.length > 0 && seam.every((side) => names.has(name(side)))
     }
 
     /**
@@ -550,6 +571,16 @@ export class BoundaryCheck {
             }
             return nodes.get(key)
         }
+    }
+
+    /**
+     * Prepares names for polygon sides.
+     * @returns {(side: [number[], number[]]) => string} Function that returns the name of a side. Sides from the same position to the
+     *     same position have the same name.
+     */
+    #createSideNaming() {
+        const identify = this.#createNodeNumbering()
+        return ([start, end]) => `${identify(start)},${identify(end)}`
     }
 
     /**

@@ -41,6 +41,33 @@ for (const [support, isWhole] of WireCombinations.listPerforated()) {
     })
 }
 
+test('the triangles beside a seam do not cross it on the flat side of a ring', async () => {
+    // The outline of the unrolled ring runs along its flat sides, where all normals are the same.
+    for (const [support, count] of [
+        ['torus', 8],
+        ['revolved circle', 13],
+        ['spline torus', 8]
+    ]) {
+        const face = WireCombinations.perforate(support, true, { count })
+        for (const deflection of [0.05, 0.03, 0.017, 0.011, 0.008]) {
+            const tolerance = { ...fine(deflection), angularDeflection: deflection > 0.02 ? 0.35 : 0.2 }
+            await assertFace(face, `${support} with the deflection ${deflection}`, tolerance)
+        }
+    }
+})
+
+test('holes that are spread evenly over a closed surface are not filled instead of it', async () => {
+    // All integrals over the holes vanish, so that they do not tell the holes from the rest of the surface.
+    for (const [support, holes] of [
+        ['spline torus', { count: 21, sides: 2 }],
+        ['torus', { count: 21, sides: 2 }]
+    ]) {
+        const face = WireCombinations.perforate(support, true, holes)
+        await assertFace(face, support)
+        await assertFace(face, `${support} with the default settings`, null)
+    }
+})
+
 for (const support of WireCombinations.listClosed()) {
     test(`a slot can wind around a closed surface several times: ${support}`, async () => {
         await assertFace(WireCombinations.wind(support), 'Face beside the slot')
