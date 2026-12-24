@@ -11,6 +11,7 @@ const RELATIVE_AREA_TOLERANCE = 0.01
 const RELATIVE_GAP_TOLERANCE = 0.5
 const MAX_NODES = 100_000
 const FLIP_TOLERANCE = 1e-12
+const FOLD_TOLERANCE = 1e-9
 const MAX_FLIPS_PER_EDGE = 64
 const COVER_TOLERANCE = 1e-6
 const FLAT_TOLERANCE = 1e-12
@@ -118,6 +119,7 @@ export class GeneralFaceMesher {
             return PlanarGeometry.createEmptySample()
         }
         mesh.refine()
+        mesh.unfold()
         return GeneralFaceMesher.#buildSample(mesh, sameSense)
     }
 
@@ -302,6 +304,69 @@ export class RegionMesh {
     }
 
     /**
+     * Turns folded triangles to the side of the surface.
+     *
+     * The parameter plane is distorted, most of all around a pole, where a whole line of it is a single point. A node beside the longest
+     * side of a flat triangle can then lie on its other side on the surface. Such a side is replaced by the other diagonal of the
+     * quadrilateral around it.
+     * @returns {void}
+     */
+    unfold() {
+        const pending = Array.from({ length: this.#corners.length / 3 }, (unused, index) => index)
+        const mostSteps = MAX_FLIPS_PER_EDGE * pending.length
+        for (const index of pending) {
+            const corners = this.#corners.slice(3 * index, 3 * index + 3)
+            if (this.#measureFold(...corners) === 0 || pending.length > mostSteps) {
+                continue
+            }
+            const lengths = corners.map((node, corner) => this.#measureLength(node, corners[(corner + 1) % 3]))
+            const longest = lengths.indexOf(Math.max(...lengths))
+            const [first, second, leftApex] = [0, 1, 2].map((step) => corners[(longest + step) % 3])
+            const right = this.#edges.get(second, first)
+            if (right < 0 || this.#isWireSide(first, second) || !this.#isConvex(first, second, index, right)) {
+                continue
+            }
+            const rightApex = this.#apex(right, first, second)
+            const before = this.#measureFold(first, second, leftApex) + this.#measureFold(second, first, rightApex)
+            const after = this.#measureFold(first, rightApex, leftApex) + this.#measureFold(rightApex, second, leftApex)
+            // Several nodes in a row can be in the wrong order around a pole. Each step separates one of them from the pole, even if the
+            // next triangle is larger for the moment.
+            if (this.#nodes[first].pole || this.#nodes[second].pole || after < before * (1 - FOLD_TOLERANCE)) {
+                this.#flip(first, second, index, right)
+                pending.push(index, right)
+            }
+        }
+    }
+
+    /**
+     * Measures how far a triangle looks to the wrong side of the surface.
+     * @param {number} first First node, in counterclockwise order in the parameter plane.
+     * @param {number} second Second node.
+     * @param {number} third Third node.
+     * @returns {number} Its area as seen from outside, or zero when it looks to the right side.
+     */
+    #measureFold(first, second, third) {
+        const nodes = [this.#nodes[first], this.#nodes[second], this.#nodes[third]]
+        const [origin, side, other] = nodes.map(({ position }) => position)
+        const [ux, uy, uz] = [side[0] - origin[0], side[1] - origin[1], side[2] - origin[2]]
+        const [vx, vy, vz] = [other[0] - origin[0], other[1] - origin[1], other[2] - origin[2]]
+        const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+        const outward = nodes.reduce((sum, { normal }) => sum + x * normal[0] + y * normal[1] + z * normal[2], 0) / 6
+        const extent = ux * ux + uy * uy + uz * uz + vx * vx + vy * vy + vz * vz
+        return outward < -FOLD_TOLERANCE * extent ? -outward : 0
+    }
+
+    /**
+     * Measures the distance between two nodes.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @returns {number} Distance in document units.
+     */
+    #measureLength(first, second) {
+        return SurfaceChart.distance(this.#nodes[first].position, this.#nodes[second].position)
+    }
+
+    /**
      * Finds the longest side of a triangle that needs a node. The other sides count as settled.
      * @param {number} index Triangle index.
      * @returns {[number, number, import('./types.mjs').SurfacePoint]|null} Ends of the side and its new node, or null.
@@ -482,19 +547,51 @@ export class RegionMesh {
             }
             const leftApex = this.#apex(left, first, second)
             const rightApex = this.#apex(right, first, second)
-            if (
-                leftApex !== rightApex &&
-                this.#shouldFlip(first, second, leftApex, rightApex) &&
-                this.#edges.get(leftApex, rightApex) < 0 &&
-                this.#edges.get(rightApex, leftApex) < 0
-            ) {
-                this.#edges.delete(first, second)
-                this.#edges.delete(second, first)
-                this.#store(left, first, rightApex, leftApex)
-                this.#store(right, rightApex, second, leftApex)
+            if (this.#shouldFlip(first, second, leftApex, rightApex) && this.#isConvex(first, second, left, right)) {
+                this.#flip(first, second, left, right)
                 pending.push(first, rightApex, rightApex, second, second, leftApex, leftApex, first)
             }
         }
+    }
+
+    /**
+     * Tests whether an edge can be replaced by the other diagonal of the quadrilateral around it.
+     * @param {number} first Start of the edge.
+     * @param {number} second End of the edge.
+     * @param {number} left Triangle on its left.
+     * @param {number} right Triangle on its right.
+     * @returns {boolean} Whether both new triangles have an area. Otherwise the quadrilateral has a corner on or behind the new diagonal.
+     */
+    #isConvex(first, second, left, right) {
+        const leftApex = this.#apex(left, first, second)
+        const rightApex = this.#apex(right, first, second)
+        if (leftApex === rightApex || this.#edges.get(leftApex, rightApex) >= 0 || this.#edges.get(rightApex, leftApex) >= 0) {
+            return false
+        }
+        const [ax, ay] = this.#points[first]
+        const [bx, by] = this.#points[second]
+        const [cx, cy] = this.#points[leftApex]
+        const [dx, dy] = this.#points[rightApex]
+        const atFirst = (cx - dx) * (ay - dy) - (cy - dy) * (ax - dx)
+        const atSecond = (cx - dx) * (by - dy) - (cy - dy) * (bx - dx)
+        return atFirst > 0 && atSecond < 0
+    }
+
+    /**
+     * Replaces an edge by the other diagonal of the quadrilateral around it.
+     * @param {number} first Start of the edge.
+     * @param {number} second End of the edge.
+     * @param {number} left Triangle on its left.
+     * @param {number} right Triangle on its right.
+     * @returns {void}
+     */
+    #flip(first, second, left, right) {
+        const leftApex = this.#apex(left, first, second)
+        const rightApex = this.#apex(right, first, second)
+        this.#edges.delete(first, second)
+        this.#edges.delete(second, first)
+        this.#store(left, first, rightApex, leftApex)
+        this.#store(right, rightApex, second, leftApex)
     }
 
     /**
@@ -533,13 +630,7 @@ export class RegionMesh {
             return false
         }
         const atLeft = Math.hypot(ax - cx, ay - cy) * Math.hypot(bx - cx, by - cy)
-        if (sine >= -FLIP_TOLERANCE * (atLeft * Math.hypot(ax - dx, ay - dy) * Math.hypot(bx - dx, by - dy))) {
-            return false
-        }
-        // Both new triangles must have an area. Otherwise the quadrilateral has a corner on or behind the new diagonal.
-        const atFirst = (cx - dx) * (ay - dy) - (cy - dy) * (ax - dx)
-        const atSecond = (cx - dx) * (by - dy) - (cy - dy) * (bx - dx)
-        return atFirst > 0 && atSecond < 0
+        return sine < -FLIP_TOLERANCE * (atLeft * Math.hypot(ax - dx, ay - dy) * Math.hypot(bx - dx, by - dy))
     }
 
     /**

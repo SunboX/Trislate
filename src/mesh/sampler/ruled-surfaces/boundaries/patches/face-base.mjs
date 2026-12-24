@@ -1,9 +1,13 @@
 import { FallbackBandRings } from '../../../bands/fallback-bands.mjs'
 import { RuledWireLoops } from '../edge-point-sampling.mjs'
+import { Vector3 } from '../../../../../brep/placement/vector3-utils.mjs'
 import { AnalyticGeometry } from '../../../../../brep/surfaces/analytic/core.mjs'
+import { GeometryMath } from '../../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { PlanarGeometry } from '../../../planar/geometry-utils.mjs'
-import { TriangleRefinement } from '../../../triangulation/triangle-refinement.mjs'
 import { sampleCylinderFaceFrontier } from '../../../cylinder/multiwire-frontier.mjs'
+
+const TAU = 2 * Math.PI
+const ANGLE_TOLERANCE = 1e-9
 
 /** Selects and samples structured patches on ruled surfaces. */
 export class RuledFaceSampling {
@@ -26,9 +30,9 @@ export class RuledFaceSampling {
             return cylinderFrontierSample
         }
 
-        const apexRailConeSample = RuledFaceSampling.#sampleVertexLoopClosedRailConicalFan(face, surface, settings)
-        if (apexRailConeSample.indices.length > 0) {
-            return apexRailConeSample
+        const apexFanSample = RuledFaceSampling.#sampleApexFan(face, surface, settings)
+        if (apexFanSample.indices.length > 0) {
+            return apexFanSample
         }
 
         const loop = face.bounds[0]
@@ -69,91 +73,112 @@ export class RuledFaceSampling {
     }
 
     /**
-     * Samples a conical face bounded by an apex `VERTEX_LOOP` and one closed arbitrary rail loop.
+     * Samples a cone between its apex and one closed wire around it.
      *
-     * The mesher treats the vertex loop as the singular cone apex instead of triangulating the rail loop as a
-     * flat classifier polygon. For non-circular rails the exact cone generators are straight segments
-     * from the apex to the sampled trim rail, so a fan preserves the conical surface without inventing
-     * fixture-specific rail templates.
-     *
-     * @param {object} face Face descriptor.
-     * @param {object} surface Conical surface descriptor.
+     * The lines of a cone through its apex are straight. So triangles between two such lines follow the surface, whatever curves the wire
+     * has, as long as it never turns back around the axis. The apex gets its own node for every two lines, because the surface has
+     * another normal there on each of them.
+     * @param {object} face Face with a vertex loop at the apex and one wire.
+     * @param {object} surface Support surface.
      * @param {{linearDeflection: number}} settings Meshing settings.
-     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sampled cone patch.
-     * @private
+     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Sampled mesh, without triangles for any other face.
      */
-    static #sampleVertexLoopClosedRailConicalFan(face, surface, settings) {
-        if (surface?.type !== 'cone' || (face?.bounds?.length ?? 0) !== 2) {
+    static #sampleApexFan(face, surface, settings) {
+        const apex = face.bounds.find((bound) => bound.loopType === 'vertex')?.vertex
+        const wire = face.bounds.find((bound) => bound.edges?.length > 0)
+        if (surface?.type !== 'cone' || face.bounds.length !== 2 || !apex || !wire || !RuledFaceSampling.#isConnected(wire)) {
             return PlanarGeometry.createEmptySample()
         }
-
-        const apexBound = face.bounds.find((bound) => bound?.loopType === 'vertex' && Array.isArray(bound.vertex))
-        const railBound = face.bounds.find((bound) => (bound?.edges?.length ?? 0) > 0)
-        if (!apexBound || !railBound || !RuledFaceSampling.#isTopologicallyClosedRailBound(railBound)) {
+        const isCircle = wire.edges.length === 1 && wire.edges[0].curveType === 'CIRCLE'
+        const radius = Math.abs(surface.radius + Math.tan(surface.semiAngle) * AnalyticGeometry.projectToSurface(surface, apex)[1])
+        if (isCircle || !(radius <= Math.max(0.1 * settings.linearDeflection, 1e-7))) {
             return PlanarGeometry.createEmptySample()
         }
-
-        if (
-            railBound.edges.length === 1 &&
-            railBound.edges[0]?.curveType === 'CIRCLE' &&
-            PlanarGeometry.pointsEqual(railBound.edges[0].start, railBound.edges[0].end)
-        ) {
-            return PlanarGeometry.createEmptySample()
-        }
-
-        const apexUv = AnalyticGeometry.projectToSurface(surface, apexBound.vertex)
-        const apexRadius = Math.abs((Number(surface.radius) || 0) + Math.tan(Number(surface.semiAngle) || 0) * apexUv[1])
-        const apexTolerance = Math.max((Number(settings?.linearDeflection) || 0) * 0.1, 1e-7)
-        if (!Number.isFinite(apexRadius) || apexRadius > apexTolerance) {
-            return PlanarGeometry.createEmptySample()
-        }
-
-        const railLoop = RuledWireLoops.sampleLoop(railBound, surface, settings)
-        if (railLoop.length < 3) {
-            return PlanarGeometry.createEmptySample()
-        }
-
-        const positions = [apexBound.vertex.slice(), ...railLoop.map((sample) => sample.position.slice())]
-        const normals = positions.map((position, index) => {
-            const reference = index === 0 ? railLoop[0].position : position
-            const normal = AnalyticGeometry.evaluateSurface(surface, AnalyticGeometry.projectToSurface(surface, reference)).normal
-            return face.sameSense ? normal : normal.map((value) => -value)
-        })
+        const positions = RuledWireLoops.sampleLoop(wire, surface, settings).map(({ position }) => position.slice())
+        const places = positions.map((position) => AnalyticGeometry.projectToSurface(surface, position))
+        const lines = RuledFaceSampling.#groupByAngle(places.map(([angle]) => angle))
+        const distances = positions.map((position) => GeometryMath.vectorLength(Vector3.subtract(position, apex)))
+        const direction = face.sameSense === false ? -1 : 1
+        /**
+         * Reads the direction of the face.
+         * @param {number[]} place Surface parameters.
+         * @returns {number[]} Unit normal.
+         */
+        const readNormal = (place) => Vector3.scale(AnalyticGeometry.evaluateSurface(surface, place).normal, direction)
+        const normals = places.map(readNormal)
         const indices = []
-        for (let index = 0; index < railLoop.length; index += 1) {
-            const first = index + 1
-            const second = ((index + 1) % railLoop.length) + 1
-            indices.push(0, first, second)
+        for (const [index, line] of lines.entries()) {
+            const next = lines[(index + 1) % lines.length]
+            // The wire can run along a line. Its node closest to the apex belongs to the triangles on both sides, the others to one side.
+            const near = line.nodes.slice(RuledFaceSampling.#findClosest(line.nodes, distances))
+            const far = next.nodes.slice(0, RuledFaceSampling.#findClosest(next.nodes, distances) + 1).toReversed()
+            const normal = readNormal([places[near[0]][0] + 0.5 * line.step, places[near[0]][1]])
+            const triangles = [positions.length, near[0], far[0]]
+            let [left, right] = [1, 1]
+            while (left < near.length || right < far.length) {
+                const isLeft = right === far.length || (left < near.length && distances[near[left]] <= distances[far[right]])
+                triangles.push(near[left - 1], isLeft ? near[left] : far[right], far[right - 1])
+                left += isLeft ? 1 : 0
+                right += isLeft ? 0 : 1
+            }
+            const [side, other] = [near[0], far[0]].map((node) => Vector3.subtract(positions[node], apex))
+            const isAhead = Vector3.dot(Vector3.cross(side, other), normal) > 0
+            for (let corner = 0; corner < triangles.length; corner += 3) {
+                const [first, second, third] = triangles.slice(corner, corner + 3)
+                indices.push(first, ...(isAhead ? [second, third] : [third, second]))
+            }
+            positions.push(apex.slice())
+            normals.push(normal)
         }
-
-        return {
-            positions,
-            normals,
-            indices: TriangleRefinement.orientStripTrianglesLocally(indices, positions, normals)
-        }
+        return { positions, normals, indices }
     }
 
     /**
-     * Reports whether a rail bound's ordered edge endpoints form a closed topological loop.
-     *
-     * @param {object} bound Face bound descriptor.
-     * @returns {boolean} `true` when consecutive edge endpoints close back to the first edge start.
-     * @private
+     * Groups the nodes of a wire that lie on the same line of a cone.
+     * @param {number[]} angles Angle around the axis for every node, in any period.
+     * @returns {{nodes: number[], step: number}[]} Node indexes on every line with the angle to the next line. The list is empty when the
+     *     wire turns back or does not run around the axis.
      */
-    static #isTopologicallyClosedRailBound(bound) {
-        const edges = bound?.edges ?? []
-        if (edges.length === 0) {
-            return false
+    static #groupByAngle(angles) {
+        const steps = angles.map((angle, index) => {
+            const step = angles[(index + 1) % angles.length] - angle
+            return step - Math.round(step / TAU) * TAU
+        })
+        const turn = Math.sign(Math.round(steps.reduce((sum, step) => sum + step, 0) / TAU))
+        if (turn === 0 || steps.some((step) => step * turn < -ANGLE_TOLERANCE)) {
+            return []
         }
-
-        for (let index = 0; index < edges.length; index += 1) {
-            const current = edges[index]
-            const next = edges[(index + 1) % edges.length]
-            if (!PlanarGeometry.pointsEqual(current?.end, next?.start)) {
-                return false
+        const lines = []
+        // The first line starts behind a side that leads to another line.
+        const start = steps.findIndex((step) => Math.abs(step) > ANGLE_TOLERANCE) + 1
+        let nodes = []
+        for (let offset = 0; offset < angles.length; offset += 1) {
+            const index = (start + offset) % angles.length
+            nodes.push(index)
+            if (Math.abs(steps[index]) > ANGLE_TOLERANCE) {
+                lines.push({ nodes, step: steps[index] })
+                nodes = []
             }
         }
+        return lines
+    }
 
-        return true
+    /**
+     * Finds the node closest to the apex.
+     * @param {number[]} nodes Node indexes on one line.
+     * @param {number[]} distances Distance from the apex for every node.
+     * @returns {number} Its place in the list.
+     */
+    static #findClosest(nodes, distances) {
+        return nodes.reduce((closest, node, place) => (distances[node] < distances[nodes[closest]] ? place : closest), 0)
+    }
+
+    /**
+     * Tests whether every edge of a wire starts where the previous one ends.
+     * @param {{edges: {start: number[], end: number[]}[]}} wire Face bound with its edges in traversal order.
+     * @returns {boolean} Whether the wire has no gap.
+     */
+    static #isConnected({ edges }) {
+        return edges.every((edge, index) => PlanarGeometry.pointsEqual(edge.end, edges[(index + 1) % edges.length].start))
     }
 }

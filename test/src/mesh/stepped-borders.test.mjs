@@ -30,6 +30,19 @@ async function assertFace({ bytes, area, border }, name, parameters) {
     return { positions, indices: index.array }
 }
 
+test('faces keep their size when their borders rise and fall in steps', async () => {
+    for (const [index, [support, name]] of WireCombinations.listStepped().entries()) {
+        // Each combination starts at another edge and looks to another side.
+        for (const [teeth, turn, sameSense, parameters] of [
+            [3, index % 5, index % 2 === 0, null],
+            [7, index % 7, index % 2 === 1, fine]
+        ]) {
+            const face = WireCombinations.step(support, name, { teeth, turn, sameSense })
+            await assertFace(face, `${support}, ${name}, ${teeth} teeth, start ${turn}, ${sameSense}`, parameters)
+        }
+    }
+})
+
 test('borders around a closed spline surface get no more nodes than on the surface that it describes', async () => {
     for (const shape of ['cylinder', 'cone', 'sphere', 'torus']) {
         for (const turn of [0, 3]) {
@@ -97,6 +110,40 @@ test('a border can end at another vertex than it starts from, at the same place'
             const vertices = new TextDecoder().decode(face.bytes).match(/VERTEX_POINT/g).length
             assert.equal(vertices, 2 * (5 * teeth + 1), 'Each border has one vertex more than edges')
             await assertFace(face, `${support}, ${teeth} teeth`, null)
+        }
+    }
+})
+
+test('the triangles around the tip of a cone look to the side of the face', async () => {
+    const angle = 0.4
+    for (const name of ['cap with steps', 'cap with steps and a hole']) {
+        for (const teeth of [3, 7]) {
+            for (const [turn, sameSense, parameters] of [
+                [0, true, null],
+                [1, false, null],
+                [2, true, fine],
+                [3, false, fine]
+            ]) {
+                const face = WireCombinations.step('cone', name, { teeth, turn, sameSense })
+                const label = `${name}, ${teeth} teeth, start ${turn}, ${sameSense}`
+                const { positions, indices } = await assertFace(face, label, parameters)
+                let turned = 0
+                for (let first = 0; first < indices.length; first += 3) {
+                    const [origin, ...others] = [0, 1, 2].map((corner) => positions[indices[first + corner]])
+                    const [side, other] = others.map((point) => point.map((value, axis) => value - origin[axis]))
+                    const center = origin.map((value, axis) => value + (side[axis] + other[axis]) / 3)
+                    const radius = Math.hypot(center[0], center[1])
+                    const [x, y, z] = [center[0] / radius, center[1] / radius, -Math.tan(angle)]
+                    const outward =
+                        x * (side[1] * other[2] - side[2] * other[1]) +
+                        y * (side[2] * other[0] - side[0] * other[2]) +
+                        z * (side[0] * other[1] - side[1] * other[0])
+                    const size = (outward * Math.cos(angle) * (sameSense ? 1 : -1)) / 2
+                    turned += Math.max(0, -size)
+                }
+                // The parameters are distorted around the tip, so some triangles there would be folded without a correction.
+                assert.ok(turned < 1e-4 * face.area, `${label}: ${turned} of ${face.area} look to the other side`)
+            }
         }
     }
 })
