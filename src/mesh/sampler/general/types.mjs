@@ -30,6 +30,16 @@
  */
 
 /**
+ * A side of a wire that a seam must not cross, in one of the periods in which the seam can meet it.
+ * @typedef {object} SeamObstacle
+ * @property {number[]} from Surface parameters of its start.
+ * @property {number[]} to Surface parameters of its end.
+ * @property {number} low Lowest value of the parameter in which the rings run.
+ * @property {number} high Highest value of this parameter.
+ * @property {number} reach Highest value of this side and all sides sorted before it.
+ */
+
+/**
  * A parameter line that collapses to one point of the surface.
  * @typedef {object} SurfacePole
  * @property {0|1} axis Parameter that is constant on the line.

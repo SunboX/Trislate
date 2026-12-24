@@ -6,6 +6,7 @@ const MAX_LINE_LEVEL = 11
 const RELATIVE_AREA_TOLERANCE = 1e-9
 const POLE_NODES = 24
 const SEAM_CANDIDATES_PER_NODE = 3
+const RELATIVE_SEAM_TOLERANCE = 1e-9
 
 /**
  * Joins the wires of a face to one simply bounded region of the parameter plane.
@@ -243,14 +244,17 @@ export class TrimmedRegions {
         const candidates = lower.nodes.flatMap((node, start) =>
             TrimmedRegions.#nearestNodes(node, upper.nodes, axis, period, scale).map((entry) => ({ start, ...entry }))
         )
-        const segments = [lower, upper, ...holes].flatMap((loop) => this.#periodicSegments(loop, axis))
+        const sides = TrimmedRegions.#sortSides(
+            [lower, upper, ...holes].flatMap((loop) => this.#periodicSegments(loop, axis)),
+            axis
+        )
         return (
             candidates
                 .sort((first, second) => first.cost - second.cost)
                 .find(({ start, end, shift }) => {
                     const first = lower.nodes[start].uv
                     const last = TrimmedRegions.#translateNode(upper.nodes[end], axis, shift).uv
-                    return segments.every(([from, to]) => !TrimmedRegions.#isBlocked(first, last, from, to))
+                    return !TrimmedRegions.#isBlockedByAny(first, last, sides, axis)
                 }) ?? null
         )
     }
@@ -301,6 +305,25 @@ export class TrimmedRegions {
             }
         }
         return segments
+    }
+
+    /**
+     * Sorts the sides of all wires by their position along the rings. A seam runs almost straight across, so few of them lie beside it.
+     * @param {number[][][]} segments Start and end parameters of every side.
+     * @param {0|1} axis Parameter in which the rings run.
+     * @returns {import('./types.mjs').SeamObstacle[]} Sides in ascending order of their lowest value along the rings.
+     */
+    static #sortSides(segments, axis) {
+        const sides = segments
+            .map(([from, to]) => {
+                const high = Math.max(from[axis], to[axis])
+                return { from, to, low: Math.min(from[axis], to[axis]), high, reach: high }
+            })
+            .sort((first, second) => first.low - second.low)
+        for (let index = 1; index < sides.length; index += 1) {
+            sides[index].reach = Math.max(sides[index - 1].reach, sides[index].high)
+        }
+        return sides
     }
 
     /**
@@ -356,6 +379,38 @@ export class TrimmedRegions {
     }
 
     /**
+     * Tests whether any side of the wires prevents a seam. Only a side that overlaps the seam along the rings can do that.
+     * @param {number[]} start Start of the seam.
+     * @param {number[]} end End of the seam.
+     * @param {import('./types.mjs').SeamObstacle[]} sides Sorted sides of all wires.
+     * @param {0|1} axis Parameter in which the rings run.
+     * @returns {boolean} Whether a side crosses the seam or touches it between its ends.
+     */
+    static #isBlockedByAny(start, end, sides, axis) {
+        // A side that ends this close to the seam still touches it. Twice the tolerance leaves room for rounding.
+        const margin = 2 * RELATIVE_SEAM_TOLERANCE * Math.hypot(end[0] - start[0], end[1] - start[1])
+        const low = Math.min(start[axis], end[axis]) - margin
+        const high = Math.max(start[axis], end[axis]) + margin
+        // No side before the first one that reaches this far can overlap the seam.
+        let [index, limit] = [0, sides.length]
+        while (index < limit) {
+            const middle = (index + limit) >> 1
+            if (sides[middle].reach < low) {
+                index = middle + 1
+            } else {
+                limit = middle
+            }
+        }
+        for (; index < sides.length && sides[index].low <= high; index += 1) {
+            const side = sides[index]
+            if (side.high >= low && TrimmedRegions.#isBlocked(start, end, side.from, side.to)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Tests whether a side of a wire prevents a seam.
      * @param {number[]} start Start of the seam.
      * @param {number[]} end End of the seam.
@@ -376,13 +431,14 @@ export class TrimmedRegions {
         const across = (origin, direction, point) => {
             const [x, y] = [point[0] - origin[0], point[1] - origin[1]]
             const value = direction[0] * y - direction[1] * x
-            return Math.abs(value) <= 1e-9 * Math.hypot(...direction) * Math.max(Math.hypot(...direction), Math.hypot(x, y)) ? 0 : value
+            const length = Math.hypot(...direction)
+            return Math.abs(value) <= RELATIVE_SEAM_TOLERANCE * length * Math.max(length, Math.hypot(x, y)) ? 0 : value
         }
         for (const point of [from, to]) {
             if (across(start, seam, point) === 0) {
                 const position =
                     ((point[0] - start[0]) * seam[0] + (point[1] - start[1]) * seam[1]) / (seam[0] * seam[0] + seam[1] * seam[1])
-                if (position > 1e-9 && position < 1 - 1e-9) {
+                if (position > RELATIVE_SEAM_TOLERANCE && position < 1 - RELATIVE_SEAM_TOLERANCE) {
                     return true
                 }
             }
