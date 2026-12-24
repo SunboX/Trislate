@@ -1,6 +1,7 @@
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { MultiwireFrontier } from '../triangulation/frontier.mjs'
 import { ParameterLoops } from './boundary-check.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 const MAX_LINE_LEVEL = 11
 const RELATIVE_AREA_TOLERANCE = 1e-9
@@ -318,7 +319,7 @@ export class TrimmedRegions {
      */
     #placeHoles(outer, loops) {
         const polygon = outer.map((node) => node.uv)
-        const extents = [0, 1].map((axis) => Math.max(...polygon.map((uv) => uv[axis])) - Math.min(...polygon.map((uv) => uv[axis])))
+        const extents = [0, 1].map((axis) => LongLists.maximum(polygon.map((uv) => uv[axis])) - LongLists.minimum(polygon.map((uv) => uv[axis])))
         // A wire that returns on its own way bounds nothing.
         if (Math.abs(PlanarGeometry.signedArea2D(polygon)) <= RELATIVE_AREA_TOLERANCE * extents[0] * extents[1]) {
             return null
@@ -562,16 +563,16 @@ export class TrimmedRegions {
         const ranges = loops
             .map(({ nodes }) => {
                 const values = nodes.map((node) => node.uv[axis])
-                const low = Math.min(...values)
+                const low = LongLists.minimum(values)
                 const first = low - Math.floor((low - start) / period) * period
-                return [first, first + Math.max(...values) - low]
+                return [first, first + LongLists.maximum(values) - low]
             })
             .sort((first, second) => first[0] - second[0])
         if (ranges.length === 0) {
             return start
         }
         let best = null
-        let covered = Math.max(...ranges.map((range) => range[1])) - period
+        let covered = LongLists.maximum(ranges.map((range) => range[1])) - period
         for (const [low, high] of ranges) {
             if (low > covered && (!best || low - covered > best.width)) {
                 best = { width: low - covered, value: 0.5 * (low + covered) }

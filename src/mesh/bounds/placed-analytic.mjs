@@ -8,6 +8,7 @@ import { PlacedBounds, PlacementMath } from '../placement/placement-utils.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
 import { resolveAnalyticExtrusionPcurveBounds } from '../sampler/geometry/bounds/toroidal-and-extrusion-bounds.mjs'
 import { SphericalFaceBounds } from '../sampler/geometry/bounds/bounds.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /** Accumulates analytic face bounds in their occurrence coordinates. */
 export class PlacedAnalyticBounds {
@@ -254,8 +255,8 @@ export class PlacedAnalyticBounds {
         const storedPcurve = PcurveApproximation.build(curve, surface, { debugEdgeId: edge?.id })
         const storedPcurveVCoordinates = (storedPcurve?.controlPoints ?? []).map((point) => point?.[1]).filter(Number.isFinite)
         if (storedPcurveVCoordinates.length > 0) {
-            vMin = Math.min(...storedPcurveVCoordinates)
-            vMax = Math.max(...storedPcurveVCoordinates)
+            vMin = LongLists.minimum(storedPcurveVCoordinates)
+            vMax = LongLists.maximum(storedPcurveVCoordinates)
         }
 
         return {

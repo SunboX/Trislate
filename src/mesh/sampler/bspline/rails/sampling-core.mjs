@@ -32,6 +32,7 @@ import { resolveAmplifiedBsplineEdgeSamples, resolveBsplineSharedSeamCuts } from
 import { resolveFaceRepairSettings } from '../../wires/shape-tolerances.mjs'
 import { resolveCylinderPcurveDomain } from '../../cylinder/wire-pcurve-context.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Coordinates B-spline rail samples and restores the retained owner and endpoint context. */
 export class BsplineRailSampling {
@@ -165,8 +166,8 @@ export class BsplineRailSampling {
             const scale = Number(settings.lengthUnitScale) || 1
             const workingCurve = WorkingTangentialCurve.buildOrderedCurve(curve, scale)
             const domain = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve') ?? [
-                Math.min(...overrideParameters),
-                Math.max(...overrideParameters)
+                LongLists.minimum(overrideParameters),
+                LongLists.maximum(overrideParameters)
             ]
             edgeOverride = overrideParameters.map((parameter) => {
                 const retained = retainedPoints.get(parameter)
@@ -228,7 +229,7 @@ export class BsplineRailSampling {
                         evaluation,
                         exactIsoUvResolver,
                         options?.preserveQuadraticIsoProjectionResiduals === true,
-                        retainedRange ?? [Math.min(...overrideParameters), Math.max(...overrideParameters)]
+                        retainedRange ?? [LongLists.minimum(overrideParameters), LongLists.maximum(overrideParameters)]
                     )
 
                     return {

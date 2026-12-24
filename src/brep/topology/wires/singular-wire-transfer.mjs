@@ -13,6 +13,7 @@ import { PlanarWireOrder } from '../../planar/wires/wire-transfer.mjs'
 import { CircularCurveParameters } from '../../curves/curve-projection.mjs'
 import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { CircularRailSampling } from '../../../mesh/sampler/bands/circular-rail-parameters.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Transfers conical pcurves in the slant-distance working coordinates.
@@ -171,15 +172,15 @@ function resolvePeriodicConicalApexRepair(candidate, surface, settings) {
         settings.workingRepairPrecision ?? (settings.repairPrecision ?? settings.modelPrecision ?? 1e-7 / scale) * scale
     const endpoints = candidate.wire.chains.flatMap((chain) => [chain[0].uv, chain.at(-1).uv])
     const absoluteDeltaU = candidate.wire.chains.reduce((sum, chain) => sum + Math.abs(chain.at(-1).uv[0] - chain[0].uv[0]), 0)
-    const minimumU = Math.min(...endpoints.map(([u]) => u))
-    const maximumU = Math.max(...endpoints.map(([u]) => u))
+    const minimumU = LongLists.minimum(endpoints.map(([u]) => u))
+    const maximumU = LongLists.maximum(endpoints.map(([u]) => u))
     // Periodic conical loop test uses endpoint spans and the actual
     // Repair precision, rather than wire validation's broader tenth-period test.
     if (Math.abs(absoluteDeltaU - 2 * Math.PI) > precision || !(maximumU - minimumU > 2 * Math.PI - precision)) {
         return null
     }
-    const minimumV = Math.min(...endpoints.map(([, v]) => v))
-    const maximumV = Math.max(...endpoints.map(([, v]) => v))
+    const minimumV = LongLists.minimum(endpoints.map(([, v]) => v))
+    const maximumV = LongLists.maximum(endpoints.map(([, v]) => v))
     const apexV = (-surface.radius * scale) / Trigonometry.sin(surface.semiAngle)
     if (Math.abs(apexV - minimumV) <= precision || Math.abs(apexV - maximumV) <= precision || (minimumV < apexV && apexV < maximumV)) {
         return null
@@ -245,8 +246,8 @@ function wireCenter(wire, axis) {
         const range = [chain[0].parameter, chain.at(-1).parameter].sort((first, last) => first - last)
         const bounds = curve?.type === 'bspline_curve' ? resolvePlanarBsplineBounds(curve, ...range) : null
         const values = bounds ? [bounds.min[axis], bounds.max[axis]] : [chain[0].uv[axis], chain.at(-1).uv[axis]]
-        minimum = Math.min(minimum, ...values)
-        maximum = Math.max(maximum, ...values)
+        minimum = Math.min(minimum, LongLists.minimum(values))
+        maximum = Math.max(maximum, LongLists.maximum(values))
     }
     return 0.5 * (minimum + maximum)
 }

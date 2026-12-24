@@ -27,7 +27,7 @@ import { RepeatedWire } from '../periodic/wire-domain.mjs'
 import { intersectMonotonePcurveWithVerticalLine } from '../../../brep/pcurves/retained-owner-pcurve.mjs'
 import { evaluateTrimmedPeriodicPcurveUv } from '../pcurves/analytic-pcurves.mjs'
 import { sampleProjectedLineEdge } from '../sampling/projected-line-samples.mjs'
-import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../runtime/data-utils.mjs'
 import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
 import { measureSharedParameterPcurveTolerance } from '../pcurves/shared-parameters.mjs'
 
@@ -260,10 +260,10 @@ export class CylinderSplineCuts {
             return SplineCutRecords.copy(query.cuts)
         }
         const hull = source.controlPoints
-        const minimum = Math.min(...hull.map((point) => point[0]))
-        const maximum = Math.max(...hull.map((point) => point[0]))
-        const vMin = Math.min(...hull.map((point) => point[1])) - 1
-        const vMax = Math.max(...hull.map((point) => point[1])) + 1
+        const minimum = LongLists.minimum(hull.map((point) => point[0]))
+        const maximum = LongLists.maximum(hull.map((point) => point[0]))
+        const vMin = LongLists.minimum(hull.map((point) => point[1])) - 1
+        const vMax = LongLists.maximum(hull.map((point) => point[1])) + 1
         const shift = PeriodicCutPlacement.shift(minimum, seam, compositionPeriod)
         let working = { ...source, controlPoints: hull.map(([u, v]) => [u + shift, v, 0]) }
         const upperDifference = maximum + shift - seam

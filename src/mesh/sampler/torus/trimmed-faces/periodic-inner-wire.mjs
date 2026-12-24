@@ -33,6 +33,7 @@ import { TriangleRefinement } from '../../triangulation/triangle-refinement.mjs'
 import { sampleRevolutionTrimFrontier } from '../../bands/revolution-frontier.mjs'
 import { sampleBsplineTrimControlReplay, sampleTrimmedSurfaceUvGrid } from '../../bspline/trim-control-replay.mjs'
 import { sampleMixedBoundarySphericalCapPatch } from '../../sphere/patches/wire-pcurves.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Evaluates periodic torus samples and places them in the working chart. */
 class TorusPeriodicSampling {
@@ -77,7 +78,7 @@ class TorusPeriodicSampling {
      */
     static resolveBoundaryVRange(boundaryUvs) {
         const allVValues = boundaryUvs.map((candidate) => candidate[1])
-        return [Math.min(...allVValues), Math.max(...allVValues)]
+        return [LongLists.minimum(allVValues), LongLists.maximum(allVValues)]
     }
 
     /**

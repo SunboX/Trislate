@@ -8,6 +8,7 @@ import { CylinderSupportBounds, resolveConicalRangeSupportBounds } from '../geom
 import { AnalyticPcurveInterpolation } from '../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { resolveConicalWirePcurveBoundingUvs } from '../cone/seam-insertion.mjs'
 import { resolveCylinderWirePcurveBoundingUvs } from '../cylinder/boundary-pcurves.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Bounds an analytic trim on a revolution with surface bounds's
@@ -86,7 +87,7 @@ function resolveRevolutionSupportBounds(face, surface, options = {}) {
         const shift = Math.PI * 2 * Math.round((reference - middle) / (Math.PI * 2))
         return chain.map(([u, v]) => [u + shift, v])
     })
-    const ranges = [0, 1].map((axis) => [Math.min(...all.map((uv) => uv[axis])), Math.max(...all.map((uv) => uv[axis]))])
+    const ranges = [0, 1].map((axis) => [LongLists.minimum(all.map((uv) => uv[axis])), LongLists.maximum(all.map((uv) => uv[axis]))])
     const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
     // Surface sample count along U / sample count along V default to 33. Add's grid
     // multiplies each interval by the integer station before division by 32.

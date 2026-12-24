@@ -27,7 +27,7 @@ import {
 } from '../sampler/geometry/bounds/toroidal-and-extrusion-bounds.mjs'
 import { Trigonometry } from '../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { isConicalApexVertex } from '../sampler/cone/wire-pcurves.mjs'
-import { createExactDataTupleKey } from '../../runtime/data-utils.mjs'
+import { createExactDataTupleKey, LongLists } from '../../runtime/data-utils.mjs'
 import { resolveCylinderFaceWireBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
 import { MeshingProgress } from '../../brep/transfer/step-meshing-scope.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
@@ -830,8 +830,8 @@ export class WorkingSurfaceBounds {
             } else if (pcurve?.type === 'line') {
                 const points = [parameters[0], parameters.at(-1)].map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
                 box = {
-                    min: [0, 1].map((axis) => Math.min(...points.map((point) => point[axis]))),
-                    max: [0, 1].map((axis) => Math.max(...points.map((point) => point[axis])))
+                    min: [0, 1].map((axis) => LongLists.minimum(points.map((point) => point[axis]))),
+                    max: [0, 1].map((axis) => LongLists.maximum(points.map((point) => point[axis])))
                 }
             }
             if (!box) {

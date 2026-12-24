@@ -44,6 +44,32 @@ export class LongLists {
             target.push(value)
         }
     }
+
+    /**
+     * Finds the smallest value, like `Math.min(...values)` for a short list.
+     * @param {Iterable<number>} values Coordinates or other numbers.
+     * @returns {number} Smallest value, NaN if one of the values is NaN, or Infinity for an empty list.
+     */
+    static minimum(values) {
+        let result = Infinity
+        for (const value of values) {
+            result = Math.min(result, value)
+        }
+        return result
+    }
+
+    /**
+     * Finds the largest value, like `Math.max(...values)` for a short list.
+     * @param {Iterable<number>} values Coordinates or other numbers.
+     * @returns {number} Largest value, NaN if one of the values is NaN, or -Infinity for an empty list.
+     */
+    static maximum(values) {
+        let result = -Infinity
+        for (const value of values) {
+            result = Math.max(result, value)
+        }
+        return result
+    }
 }
 
 // Numeric words are emitted in a fixed byte order; the scratch never retains caller data.

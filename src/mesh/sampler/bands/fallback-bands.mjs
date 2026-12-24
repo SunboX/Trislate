@@ -5,6 +5,7 @@ import { StructuredBsplinePolygon } from '../bspline/polygons/sample.mjs'
 import { ClosedCircleEdgeSampling } from '../geometry/closed-circles.mjs'
 import { EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
 import { TriangleRefinement } from '../triangulation/triangle-refinement.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Samples and aligns parameter rings and stitches adjacent rows. */
 class SurfaceRings {
@@ -313,10 +314,10 @@ export class SurfaceBandStitching {
     static #resolveCylinderRangeBasisMetrics(boundaryUvs, surface, supportTransform) {
         const uValues = boundaryUvs.map((uv) => uv[0])
         const vValues = boundaryUvs.map((uv) => uv[1])
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
-        const vMin = Math.min(...vValues)
-        const vMax = Math.max(...vValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
+        const vMin = LongLists.minimum(vValues)
+        const vMax = LongLists.maximum(vValues)
         const vRange = vMax - vMin
         const lengthV =
             surface?.type === 'cylinder' && Number.isFinite(vRange) && vRange > 0

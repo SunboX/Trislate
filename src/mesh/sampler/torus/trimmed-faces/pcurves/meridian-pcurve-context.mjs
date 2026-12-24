@@ -7,6 +7,7 @@ import { PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.m
 import { CircularRailSampling } from '../../../bands/circular-rail-parameters.mjs'
 import { adjustPeriodicParameterRange } from '../../../../../brep/curves/curve-transfer.mjs'
 import { buildWorkingToroidalSurface } from '../periodic-latitude-band.mjs'
+import { LongLists } from '../../../../../runtime/data-utils.mjs'
 
 /** Prepares toroidal meridian chains in their working parameter frame. */
 export class TorusMeridianPcurveContext {
@@ -137,7 +138,11 @@ export class TorusMeridianPcurveContext {
         ])
         const shift = [trimU, seamV].map((first, axis) => {
             const values = points.map((point) => point[axis])
-            return TorusMeridianPcurveContext.#adjustByPeriod(0.5 * (Math.min(...values) + Math.max(...values)), 0.5 * (first + first + periods[axis]), periods[axis])
+            return TorusMeridianPcurveContext.#adjustByPeriod(
+                0.5 * (LongLists.minimum(values) + LongLists.maximum(values)),
+                0.5 * (first + first + periods[axis]),
+                periods[axis]
+            )
         })
         for (const chain of composed) {
             TorusPcurveWire.translatePcurveChain(chain, shift)
@@ -167,8 +172,8 @@ export class TorusMeridianPcurveContext {
             }
         }))
         const uvs = composed.flatMap((chain) => chain.map((sample) => sample.uv))
-        const start = Math.min(...uvs.map((uv) => uv[0]))
-        const end = Math.max(...uvs.map((uv) => uv[0]))
+        const start = LongLists.minimum(uvs.map((uv) => uv[0]))
+        const end = LongLists.maximum(uvs.map((uv) => uv[0]))
         return {
             context,
             composed,

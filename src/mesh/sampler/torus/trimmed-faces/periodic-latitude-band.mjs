@@ -20,6 +20,7 @@ import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
 import { PeriodicSeam } from '../../periodic/missing-seam.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /**
  * Evaluates interior toroidal nodes on transferred geometry before mesh storage.
@@ -449,7 +450,7 @@ export class TorusRangeReplay {
     static #resolveToroidalDiscreteRange(samples, bounds) {
         const ranges = [0, 1].map((axis) => {
             const values = samples.map((sample) => sample.uv[axis])
-            const range = [Math.min(...values), Math.max(...values)]
+            const range = [LongLists.minimum(values), LongLists.maximum(values)]
             const geometric = (axis === 0 ? bounds?.rangeU : bounds?.rangeV) ?? [0, Math.PI * 2]
             const span = geometric[1] - geometric[0]
             if ((range[0] < geometric[0] || range[1] > geometric[1]) && range[1] - range[0] > span) {

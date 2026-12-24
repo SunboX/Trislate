@@ -13,6 +13,7 @@ import { EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
 import { haveCommonEdgeVertex } from '../../../brep/topology/wires/edge-curves.mjs'
 import { wireArea } from '../planar/loops/wire-area.mjs'
 import { createUvNodeRegistry } from '../triangulation/mutable-triangle-edge-index.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Resolves and publishes tolerance for revolution owner wires. */
 export class RevolutionWireTolerance {
@@ -153,8 +154,8 @@ export function allocateRevolutionWire(face, surface, chains, settings, position
                  * @returns {number[]} Evaluated [u, v] coordinates on the owning support.
                  */
                 evaluateUv: (parameter) => ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter) },
-            first: Math.min(...parameters),
-            last: Math.max(...parameters),
+            first: LongLists.minimum(parameters),
+            last: LongLists.maximum(parameters),
             reversed: edges[index].curveMatchesEdgeOrientation === false
         }
     })

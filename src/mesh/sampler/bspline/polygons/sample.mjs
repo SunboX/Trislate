@@ -7,6 +7,7 @@ import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { DelaunayTriangles } from './triangle-cleanup.mjs'
 import { UvPairMap } from '../../triangulation/triangle-refinement.mjs'
 import { ReplayPolygonPredicates } from './polygon-predicates.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Samples structured B-spline boundaries and prepares their triangulation. */
 export class StructuredBsplinePolygon {
@@ -118,10 +119,10 @@ export class StructuredBsplinePolygon {
         const allPoints = [...geometryPositions]
         const uValues = geometryPositions.map((uv) => uv[0])
         const vValues = geometryPositions.map((uv) => uv[1])
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
-        const vMin = Math.min(...vValues)
-        const vMax = Math.max(...vValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
+        const vMin = LongLists.minimum(vValues)
+        const vMax = LongLists.maximum(vValues)
         const delta = Math.max(uMax - uMin, vMax - vMin, 1) * 20
         const midU = (uMin + uMax) / 2
         const midV = (vMin + vMax) / 2

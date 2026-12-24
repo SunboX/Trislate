@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
+import { LongLists } from '../../../src/runtime/data-utils.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 
@@ -23,6 +24,32 @@ async function importOnSmallStack(bytes, parameters) {
         await worker.terminate()
     }
 }
+
+test('lists of any length are appended and searched without a call that takes all values', () => {
+    const count = 400_000
+    const values = Array.from({ length: count }, (_, index) => ((index * 7919) % count) - 1000)
+    assert.throws(() => Math.min(...values), RangeError)
+    const target = [1, 2]
+    assert.equal(LongLists.append(target, values), undefined)
+    assert.equal(target.length, count + 2)
+    assert.deepEqual([...target.slice(0, 4), target.at(-1)], [1, 2, values[0], values[1], values.at(-1)])
+    assert.equal(LongLists.minimum(values), -1000)
+    assert.equal(LongLists.maximum(values), count - 1001)
+})
+
+test('the smallest and the largest value equal those of a call with all values', () => {
+    for (const values of [[], [3], [3, -1, 7], [0, -0], [-0, 0], [1, NaN, 2], [NaN], [Infinity, 5], [-Infinity, Infinity]]) {
+        assert.ok(Object.is(LongLists.minimum(values), Math.min(...values)), `Minimum of ${values}`)
+        assert.ok(Object.is(LongLists.maximum(values), Math.max(...values)), `Maximum of ${values}`)
+    }
+    // Any iterable will do.
+    assert.equal(LongLists.minimum(new Set([4, 2, 9])), 2)
+    assert.equal(LongLists.maximum(new Map([[1, 8]]).values()), 8)
+    assert.equal(LongLists.maximum(new Float64Array([1, 6, 5])), 6)
+    const letters = ['a']
+    LongLists.append(letters, new Set('bc'))
+    assert.deepEqual(letters, ['a', 'b', 'c'])
+})
 
 test('a shell with twenty thousand faces needs no deeper stack than a small one', async () => {
     const [columns, rows] = [200, 100]

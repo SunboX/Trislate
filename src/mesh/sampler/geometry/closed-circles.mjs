@@ -7,7 +7,7 @@ import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcur
 import { PeriodicCircleSeam, PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
 import { EdgePointAccess } from '../sampling/overrides/edge-point-access.mjs'
 import { CircularBoundGeometry } from './working-point.mjs'
-import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../runtime/data-utils.mjs'
 import { CompositeWireVertices } from '../../../brep/topology/wires/wire-vertices.mjs'
 import { PlanarDelaunay } from '../planar/holed-delaunay.mjs'
 import { AnalyticWireReplay } from '../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
@@ -319,7 +319,7 @@ export class ClosedCircleSurfaceSegments {
             const constantValues = projectedUvs.map((uv) => uv[constantAxis])
             const constantDomainSpan = Math.abs((constantDomain?.[1] ?? 1) - (constantDomain?.[0] ?? 0))
             const uvTolerance = Math.max(constantDomainSpan * 1e-7, 1e-9)
-            if (Math.max(...constantValues) - Math.min(...constantValues) <= uvTolerance) {
+            if (LongLists.maximum(constantValues) - LongLists.minimum(constantValues) <= uvTolerance) {
                 candidates.push(constantValues.reduce((sum, value) => sum + value, 0) / constantValues.length)
             }
         }

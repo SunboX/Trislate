@@ -6,6 +6,7 @@ import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { PeriodicUv } from './wire-domain.mjs'
 import { sampleBsplineTrimControlReplay } from '../bspline/trim-control-replay.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Reverses triangle winding in-place.
@@ -515,7 +516,7 @@ export class PeriodicSurfaceBands {
         const axisScores = [0, 1].map((axis) =>
             loops.reduce((score, loop) => {
                 const values = loop.map((sample) => sample.uv[axis])
-                return score + (Math.max(...values) - Math.min(...values) >= period * 0.75 ? 1 : 0)
+                return score + (LongLists.maximum(values) - LongLists.minimum(values) >= period * 0.75 ? 1 : 0)
             }, 0)
         )
 
@@ -537,8 +538,8 @@ export class PeriodicSurfaceBands {
         const uValues = loop.map((sample) => sample.uv[0])
         const vValues = loop.map((sample) => sample.uv[1])
         return [
-            [Math.min(...uValues), Math.max(...uValues)],
-            [Math.min(...vValues), Math.max(...vValues)]
+            [LongLists.minimum(uValues), LongLists.maximum(uValues)],
+            [LongLists.minimum(vValues), LongLists.maximum(vValues)]
         ]
     }
 
@@ -568,7 +569,7 @@ export class PeriodicSurfaceBands {
         }
 
         const values = loops.flatMap((loop) => loop.map((sample) => sample.uv[rowAxis]))
-        return values.length > 0 ? [Math.min(...values), Math.max(...values)] : null
+        return values.length > 0 ? [LongLists.minimum(values), LongLists.maximum(values)] : null
     }
 
     /**
@@ -583,10 +584,10 @@ export class PeriodicSurfaceBands {
         const fullLoopLengths = loops
             .filter((loop) => {
                 const values = loop.map((sample) => sample.uv[periodicAxis])
-                return Math.max(...values) - Math.min(...values) >= FULL_PERIOD * 0.75
+                return LongLists.maximum(values) - LongLists.minimum(values) >= FULL_PERIOD * 0.75
             })
             .map((loop) => loop.length)
-        return Math.max(12, Math.min(128, Math.max(...fullLoopLengths, 0)))
+        return Math.max(12, Math.min(128, Math.max(LongLists.maximum(fullLoopLengths), 0)))
     }
 
     /**

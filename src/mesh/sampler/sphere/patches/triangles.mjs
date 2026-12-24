@@ -22,6 +22,7 @@ import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { createMeshClassifier } from '../../triangulation/frontier.mjs'
 import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 const PERIOD = 2 * Math.PI
 const COINCIDENCE_TOLERANCE = 1e-7
@@ -136,7 +137,7 @@ export function sampleSphericalNaturalBoundary(face, surface, settings, boundary
     const hull = chains.flatMap((c) =>
         c[0].projectedUvEvaluator.surfacePcurve.type === 'line' ? c.map((s) => s.uv) : c[0].projectedUvEvaluator.surfacePcurve.controlPoints
     )
-    const wireBounds = [0, 1].map((axis) => [Math.min(...hull.map((point) => point[axis])), Math.max(...hull.map((point) => point[axis]))])
+    const wireBounds = [0, 1].map((axis) => [LongLists.minimum(hull.map((point) => point[axis])), LongLists.maximum(hull.map((point) => point[axis]))])
     const selection = resolveNaturalBoundIntervals(
         [
             [0, Math.PI * 2],

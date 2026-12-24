@@ -23,6 +23,7 @@ import { CircularArcApproximation, TorusSeamPlacement } from '../missing-seam.mj
 import { TorusFacePcurveContext } from './face-pcurve-context.mjs'
 import { adjustPeriodicParameterRange } from '../../../../../brep/curves/curve-transfer.mjs'
 import { resolvePeriodicLineCutParameters } from '../../../periodic/seam-cuts.mjs'
+import { LongLists } from '../../../../../runtime/data-utils.mjs'
 
 /** Describes and evaluates circular curves on toroidal support. */
 export class CircularTorusPcurve {
@@ -339,7 +340,7 @@ export class TorusPcurveWire {
             !changed &&
             [0, 1].every((axis) => {
                 const values = endpointBox.map((uv) => uv[axis])
-                return Math.abs(Math.min(...values) + Math.max(...values) - TAU) < TAU
+                return Math.abs(LongLists.minimum(values) + LongLists.maximum(values) - TAU) < TAU
             })
         ) {
             return
@@ -350,7 +351,7 @@ export class TorusPcurveWire {
         ])
         const shift = [0, 1].map((axis) => {
             const values = points.map((point) => point[axis])
-            const midpoint = (Math.min(...values) + Math.max(...values)) * 0.5
+            const midpoint = (LongLists.minimum(values) + LongLists.maximum(values)) * 0.5
             // Nearest periodic offset leaves exact half-period ties unchanged.
             // Math.round((pi-midpoint)/period) incorrectly moves a zero latitude to 2*pi.
             const difference = midpoint - Math.PI

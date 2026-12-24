@@ -17,6 +17,7 @@ import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-p
 import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../bspline/refinement/refinement-control-loop.mjs'
 import { EdgeSampleChainUtils } from '../../sampling/edge-sample-parameters.mjs'
 import { sampleAnalyticExtrusionEdge } from '../../extrusion/dense-strips.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Samples a closed shell built from compatible B-spline extrusion rails. */
 export class ClosedExtrusionShell {
@@ -66,7 +67,7 @@ export class ClosedExtrusionShell {
         const boundedSurface = {
             ...surface,
             uDomain: boundary.uDomain,
-            vDomain: [Math.min(...boundary.samples.map((sample) => sample.uv[1])), Math.max(...boundary.samples.map((sample) => sample.uv[1]))]
+            vDomain: [LongLists.minimum(boundary.samples.map((sample) => sample.uv[1])), LongLists.maximum(boundary.samples.map((sample) => sample.uv[1]))]
         }
         const {
             workingSurface: convertedSurface,
@@ -87,7 +88,7 @@ export class ClosedExtrusionShell {
         // their bounds from source V loses the independently retained working bits.
         const workingSurface = {
             ...convertedSurface,
-            vDomain: [Math.min(...workingBoundary.map((sample) => sample.uv[1])), Math.max(...workingBoundary.map((sample) => sample.uv[1]))]
+            vDomain: [LongLists.minimum(workingBoundary.map((sample) => sample.uv[1])), LongLists.maximum(workingBoundary.map((sample) => sample.uv[1]))]
         }
         const { uParams, vParams } = ExtrusionPolygonBoundary.resolveParamSets(workingSurface, face, workingSettings, workingDomain)
         const seeds = collectLinearExtrusionSurfaceNodes(workingSurface, uParams, vParams, workingSettings)

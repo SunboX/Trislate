@@ -27,7 +27,7 @@ import { haveCommonEdgeVertex } from '../../../../brep/topology/wires/edge-curve
 import { allocateBsplineSurfaceWireReplay } from '../../bspline/wires/tolerances.mjs'
 import { resolveStoredPcurveEndpointUvs } from '../../bspline/rails/rail-pcurves.mjs'
 import { insertDegeneratedSurfaceWireEdges } from '../../wires/degenerated-surface-wire-edges.mjs'
-import { NumericOrder } from '../../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../../runtime/data-utils.mjs'
 import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AffineTransform } from '../../../../brep/placement/transforms.mjs'
 import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
@@ -611,8 +611,8 @@ export class CylinderClassifierFace {
     static buildCylinderRangeScale(boundaryUvs, surface, settings, computedSurfaceBounds = null) {
         const uValues = boundaryUvs.map((uv) => uv[0])
         const vValues = boundaryUvs.map((uv) => uv[1])
-        const rangeU = [Math.min(...uValues), Math.max(...uValues)]
-        const rangeV = [Math.min(...vValues), Math.max(...vValues)]
+        const rangeU = [LongLists.minimum(uValues), LongLists.maximum(uValues)]
+        const rangeV = [LongLists.minimum(vValues), LongLists.maximum(vValues)]
         const workingUnitScale = Math.max(Math.abs(LengthUnitUtils.workingUnitScale(Number(settings?.lengthUnitScale) || 1)), 1e-12)
         const resolvedSamplingSettings = {
             // Radius and both length budgets below are already transferred. Arc angle increment
@@ -645,8 +645,8 @@ export class CylinderClassifierFace {
         }
         const angularStep = Math.max(CircularRailSampling.resolveArcAngularStep(surface.radius * workingUnitScale, resolvedSamplingSettings), 1e-12)
         const workingUvs = boundaryUvs.map((uv) => WorkingUv.read(uv, [1, workingUnitScale]) ?? [uv[0], uv[1] * workingUnitScale])
-        const domainBoundsU = [Math.min(...workingUvs.map((uv) => uv[0])), Math.max(...workingUvs.map((uv) => uv[0]))]
-        const domainBoundsV = [Math.min(...workingUvs.map((uv) => uv[1])), Math.max(...workingUvs.map((uv) => uv[1]))]
+        const domainBoundsU = [LongLists.minimum(workingUvs.map((uv) => uv[0])), LongLists.maximum(workingUvs.map((uv) => uv[0]))]
+        const domainBoundsV = [LongLists.minimum(workingUvs.map((uv) => uv[1])), LongLists.maximum(workingUvs.map((uv) => uv[1]))]
         if (computedSurfaceBounds) {
             CylinderClassifierFace.#updateCylinderDiscreteRange(domainBoundsU, computedSurfaceBounds.rangeU, true)
             CylinderClassifierFace.#updateCylinderDiscreteRange(domainBoundsV, computedSurfaceBounds.rangeV, false)
@@ -863,8 +863,8 @@ export function buildComposedCylinderRangeScale(wires, classifier, seam, surface
             ])
         ])
     )
-    const lowV = Math.min(...rawWorkingUvs.map((v) => v[1])),
-        highV = Math.max(...rawWorkingUvs.map((v) => v[1]))
+    const lowV = LongLists.minimum(rawWorkingUvs.map((v) => v[1])),
+        highV = LongLists.maximum(rawWorkingUvs.map((v) => v[1]))
     const geometryScale = CylinderClassifierFace.buildCylinderRangeScale(
         classifier.map((s) => s.uv),
         surface,
@@ -890,7 +890,7 @@ export function buildComposedConeRangeScale(wires, classifier, surface, settings
     const scale = LengthUnitUtils.workingUnitScale(Number(settings.lengthUnitScale) || 1)
     const sourceScaleV = scale / Trigonometry.cos(surface.semiAngle)
     const uvs = classifier.map((sample) => WorkingUv.read(sample.uv, [1, sourceScaleV]) ?? [sample.uv[0], sample.uv[1] * sourceScaleV])
-    const rangeU = [Math.min(...uvs.map(([u]) => u)), Math.max(...uvs.map(([u]) => u))]
+    const rangeU = [LongLists.minimum(uvs.map(([u]) => u)), LongLists.maximum(uvs.map(([u]) => u))]
     // Parameter range update retains the sampled lower bound and
     // caps a periodic span against the repaired rectangular surface. Even a
     // few excess ULPs change the subsequent twenty-chord metric.
@@ -899,7 +899,7 @@ export function buildComposedConeRangeScale(wires, classifier, surface, settings
     if ((rangeU[0] < seam || rangeU[1] > geometricUpper) && rangeU[1] - rangeU[0] > geometricSpan) {
         rangeU[1] = rangeU[0] + geometricSpan
     }
-    const rangeV = [Math.min(...uvs.map(([, v]) => v)), Math.max(...uvs.map(([, v]) => v))]
+    const rangeV = [LongLists.minimum(uvs.map(([, v]) => v)), LongLists.maximum(uvs.map(([, v]) => v))]
     // Missing seam repair bounds the fictive rectangular support
     // with vf + (SVL - SVF). Parameter range update then clips
     // nonperiodic V against that support, preserving the subtraction/addition.
@@ -917,8 +917,8 @@ export function buildComposedConeRangeScale(wires, classifier, surface, settings
         }
     }
     }
-    const supportFirst = Math.min(...originalVs)
-    const supportLast = supportFirst + (Math.max(...originalVs) - supportFirst)
+    const supportFirst = LongLists.minimum(originalVs)
+    const supportLast = supportFirst + (LongLists.maximum(originalVs) - supportFirst)
     if (rangeV[0] < supportLast && rangeV[1] > supportFirst) {
         rangeV[0] = Math.max(rangeV[0], supportFirst)
         rangeV[1] = Math.min(rangeV[1], supportLast)

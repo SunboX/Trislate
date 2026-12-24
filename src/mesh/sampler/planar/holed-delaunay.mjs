@@ -6,6 +6,7 @@ import { WorkingUv } from '../geometry/working-point.mjs'
 import { PlanarGeometry } from './geometry-utils.mjs'
 import { DelaunayTriangles } from '../bspline/polygons/triangle-cleanup.mjs'
 import { StructuredBsplinePolygon, resolveDelaunayInsertionOrder } from '../bspline/polygons/sample.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Applies the constrained boundary Delaunay pass for a planar multi-loop domain.
@@ -477,10 +478,10 @@ export class PlanarDelaunay {
     static #appendPlanarSuperTriangle(allPoints) {
         const uValues = allPoints.map((uv) => uv[0])
         const vValues = allPoints.map((uv) => uv[1])
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
-        const vMin = Math.min(...vValues)
-        const vMax = Math.max(...vValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
+        const vMin = LongLists.minimum(vValues)
+        const vMax = LongLists.maximum(vValues)
         const delta = Math.max(uMax - uMin, vMax - vMin, 1) * 20
         const midU = (uMin + uMax) / 2
         const midV = (vMin + vMax) / 2

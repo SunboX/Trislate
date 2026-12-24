@@ -26,6 +26,7 @@ import { registerOwnedPcurveSampler } from '../pcurves/wire-pcurves.mjs'
 import { transferBsplineFaceWires } from '../../../brep/topology/wires/edge-curves.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Applies natural boundary insertion for closed tensor-product supports.
@@ -44,7 +45,7 @@ function addBsplineNaturalBoundary(surface, wires, settings) {
     const boxes = wires.map((wire) =>
         [0, 1].map((axis) => {
             const values = wire.classifierLoop.map((sample) => sample.uv[axis])
-            return [Math.min(...values), Math.max(...values)]
+            return [LongLists.minimum(values), LongLists.maximum(values)]
         })
     )
     const domains = originalDomains.map(([lower, upper], axis) => {
@@ -653,8 +654,8 @@ export class BsplinePcurveBounds {
         }
         const points = range.map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
         return {
-            min: [0, 1].map((axis) => Math.min(...points.map((point) => point[axis]))),
-            max: [0, 1].map((axis) => Math.max(...points.map((point) => point[axis])))
+            min: [0, 1].map((axis) => LongLists.minimum(points.map((point) => point[axis]))),
+            max: [0, 1].map((axis) => LongLists.maximum(points.map((point) => point[axis])))
         }
     }
 

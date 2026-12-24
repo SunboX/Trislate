@@ -4,6 +4,7 @@ import { WorkingPoint } from '../../../geometry/working-point.mjs'
 import { CircularCurveParameters } from '../../../../../brep/curves/curve-projection.mjs'
 import { AnalyticPcurveProjection } from '../../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { Vector3 } from '../../../../../brep/placement/vector3-utils.mjs'
+import { LongLists } from '../../../../../runtime/data-utils.mjs'
 
 /** Prepares the context, axes, and tolerances for spherical boundary projection. */
 export class SphericalProjectionContext {
@@ -199,7 +200,7 @@ export class SphericalProjectionContext {
             }
             if (!cachedUv) {
                 const values = samples.map((sample) => sample.uv[axis])
-                const center = 0.5 * (Math.min(...values) + Math.max(...values))
+                const center = 0.5 * (LongLists.minimum(values) + LongLists.maximum(values))
                 const shift = center > last ? -period : center < first ? period : 0
                 if (shift) {
                     for (const sample of samples) {
@@ -278,7 +279,10 @@ export class SphericalProjectionContext {
          * @param {number} axis Axis used by the operation.
          * @returns {number[]} Value.
          */
-        const range = (points, axis) => [Math.min(...points.map((point) => point[axis])), Math.max(...points.map((point) => point[axis]))]
+        const range = (points, axis) => [
+            LongLists.minimum(points.map((point) => point[axis])),
+            LongLists.maximum(points.map((point) => point[axis]))
+        ]
         const uRange = range(bounds, 0)
         const vRange = range(bounds, 1)
         if (changed || Math.abs(uRange[0] + uRange[1] - periods[0]) >= periods[0] || Math.abs(vRange[0] + vRange[1]) >= periods[1]) {

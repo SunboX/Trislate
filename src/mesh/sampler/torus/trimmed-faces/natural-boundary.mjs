@@ -11,6 +11,7 @@ import { RailCurveDerivatives } from '../../bspline/rails/curve-derivative-state
 import { buildWorkingToroidalSurface } from './periodic-latitude-band.mjs'
 import { AnalyticWireReplay } from '../../ruled-surfaces/boundaries/analytic-wire-replay.mjs'
 import { MultiwireFrontier } from '../../triangulation/frontier.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /**
  * Decides whether wire orientation correction reverses the only wire of a toroidal face.
@@ -62,7 +63,7 @@ export function resolveToroidalNaturalBoundary(face, context) {
         }
         const hull = chains.flatMap((chain) => chain.pcurve.controlPoints ?? chain.map((sample) => sample.uv))
         wireBounds.push(
-            [0, 1].map((axis) => [Math.min(...hull.map((point) => point[axis])), Math.max(...hull.map((point) => point[axis]))])
+            [0, 1].map((axis) => [LongLists.minimum(hull.map((point) => point[axis])), LongLists.maximum(hull.map((point) => point[axis]))])
         )
     }
     return resolveNaturalBoundIntervals(

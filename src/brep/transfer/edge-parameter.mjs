@@ -6,6 +6,7 @@ import { BsplineCurve } from '../surfaces/bspline/curves/curve-and-descriptors.m
 import { BsplineCurveProjection } from '../surfaces/bspline/projection/curve-projection.mjs'
 import { Vector3 } from '../placement/vector3-utils.mjs'
 import { resolveLinearBsplineCurveExtremum } from '../surfaces/bspline/extrema/extrema-function-set-root.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /** Translates STEP edge parameters using curve evaluation and orientation. */
 export class StepEdgeParameters {
@@ -117,7 +118,7 @@ export class StepEdgeParameters {
             return maximumDerivative * degree
         }
 
-        const minimumWeight = Math.min(...weights)
+        const minimumWeight = LongLists.minimum(weights)
         const degreePlusOne = degree + 1
         const doubleDegreePlusOne = degree * 2 + 1
         for (let poleIndex = 1; poleIndex < controlPoints.length; poleIndex += 1) {

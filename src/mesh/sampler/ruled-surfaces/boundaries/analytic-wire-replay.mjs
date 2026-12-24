@@ -36,6 +36,7 @@ import { collectClosedFrontierNodeOrder, orientFrontierMaterialToLeft, MeshingFa
 import { createConicalNodeRegistry, amplifyExplicitConeSeams } from '../../cone/seam-insertion.mjs'
 import { createToroidalNodeRegistry } from '../../torus/node-registry.mjs'
 import { resolveStoredPcurveEndpointUvs } from '../../bspline/rails/rail-pcurves.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Builds and samples the wire replay on analytic support. */
 export class AnalyticWireReplay {
@@ -434,8 +435,8 @@ export class AnalyticWireReplay {
         const normalizedClassifierUvs = hasHealedPcurves
             ? classifierLoop.map((sample) => WorkingUv.clone(sample.uv))
             : AnalyticWireReplay.#normalizeAnalyticClassifierUvs(surface, classifierLoop)
-        const classifierUMin = Math.min(...normalizedClassifierUvs.map((uv) => uv[0]))
-        const classifierUMax = Math.max(...normalizedClassifierUvs.map((uv) => uv[0]))
+        const classifierUMin = LongLists.minimum(normalizedClassifierUvs.map((uv) => uv[0]))
+        const classifierUMax = LongLists.maximum(normalizedClassifierUvs.map((uv) => uv[0]))
         const frontierLoop = []
         const constraintEdges = []
         const boundaryConstraintEdges = []
@@ -640,7 +641,7 @@ export class AnalyticWireReplay {
         }
 
         const uValues = frontierLoop.map((sample) => sample.uv[0])
-        let intervalCenter = (Math.min(...uValues) + Math.max(...uValues)) / 2
+        let intervalCenter = (LongLists.minimum(uValues) + LongLists.maximum(uValues)) / 2
         while (intervalCenter < 0) {
             for (const sample of frontierLoop) {
                 sample.uv[0] += period

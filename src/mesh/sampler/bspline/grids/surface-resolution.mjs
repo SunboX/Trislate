@@ -4,6 +4,7 @@ import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Derives surface-axis resolutions from the solver tolerances and rational weights. */
 export class BsplineSurfaceResolution {
@@ -53,7 +54,7 @@ export class BsplineSurfaceResolution {
         const weights = BsplineSurfaceResolution.#resolveSurfaceWeights(surface, uPoleCount, vPoleCount)
         const uRational = BsplineSurfaceResolution.#hasRationalWeightVariationU(weights)
         const vRational = BsplineSurfaceResolution.#hasRationalWeightVariationV(weights)
-        const minimumWeight = uRational || vRational ? Math.min(...weights.flat()) : 1
+        const minimumWeight = uRational || vRational ? LongLists.minimum(weights.flat()) : 1
         const uMaximumDerivative = uRational
             ? BsplineSurfaceResolution.#resolveRationalUMaximumDerivative(surface, weights, minimumWeight)
             : BsplineSurfaceResolution.#resolvePolynomialUMaximumDerivative(surface)

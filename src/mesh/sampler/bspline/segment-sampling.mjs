@@ -6,6 +6,7 @@ import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { CircularBoundGeometry } from '../geometry/working-point.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { TriangleRefinement } from '../triangulation/triangle-refinement.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Computes the enclosed angle between two unit vectors.
@@ -92,8 +93,8 @@ export class SurfaceUvColumns {
         }
 
         const uValues = loop.map((sample) => sample.uv[0])
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
         if (!Number.isFinite(uMin) || !Number.isFinite(uMax) || uMax - uMin < 1e-9) {
             return []
         }
@@ -132,10 +133,10 @@ export class SurfaceUvColumns {
     static #buildToroidalUvColumns(loop, surface, settings) {
         const uValues = loop.map((sample) => sample.uv[0])
         const vValues = loop.map((sample) => sample.uv[1])
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
-        const vMin = Math.min(...vValues)
-        const vMax = Math.max(...vValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
+        const vMin = LongLists.minimum(vValues)
+        const vMax = LongLists.maximum(vValues)
         const uSpan = uMax - uMin
         const vSpan = vMax - vMin
         if (

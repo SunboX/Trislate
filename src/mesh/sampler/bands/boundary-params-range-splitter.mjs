@@ -6,6 +6,7 @@ import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
 import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Recovers split parameters from transferred surface boundary loops. */
 export class BoundaryRangeSplitter {
@@ -60,7 +61,7 @@ export class BoundaryRangeSplitter {
         )
 
         const boundaryUvs = boundaryLoop.map((sample) => sample.uv)
-        const referenceU = (Math.min(...boundaryUvs.map((uv) => uv[0])) + Math.max(...boundaryUvs.map((uv) => uv[0]))) / 2
+        const referenceU = (LongLists.minimum(boundaryUvs.map((uv) => uv[0])) + LongLists.maximum(boundaryUvs.map((uv) => uv[0]))) / 2
         const interiorUvs = []
         for (const uParam of retainedUParams) {
             for (const vParam of retainedVParams) {

@@ -4,6 +4,7 @@ import { Vector3 } from '../../brep/placement/vector3-utils.mjs'
 import { SemanticNode } from '../document-model.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
 import { cartesianOperatorPlacement } from '../../brep/placement/transforms.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /** Resolves STEP length units, angle units, and representation precision. */
 export class StepUnits {
@@ -287,7 +288,7 @@ export class StepUnits {
         const precisions = (Array.isArray(uncertainties) ? uncertainties : [])
             .map((uncertainty) => StepUnits.#resolveUncertaintyMeasureLength(uncertainty, entities, documentLengthUnit))
             .filter((precision) => Number.isFinite(precision) && precision > 0)
-        return precisions.length ? Math.min(...precisions) : null
+        return precisions.length ? LongLists.minimum(precisions) : null
     }
 
     /**

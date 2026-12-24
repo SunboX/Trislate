@@ -20,6 +20,7 @@ import { PeriodicSeam } from '../../periodic/missing-seam.mjs'
 import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
 import { buildOwnerAnalyticPcurve } from '../../pcurves/analytic-pcurves.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Internal constants and shared object caches for the specialized bounding modules. */
 export const DEFAULT_BOUNDING_BOX_GAP = 1e-7
@@ -126,10 +127,10 @@ export class TorusFaceBounds {
         if (meridians) {
             const uvs = meridians.context.entries.flatMap((entry) => entry.domain.map((parameter) => entry.evaluateUv(parameter)))
             return {
-                uMin: Math.min(...uvs.map((uv) => uv[0])),
-                uMax: Math.max(...uvs.map((uv) => uv[0])),
-                vMin: Math.min(...uvs.map((uv) => uv[1])),
-                vMax: Math.max(...uvs.map((uv) => uv[1]))
+                uMin: LongLists.minimum(uvs.map((uv) => uv[0])),
+                uMax: LongLists.maximum(uvs.map((uv) => uv[0])),
+                vMin: LongLists.minimum(uvs.map((uv) => uv[1])),
+                vMax: LongLists.maximum(uvs.map((uv) => uv[1]))
             }
         }
         if (context?.entries.length) {
@@ -139,10 +140,10 @@ export class TorusFaceBounds {
                 (entry) => entry.pcurve.controlPoints ?? entry.domain.map((parameter) => entry.evaluateUv(parameter))
             )
             return {
-                uMin: Math.min(...uvs.map((uv) => uv[0])),
-                uMax: Math.max(...uvs.map((uv) => uv[0])),
-                vMin: Math.min(...uvs.map((uv) => uv[1])),
-                vMax: Math.max(...uvs.map((uv) => uv[1]))
+                uMin: LongLists.minimum(uvs.map((uv) => uv[0])),
+                uMax: LongLists.maximum(uvs.map((uv) => uv[0])),
+                vMin: LongLists.minimum(uvs.map((uv) => uv[1])),
+                vMax: LongLists.maximum(uvs.map((uv) => uv[1]))
             }
         }
 
@@ -160,10 +161,10 @@ export class TorusFaceBounds {
             const uValues = uvs.map((uv) => uv[0])
             const vValues = uvs.map((uv) => uv[1])
             ranges.push({
-                uMin: Math.min(...uValues),
-                uMax: Math.max(...uValues),
-                vMin: Math.min(...vValues),
-                vMax: Math.max(...vValues)
+                uMin: LongLists.minimum(uValues),
+                uMax: LongLists.maximum(uValues),
+                vMin: LongLists.minimum(vValues),
+                vMax: LongLists.maximum(vValues)
             })
         }
 
@@ -173,10 +174,10 @@ export class TorusFaceBounds {
 
         const alignedRanges = TorusFaceBounds.#alignToroidalBoundaryRanges(ranges)
         return {
-            uMin: Math.min(...alignedRanges.map((range) => range.uMin)),
-            uMax: Math.max(...alignedRanges.map((range) => range.uMax)),
-            vMin: Math.min(...alignedRanges.map((range) => range.vMin)),
-            vMax: Math.max(...alignedRanges.map((range) => range.vMax))
+            uMin: LongLists.minimum(alignedRanges.map((range) => range.uMin)),
+            uMax: LongLists.maximum(alignedRanges.map((range) => range.uMax)),
+            vMin: LongLists.minimum(alignedRanges.map((range) => range.vMin)),
+            vMax: LongLists.maximum(alignedRanges.map((range) => range.vMax))
         }
     }
 
@@ -715,7 +716,7 @@ function boundPcurve(pcurve, first, last) {
     }
     const points = [first, last].map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
     return {
-        min: [0, 1].map((axis) => Math.min(...points.map((point) => point[axis]))),
-        max: [0, 1].map((axis) => Math.max(...points.map((point) => point[axis])))
+        min: [0, 1].map((axis) => LongLists.minimum(points.map((point) => point[axis]))),
+        max: [0, 1].map((axis) => LongLists.maximum(points.map((point) => point[axis])))
     }
 }

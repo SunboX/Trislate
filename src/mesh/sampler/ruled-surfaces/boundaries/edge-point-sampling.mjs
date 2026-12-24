@@ -27,6 +27,7 @@ import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.
 import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { findClosestBsplineParameter } from '../../bspline/segment-sampling.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Samples ordered ruled boundary loops and their initial edge points. */
 export class RuledBoundarySampling {
@@ -839,7 +840,7 @@ export class RuledEdgeSampling {
                 continue
             }
 
-            let minimum = Math.min(...controlPoints.map((point) => Number(point?.[axis])).filter(Number.isFinite))
+            let minimum = LongLists.minimum(controlPoints.map((point) => Number(point?.[axis])).filter(Number.isFinite))
             while (minimum < Number(domain[0]) - period * 1e-12) {
                 for (const point of controlPoints) {
                     point[axis] += period

@@ -31,6 +31,7 @@ import { transferCurveGeometry } from '../../../../brep/transfer/parametric-edge
 import { retainPcurveParameters } from '../../pcurves/shared-parameters.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { checkProjectedEndpointLineSamples } from './endpoints/line-check.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /**
  * Copies private pcurves from projected line construction and 2D B-spline interpolation.
@@ -853,7 +854,7 @@ export class AnalyticPcurveInterpolation {
                     continue
                 }
                 const values = unwrappedUvs.map((uv) => uv[axis])
-                const midpoint = 0.5 * (Math.min(...values) + Math.max(...values))
+                const midpoint = 0.5 * (LongLists.minimum(values) + LongLists.maximum(values))
                 const shift = midpoint > Math.PI * 2 ? -Math.PI * 2 : midpoint < 0 ? Math.PI * 2 : 0
                 if (shift) {
                     for (const uv of unwrappedUvs) {

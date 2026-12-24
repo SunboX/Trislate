@@ -11,6 +11,7 @@ import { regularNormalFromSurfaceTangents } from '../../../../brep/surfaces/anal
 import { PackedMap } from '../polygons/packed-tables.mjs'
 import { ElementDomain } from '../polygons/element-domain.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Evaluates B-spline control points and normals for tessellation refinement. */
 export class ControlSurfaceEvaluation {
@@ -171,7 +172,7 @@ export class CandidateTriangleWalk {
         }
         const triangleKeys = offsets.map((offset) => {
             const inserted = indices.slice(offset, offset + 3).filter((node) => node >= boundaryCount)
-            return { count: inserted.length, newest: inserted.length ? Math.max(...inserted) : -1 }
+            return { count: inserted.length, newest: inserted.length ? LongLists.maximum(inserted) : -1 }
         })
         const storedOrders = Array.isArray(orders) && orders.length === offsets.length ? orders : null
         return offsets.sort((left, right) => {
@@ -407,10 +408,10 @@ export class CandidateTriangleWalk {
             return null
         }
 
-        const uMin = Math.min(...uValues)
-        const uMax = Math.max(...uValues)
-        const vMin = Math.min(...vValues)
-        const vMax = Math.max(...vValues)
+        const uMin = LongLists.minimum(uValues)
+        const uMax = LongLists.maximum(uValues)
+        const vMin = LongLists.minimum(vValues)
+        const vMax = LongLists.maximum(vValues)
         const tolerance = Math.max(1e-7, (Math.abs(uMax - uMin) + Math.abs(vMax - vMin)) * 1e-8)
         if (Math.abs(first[1] - vMin) <= tolerance && Math.abs(second[1] - vMin) <= tolerance) {
             return first[0] <= second[0]

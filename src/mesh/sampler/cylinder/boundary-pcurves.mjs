@@ -22,7 +22,7 @@ import { StepEdgeParameters } from '../../../brep/transfer/edge-parameter.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { trimMatchingDomainPcurve } from '../pcurves/shared-parameters.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
-import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Aligns cylinder pcurve endpoints and translates them through periodic charts. */
 export class CylinderBoundaryPcurves {
@@ -582,8 +582,8 @@ export function resolveCylinderFacePcurveBoundingUvs(face, surface, options = {}
     // Missing seam repair and shell assembly retain one complete U period. Its V
     // support comes from the actual copied curve pieces, including their poles.
     return [
-        [seam, Math.min(...points.map((point) => point[1]))],
-        [seam + Math.PI * 2, Math.max(...points.map((point) => point[1]))]
+        [seam, LongLists.minimum(points.map((point) => point[1]))],
+        [seam + Math.PI * 2, LongLists.maximum(points.map((point) => point[1]))]
     ]
 }
 
@@ -600,7 +600,9 @@ export function resolveCylinderFacePcurveBoundingUvs(face, surface, options = {}
 export function resolveCylinderFaceWireBoundingUvs(face, surface, options = {}) {
     const settings = { ...options, computedFace: face, computedFaceSameSense: face.sameSense }
     let curves
-    return face.bounds.map((bound) => resolveCylinderWirePcurveBoundingUvs(bound, surface, settings, (create) => (curves ??= [create()])[0]))
+    return face.bounds.map((bound) =>
+        resolveCylinderWirePcurveBoundingUvs(bound, surface, settings, (create) => (curves ??= [create()])[0])
+    )
 }
 
 /**
@@ -615,6 +617,8 @@ export function resolveCylinderFaceWireBoundingUvs(face, surface, options = {}) 
  * @param {object} bound Connected topological wire.
  * @param {object} surface Cylindrical support surface in document coordinates.
  * @param {object} [options={}] Transfer precision, length factor and optional workingUvOutput.
+ * @param {(create: () => Map<object, object[]>|undefined) => Map<object, object[]>|undefined} [share] Returns the pcurves of the face by
+ *     edge. By default it creates them for this wire alone. A caller with several wires can create them once.
  * @returns {number[][]|null} Translated pcurve pole and endpoint UVs, or null for unsupported wires.
  */
 export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {}, share = (create) => create()) {
@@ -634,11 +638,10 @@ export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {
         const retained = face && ValidatedCylinderFace.readValidatedWire(face, surface, settings, bound)
         const entries = retained
             ? face.bounds.flatMap(({ edges }) => edges.map((edge) => ({ edge, ...retained.get(edge) })))
-            : CylinderWirePcurveContext.buildContext(
-                  face ?? { sameSense: options.computedFaceSameSense, bounds: [bound] },
-                  surface,
-                  { ...settings, samplePolygons: false }
-              )?.entries
+            : CylinderWirePcurveContext.buildContext(face ?? { sameSense: options.computedFaceSameSense, bounds: [bound] }, surface, {
+                  ...settings,
+                  samplePolygons: false
+              })?.entries
         return entries && Map.groupBy(entries, (entry) => entry.edge)
     })
     const entries = curves && [...new Set(bound.edges)].flatMap((edge) => curves.get(edge) ?? [])

@@ -13,6 +13,7 @@ import { AnalyticBandPolygon, sampleRevolutionTrimFrontier } from '../revolution
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Resolves the cone range subdivision and produces its interior UVs. */
 export class ConeRangeSplitter {
@@ -39,8 +40,8 @@ export class ConeRangeSplitter {
             return null
         }
 
-        const rangeU = [Math.min(...uValues), Math.max(...uValues)]
-        const rangeV = [Math.min(...vValues), Math.max(...vValues)]
+        const rangeU = [LongLists.minimum(uValues), LongLists.maximum(uValues)]
+        const rangeV = [LongLists.minimum(vValues), LongLists.maximum(vValues)]
         const uSpan = rangeU[1] - rangeU[0]
         const vSpan = rangeV[1] - rangeV[0]
         if (uSpan <= 1e-12 || vSpan <= 1e-12) {
@@ -165,8 +166,8 @@ export function sampleConicalTrimFrontier(face, surface, settings) {
     // before mesh generation merges their shared vertex nodes. A terminal belonging
     // to another edge can retain a different UV even though allocation reuses XYZ.
     const rangeSamples = replay.classifierLoop.map((sample) => surfaceUv(sample.uv))
-    const rangeU = [Math.min(...rangeSamples.map(([u]) => u)), Math.max(...rangeSamples.map(([u]) => u))]
-    const rangeV = [Math.min(...rangeSamples.map(([, v]) => v)), Math.max(...rangeSamples.map(([, v]) => v))]
+    const rangeU = [LongLists.minimum(rangeSamples.map(([u]) => u)), LongLists.maximum(rangeSamples.map(([u]) => u))]
+    const rangeV = [LongLists.minimum(rangeSamples.map(([, v]) => v)), LongLists.maximum(rangeSamples.map(([, v]) => v))]
     adjustSurfaceRange(rangeU, surface.uDomain ?? [0, Math.PI * 2], !surface.rectangularTrimmed)
     if (surface.rectangularTrimmed) {
         adjustSurfaceRange(rangeV, surface.vDomain.map((value) => value * scale / cosine), false)

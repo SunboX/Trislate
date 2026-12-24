@@ -21,6 +21,7 @@ import { buildRetainedPcurveEvaluation } from '../pcurves/owner-pcurves.mjs'
 import { resolveOrderedWorkingBsplineSurface } from '../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import { evaluateBsplineIsoLattice } from '../../../brep/surfaces/bspline/projection/surface-projection-resolution.mjs'
 import { EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Composes B-spline boundary chains across a missing periodic seam. */
 export class BsplineSeamComposition {
@@ -112,7 +113,7 @@ export class BsplineSeamComposition {
         const centers = rails.map((rail) => {
             const curve = rail.samples[0].pcurve
             const points = rail.parts.flatMap((part) => part.samples[0].pcurve.controlPoints ?? [part.samples[0].uv, part.samples.at(-1).uv])
-            return 0.5 * (Math.min(...points.map((point) => point[row])) + Math.max(...points.map((point) => point[row])))
+            return 0.5 * (LongLists.minimum(points.map((point) => point[row])) + LongLists.maximum(points.map((point) => point[row])))
         })
         const isneg = Math.sign(rails[0].winding) * (axis === 0 ? 1 : -1)
         if ((centers[1] - centers[0]) * isneg < 0) {
@@ -252,7 +253,7 @@ export class BsplineSeamComposition {
             // Bound the pcurve using the first, midpoint and rounded final parameters.
             return [0, 1, 2].map((index) => evaluation.evaluateParameters(first + index * ((last - first) / 2))[axis])
         })
-        const middle = 0.5 * (Math.min(...coordinates) + Math.max(...coordinates))
+        const middle = 0.5 * (LongLists.minimum(coordinates) + LongLists.maximum(coordinates))
         const placement = BsplineSeamComposition.#adjustByPeriod(middle, 0.5 * (anchor + patchEnd), patchEnd - anchor)
         if (placement !== 0) {
             for (const samples of shifted) {
@@ -459,8 +460,8 @@ export class BsplineSeamComposition {
         // its two retained parameter endpoints. A curve that turns back reaches further.
         const endpointCoordinates = original.map((parameter) => evaluation.evaluateParameters(parameter)[axis])
         const bounds = BsplineSeamComposition.#pcurveBounds(rail.samples)
-        let minimum = Math.min(...endpointCoordinates)
-        let maximum = Math.max(...endpointCoordinates)
+        let minimum = LongLists.minimum(endpointCoordinates)
+        let maximum = LongLists.maximum(endpointCoordinates)
         if (bounds?.min[axis] < minimum - 1e-9 || bounds?.max[axis] > maximum + 1e-9) {
             minimum = Math.min(minimum, bounds.min[axis])
             maximum = Math.max(maximum, bounds.max[axis])
@@ -832,7 +833,7 @@ export class BsplineSeamComposition {
         if (!iso) {
             return null
         }
-        const initialDomain = [Math.min(...rows), Math.max(...rows)]
+        const initialDomain = [LongLists.minimum(rows), LongLists.maximum(rows)]
         // Isoparametric 3D curve reconstruction clips the iso trim to the natural support,
         // then affine knot rescaling restores the complete pcurve interval.
         const naturalDomain = axis === 0 ? surface.vDomain : surface.uDomain
@@ -937,8 +938,8 @@ export class BsplineSeamComposition {
         }
         const endpoints = range.map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
         return {
-            min: [0, 1].map((axis) => Math.min(...endpoints.map((point) => point[axis]))),
-            max: [0, 1].map((axis) => Math.max(...endpoints.map((point) => point[axis])))
+            min: [0, 1].map((axis) => LongLists.minimum(endpoints.map((point) => point[axis]))),
+            max: [0, 1].map((axis) => LongLists.maximum(endpoints.map((point) => point[axis])))
         }
     }
 }

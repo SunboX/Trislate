@@ -1,6 +1,7 @@
 import { createPolygonClassifier } from '../../../brep/topology/faces/face-classifiers.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { BoundaryConstraintEdges } from '../bspline/polygons/boundary-constraint-edges.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Schedules mutable edge records directly by their unique first-slot ranks.
@@ -714,7 +715,7 @@ export class MultiwireFrontier {
      */
     static selectOuterWire(polygons) {
         const areas = polygons.map((polygon) => Math.abs(PlanarGeometry.signedArea2D(polygon)))
-        return areas.indexOf(Math.max(...areas))
+        return areas.indexOf(LongLists.maximum(areas))
     }
 
     /**
@@ -751,8 +752,8 @@ export class MultiwireFrontier {
             return [0]
         }
         const [inner, bounds] = [hole, outer].map((polygon) => polygon.map((uv) => uv[axis]))
-        const first = Math.ceil((Math.min(...bounds) - Math.max(...inner)) / period)
-        const last = Math.floor((Math.max(...bounds) - Math.min(...inner)) / period)
+        const first = Math.ceil((LongLists.minimum(bounds) - LongLists.maximum(inner)) / period)
+        const last = Math.floor((LongLists.maximum(bounds) - LongLists.minimum(inner)) / period)
         return Array.from({ length: Math.max(0, last - first + 1) }, (unused, index) => (first + index) * period).sort(
             (left, right) => Math.abs(left) - Math.abs(right) || left - right
         )

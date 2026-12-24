@@ -14,6 +14,7 @@ import { PcurveWireHealing } from '../pcurves/wire-healing.mjs'
 import { transferConicalFaceWires } from '../../../brep/topology/wires/singular-wire-transfer.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
 import { insertDegeneratedSurfaceWireEdges } from '../wires/degenerated-surface-wire-edges.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Creates the cone frontier registry used by mesh generation for every edge pcurve.
@@ -36,8 +37,8 @@ export function createConicalNodeRegistry(surface, classifierUvs, settings) {
      */
     const workingUv = (uv) => WorkingUv.read(uv, [1, scale / cosine]) ?? [uv[0], (uv[1] * scale) / cosine]
     const workingUvs = classifierUvs.map(workingUv)
-    const rangeU = [Math.min(...workingUvs.map(([u]) => u)), Math.max(...workingUvs.map(([u]) => u))]
-    const rangeV = [Math.min(...workingUvs.map(([, v]) => v)), Math.max(...workingUvs.map(([, v]) => v))]
+    const rangeU = [LongLists.minimum(workingUvs.map(([u]) => u)), LongLists.maximum(workingUvs.map(([u]) => u))]
+    const rangeV = [LongLists.minimum(workingUvs.map(([, v]) => v)), LongLists.maximum(workingUvs.map(([, v]) => v))]
     adjustSurfaceRange(rangeU, surface.uDomain ?? [0, Math.PI * 2], !surface.rectangularTrimmed)
     if (surface.rectangularTrimmed) {
         adjustSurfaceRange(rangeV, surface.vDomain.map((value) => value * scale / cosine), false)
@@ -105,8 +106,8 @@ export function amplifyComposedConeSeams(components, surface, settings) {
     if (!uvs.length) {
         return
     }
-    const rangeU = [Math.min(...uvs.map(([u]) => u)), Math.max(...uvs.map(([u]) => u))]
-    const rangeV = [Math.min(...uvs.map(([, v]) => v)), Math.max(...uvs.map(([, v]) => v))]
+    const rangeU = [LongLists.minimum(uvs.map(([u]) => u)), LongLists.maximum(uvs.map(([u]) => u))]
+    const rangeV = [LongLists.minimum(uvs.map(([, v]) => v)), LongLists.maximum(uvs.map(([, v]) => v))]
     const steps = ConeRange.splitSteps(
         workingSurface,
         {
