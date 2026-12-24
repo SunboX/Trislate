@@ -1,6 +1,7 @@
 import { BoundaryConstraintEdges, ReplayLinkIndex } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
 import { ReplayBoundaryTriangles } from '../../../src/mesh/sampler/bspline/polygons/boundary-triangles.mjs'
 import { buildCircleSelector } from '../helpers/circle-selector.mjs'
+import { countReads } from '../helpers/counted-reads.mjs'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
 import { ReplayStateExport } from '../../../src/mesh/sampler/bspline/polygons/node-incidence.mjs'
 import { ReplayLinks } from '../../../src/mesh/sampler/bspline/polygons/link-replay.mjs'
@@ -294,18 +295,33 @@ test('bulk replay construction preserves reference link and triangle allocation 
 })
 
 test('builds high-degree replay node adjacency without quadratic link scans', () => {
-    const linkCount = 40000
+    const linkCount = 2000
     const replayState = createReplayState()
-    const startedAt = performance.now()
+    const counter = { reads: 0 }
+    replayState.nodeLinks.set(0, countReads([], counter))
     for (let node = 1; node <= linkCount; node += 1) {
         ReplayTriangles.ensureLink(replayState, 0, node, false)
     }
-    const elapsedMs = performance.now() - startedAt
+    const { reads } = counter
 
     assert.equal(replayState.links.size, linkCount)
     assert.equal(replayState.nodeLinks.get(0).length, linkCount)
     assert.deepEqual([...replayState.nodeLinks.get(0)].slice(0, 3), [1, 2, 3])
-    assert.ok(elapsedMs < 500, `Expected linear replay adjacency construction, received ${elapsedMs.toFixed(1)} ms`)
+    assert.ok(reads < 10 * linkCount, `Expected a few reads of the list for each link, received ${reads / linkCount}`)
+})
+
+test('lists a link once at each of its nodes, also one that joins a node to itself and one that reuses an ID', () => {
+    const replayState = createReplayState()
+    const loop = ReplayTriangles.ensureLink(replayState, 3, 3, false)
+    const removed = ReplayTriangles.ensureLink(replayState, 3, 4, false)
+    const kept = ReplayTriangles.ensureLink(replayState, 5, 3, false)
+    assert.deepEqual([...replayState.nodeLinks.get(3)], [loop, removed, kept])
+
+    ReplayLinks.removeLink(replayState, removed)
+    assert.equal(ReplayTriangles.ensureLink(replayState, 3, 6, false), removed)
+    assert.deepEqual([...replayState.nodeLinks.get(3)], [loop, kept, removed])
+    assert.deepEqual([...replayState.nodeLinks.get(6)], [removed])
+    assert.equal(replayState.nodeLinks.has(4), false)
 })
 
 test('live frontier walks read current adjacency, reused link IDs and incident triangles in allocation order', () => {

@@ -500,7 +500,10 @@ export class ReplayLinks {
     }
 
     /**
-     * Appends one edge key to one replay-mesh node adjacency list.
+     * Appends a newly allocated edge to one replay-mesh node adjacency list.
+     *
+     * The list cannot hold the edge yet: removing a link takes it out of the lists of both end nodes before its ID is
+     * reused. Only a link that starts and ends at the same node arrives twice, and then its first entry is the last one.
      *
      * @param {Map<number, string[]>} edgesByNode Replay-mesh node adjacency.
      * @param {number} nodeIndex Node index.
@@ -513,7 +516,7 @@ export class ReplayLinks {
             edgesByNode.set(nodeIndex, [])
         }
         const currentEdges = edgesByNode.get(nodeIndex)
-        if (!currentEdges.includes(key)) {
+        if (currentEdges.at(-1) !== key) {
             currentEdges.push(key)
         }
     }
