@@ -1,5 +1,5 @@
 import { TransferredEdgeRange } from '../../../brep/transfer/edge-ranges.mjs'
-import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
+import { MeshingProgress, StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { StepEdgeParameters } from '../../../brep/transfer/edge-parameter.mjs'
@@ -665,6 +665,7 @@ export class MeshShapeTolerances {
         // Face repair sets the projection precision once for all edges of a face.
         const settingsByFace = new Map()
         for (const [edgeId, owners] of edgeOwnerSamplingInputs.entries()) {
+            MeshingProgress.advance((0.5 * facesById.size) / edgeOwnerSamplingInputs.size)
             for (const owner of owners ?? []) {
                 const surface = owner?.surface ?? AnalyticGeometry.describeSurface(owner?.face?.surface?.entity ?? null)
                 if (!surface) {

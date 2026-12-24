@@ -1,5 +1,6 @@
 import { CylinderSupportBounds, BoundsMath, CurveBounds } from './curve-geometry-bounds.mjs'
 import { AffineTransform, transformDirection } from '../../../../brep/placement/transforms.mjs'
+import { MeshingProgress } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { Trigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
 import { projectSphericalParameters } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
@@ -318,6 +319,7 @@ export class MeshingBounds {
 
         const transferOptions = options?.pcurveBoundingFaces ? options : { ...options, pcurveBoundingFaces: faces }
         for (const face of faces ?? []) {
+            MeshingProgress.advance()
             const surfaceBoundingBox = MeshingBounds.resolveFaceBox(face, transferOptions)
             if (surfaceBoundingBox) {
                 BoundsMath.accumulatePoint(surfaceBoundingBox.min, min, max)

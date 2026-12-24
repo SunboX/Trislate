@@ -330,6 +330,43 @@ export class StepMeshingScope {
 }
 
 /**
+ * Passes the progress of a synchronous mesh construction from its loops to the builder that owns the import.
+ *
+ * More than half of an import is over before the first face gets its triangles, and a model with a single shell passes all of
+ * these steps at once. The loops over faces and edges in which the time passes therefore count their work here. The listener
+ * stays out of the options, because options are copied, compared and sent to mesh workers.
+ */
+export class MeshingProgress {
+    static #listener = null
+
+    /**
+     * Hears about the work of one synchronous operation. Nested operations report to their own listener.
+     * @template T
+     * @param {(function(number): void)|null} listener Receives the completed work units. Without a listener nothing is counted.
+     * @param {function(): T} operation Synchronous steps of a mesh construction.
+     * @returns {T} Result of the operation.
+     */
+    static observe(listener, operation) {
+        const previous = MeshingProgress.#listener
+        MeshingProgress.#listener = listener
+        try {
+            return operation()
+        } finally {
+            MeshingProgress.#listener = previous
+        }
+    }
+
+    /**
+     * Counts the work on one face or edge. Loops call this before the work, so they can leave an iteration early.
+     * @param {number} [units=1] Work units. All loops of a phase together count one unit for each face.
+     * @returns {void}
+     */
+    static advance(units = 1) {
+        MeshingProgress.#listener?.(units)
+    }
+}
+
+/**
  * Resolves the unit direction retained by a transferred STEP line.
  *
  * Normalize the STEP direction ratios before constructing the vector.

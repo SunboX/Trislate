@@ -10,7 +10,7 @@ import { SphericalWirePcurves } from '../../../mesh/sampler/sphere/patches/wire-
 import { BsplineWireTolerances } from '../../../mesh/sampler/bspline/wires/tolerances.mjs'
 import { ConeRange } from '../../../mesh/sampler/bands/conical/cone-range.mjs'
 import { DenseExtrusionStrips } from '../../../mesh/sampler/extrusion/dense-strips.mjs'
-import { StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
+import { MeshingProgress, StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
 import { EdgePointAccess } from '../../../mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import { PeriodicReplacementRange } from '../../../mesh/sampler/periodic/seam-edge-sampling.mjs'
@@ -87,6 +87,7 @@ export class PlanarWirePublication {
         // both vertices in place, without recording topology replacement vertex replacements.
         const transferPcurveSettings = { ...settings, edgeToleranceById: undefined }
         for (const face of faces) {
+            MeshingProgress.advance(0.1)
             const surface = AnalyticGeometry.describeSurface(face.surface?.entity)
             if (surface?.type !== 'bspline_surface') {
                 continue
@@ -142,6 +143,7 @@ export class PlanarWirePublication {
             }
         }
         const published = faces.map((face, faceIndex) => {
+            MeshingProgress.advance(0.6)
             const surface = AnalyticGeometry.describeSurface(face.surface?.entity)
             if (surface?.type === 'bspline_surface') {
                 const owner = PlanarWirePublication.#transferBsplineFace(face, faceIndex, surface, settings, scale, resolveCopiedRange)

@@ -78,6 +78,37 @@ test('import worker answers every request in order with the complete result in b
     assert.deepEqual([...answers[0].message.result.meshes[0].brep_faces[3].color], [0, 0, 1])
 })
 
+test('import worker sends the progress of a request only when it was asked for', async (t) => {
+    const worker = await startWorker(t, 'progress')
+    const step = buildBoxFixture()
+    let clock = 0
+    const now = t.mock.method(performance, 'now', () => (clock += 1000))
+    worker.send({ id: 'quiet', format: 'step', buffer: step })
+    worker.send({ id: 'vrml', format: 'wrl', buffer: createVrmlFixture(), reportProgress: true })
+    worker.send({ id: 'box', format: 'step', buffer: step, options: { includeSurfaceNormals: true }, reportProgress: true })
+    const messages = []
+    while (messages.at(-1)?.id !== 'box' || !messages.at(-1).result) {
+        messages.push((await worker.receive(1))[0].message)
+    }
+    assert.deepEqual(Object.keys(messages[0]), ['id', 'result'])
+    assert.deepEqual([messages[1].id, messages[1].result.success], ['vrml', true])
+    const reports = messages.slice(2, -1)
+    assert.ok(reports.length > 5, `${reports.length} reports`)
+    for (const [index, report] of reports.entries()) {
+        assert.deepEqual(Object.keys(report), ['id', 'stage', 'progress'])
+        assert.equal(report.id, 'box')
+        assert.ok(report.progress >= (reports[index - 1]?.progress ?? 0) && report.progress <= 1)
+    }
+    assert.deepEqual([...new Set(reports.map(({ stage }) => stage))], ['decode', 'parse', 'link', 'semantic', 'mesh', 'serialize'])
+    assert.deepEqual(restoreImportResultArrays(messages.at(-1).result), await ReadFile('step', step, null, { includeSurfaceNormals: true }))
+
+    // The file is ready before the first interval has passed.
+    now.mock.mockImplementation(() => clock)
+    worker.send({ id: 'fast', format: 'step', buffer: step, reportProgress: true })
+    const [{ message }] = await worker.receive(1)
+    assert.deepEqual([message.id, message.result.success], ['fast', true])
+})
+
 test('import worker reports failed requests and continues with the next one', async (t) => {
     const worker = await startWorker(t, 'failure')
     const step = buildBoxFixture()

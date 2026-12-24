@@ -17,13 +17,24 @@
  */
 
 /**
- * Request for the import worker. Every field has to survive structured cloning, so `options` cannot contain callbacks.
+ * Request for the import worker. Every field has to survive structured cloning, so `options` cannot contain callbacks. The field
+ * `reportProgress` takes the place of `onProgress`.
  * @typedef {object} ImportWorkerRequest
  * @property {number|string} [id] Returned with the answer. It assigns the results when a page sends several files.
  * @property {string} format Format name for `ReadFile`. The worker loads the reader of this format when it is needed.
  * @property {string|ArrayBuffer|ArrayBufferView} buffer Source text or bytes.
  * @property {object|null} [params] Import parameters.
  * @property {import('../api/types.mjs').StepReadOptions|null} [options] Runtime options.
+ * @property {boolean} [reportProgress] Sends {@link ImportWorkerProgress} messages while a STEP file is read. Defaults to false.
+ */
+
+/**
+ * Progress of the request that the worker is reading. It has no `result`, which distinguishes it from the answer that follows.
+ * The worker sends a message at most every 50 ms, so that a small file can be ready without one.
+ * @typedef {object} ImportWorkerProgress
+ * @property {number|string} [id] Identifier of the request.
+ * @property {import('../api/types.mjs').ImportProgress['stage']} stage Current stage of the import.
+ * @property {number} progress Share of the import that is done, from 0 to 1.
  */
 
 /**

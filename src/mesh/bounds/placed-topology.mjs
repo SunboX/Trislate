@@ -1,5 +1,5 @@
 import { PlacementTransform, transformDirection, AffineTransform } from '../../brep/placement/transforms.mjs'
-import { resolveTransferredLineDirection } from '../../brep/transfer/step-meshing-scope.mjs'
+import { MeshingProgress, resolveTransferredLineDirection } from '../../brep/transfer/step-meshing-scope.mjs'
 import { CircleConstruction } from '../../brep/curves/curve-transfer.mjs'
 import { CylinderSupportBounds, CurveBounds } from '../sampler/geometry/bounds/curve-geometry-bounds.mjs'
 import { AnalyticGeometry } from '../../brep/surfaces/analytic/core.mjs'
@@ -365,6 +365,7 @@ export class PlacedTopologyBounds {
 
         const transferOptions = options?.pcurveBoundingFaces ? options : { ...options, pcurveBoundingFaces: topology?.faces }
         for (const face of topology?.faces ?? []) {
+            MeshingProgress.advance()
             if (globalThis.process?.env?.TRACE_CAD_PLACED_FACE_BOUNDS === '1') {
                 const faceBox = {
                     min: [Infinity, Infinity, Infinity],

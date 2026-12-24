@@ -5,6 +5,7 @@ Measure allocations in Node, confirm execution time in Chrome and compare indivi
 the [WebAssembly reference build](source-layout.md#comparison-builds). The [browser benchmark guide](browser-benchmarking.md) covers the
 interactive pages and cold starts.
 
+The [1.3.0 progress measurements](plans/2026-12-24-import-progress-1.3.0.md) show how closely the reported progress follows the time.
 The [1.2.2 measurements](plans/2026-12-23-first-imports-1.2.2.md) cover first imports in all formats, repeated imports and the calculations that they no longer need.
 The [1.2.0 loading measurements](plans/2026-12-23-module-loading-1.2.0.md) show how long a worker takes from its start to the first model and what a gallery page displays.
 The [0.0.95 gallery measurements](plans/2026-12-22-gallery-imports-0.0.95.md) cover first imports on the comparison page in all formats and folders.

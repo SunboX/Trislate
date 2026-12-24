@@ -56,8 +56,23 @@
  */
 
 /**
+ * Progress of a STEP import. The shares of the stages and of the steps inside of the mesh stage follow the time that they take
+ * with typical component models, so that `progress` grows about evenly. It never decreases.
+ * @typedef {object} ImportProgress
+ * @property {'decode'|'parse'|'link'|'semantic'|'mesh'|'serialize'|'cache'} stage Stage of the import, or `cache` when the browser
+ * cache already had the result.
+ * @property {'start'|'progress'|'finish'} state Whether the stage begins, continues or is over.
+ * @property {number} progress Share of the whole import that is done, from 0 to 1.
+ * @property {string} message Short English description of the current step.
+ * @property {number} [completedFaces] Faces with a finished mesh, counted for every occurrence of a part. Further occurrences take
+ * no time in a serial import and do not move `progress`.
+ * @property {number} [totalFaces] All faces that get a mesh. Known once the topology of the file is complete.
+ */
+
+/**
  * @typedef {object} StepReadOptions
- * @property {function(object): void} [onProgress] Receives import progress events.
+ * @property {(progress: ImportProgress) => void} [onProgress] Receives the progress of the import. During the mesh stage, which
+ * takes most of the time, it is called about every 50 ms.
  * @property {boolean} [recover] Enables STEP syntax recovery. Defaults to true.
  * @property {boolean} [includeWires] Exports standalone curves in the result's lines array.
  * @property {boolean} [includeSurfaceNormals] Adds oriented CAD surface normals alongside the triangulation normals.

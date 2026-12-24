@@ -3,6 +3,7 @@ import { WorkingSurfaceBounds } from './bounds/working.mjs'
 import { PlanarTopology } from '../brep/topology/index.mjs'
 import { CompositeWireVertices } from '../brep/topology/wires/wire-vertices.mjs'
 import { AuxiliaryRepresentationBounds } from './bounds/placed-topology.mjs'
+import { MeshingProgress } from '../brep/transfer/step-meshing-scope.mjs'
 import { PlanarToleranceCache } from './sampler/planar/transferred-tolerances.mjs'
 import { ValidatedCylinderFace, prepareCylinderAdjacentWireTolerances } from './sampler/cylinder/validated-face.mjs'
 import { SurfaceSampler } from './sampler/core.mjs'
@@ -11,10 +12,139 @@ import { OccurrenceMeshJobs } from './jobs/node-jobs.mjs'
 import { withMeshEvaluationScope } from './evaluation-scopes.mjs'
 import { LengthUnitUtils, validateStepMeshingParameters } from './settings/length-unit-utils.mjs'
 
+/**
+ * Tells the callback of an import how much of the mesh construction is done.
+ *
+ * Every phase covers a fixed share of the construction. Within a phase, the completed work units decide how much of this share is
+ * done. The progress therefore never decreases, and a phase with more work than expected waits at its end.
+ */
+class MeshProgressReporter {
+    // Twenty reports per second look like a steady movement, and they take no measurable time.
+    static #REPORT_INTERVAL_MS = 50
+    // Share of the construction that is over at the end of each phase, measured with 117 component models from circuit boards.
+    // See docs/plans/2026-12-24-import-progress-1.3.0.md.
+    static #PHASES = {
+        topology: { end: 0.37, message: 'Transferring faces' },
+        repair: { end: 0.39, message: 'Repairing wires' },
+        bounds: { end: 0.48, message: 'Measuring shapes' },
+        settings: { end: 0.58, message: 'Preparing mesh settings' },
+        sampling: { end: 1, message: 'Sampling mesh faces' }
+    }
+    #callback
+    #distinctFaces = 0
+    #totalFaces = 0
+    #completedFaces = 0
+    /** @type {Set<object>|null} Faces with a mesh that the sampler uses again for further occurrences. */
+    #sampledFaces = null
+    #message = ''
+    #start = 0
+    #end = 0
+    #units = 0
+    #completedUnits = 0
+    #lastReportMs = 0
+
+    /**
+     * Creates the reporter of one construction.
+     * @param {function(object): void} callback Progress callback of the import.
+     */
+    constructor(callback) {
+        this.#callback = callback
+    }
+
+    /**
+     * Begins the next phase and reports it at once.
+     * @param {'topology'|'repair'|'bounds'|'settings'|'sampling'} name Phase, in the order of the construction.
+     * @param {number} [units=0] Expected work units. Without units, the progress waits for the next phase.
+     * @returns {void}
+     */
+    begin(name, units = 0) {
+        const { end, message } = MeshProgressReporter.#PHASES[name]
+        this.#start = this.#end
+        this.#end = end
+        this.#units = units
+        this.#completedUnits = 0
+        this.#message = message
+        this.#report()
+    }
+
+    /**
+     * Counts completed work of the current phase and reports it from time to time.
+     * @param {number} units Completed work units.
+     * @returns {void}
+     */
+    advance(units) {
+        this.#completedUnits += units
+        if (Date.now() - this.#lastReportMs >= MeshProgressReporter.#REPORT_INTERVAL_MS) {
+            this.#report()
+        }
+    }
+
+    /**
+     * Takes over the number of faces, which is known once the topology is complete.
+     * @param {number} distinct Faces of all shapes.
+     * @param {number} total Faces of all shapes, counted for every occurrence.
+     * @returns {void}
+     */
+    setFaceCounts(distinct, total) {
+        this.#distinctFaces = distinct
+        this.#totalFaces = total
+    }
+
+    /**
+     * Begins the sampling of the faces.
+     * @param {boolean} reusesFaces Whether further occurrences use the mesh of a face again, as they do in a serial import. They
+     * take no time then and do not move the progress. Parallel jobs sample all of their faces.
+     * @returns {void}
+     */
+    beginSampling(reusesFaces) {
+        this.#sampledFaces = reusesFaces ? new Set() : null
+        this.begin('sampling', reusesFaces ? this.#distinctFaces : this.#totalFaces)
+    }
+
+    /**
+     * Counts a face whose mesh is ready.
+     * @param {object} face Sampled face, or the identifier that a mesh worker sends for it.
+     * @returns {void}
+     */
+    completeFace(face) {
+        this.#completedFaces = Math.min(this.#completedFaces + 1, this.#totalFaces)
+        this.#message = `Meshed ${this.#completedFaces} of ${this.#totalFaces} faces`
+        const units = this.#sampledFaces?.has(face) ? 0 : 1
+        this.#sampledFaces?.add(face)
+        this.advance(units)
+    }
+
+    /**
+     * Reports the end of the construction.
+     * @returns {void}
+     */
+    finish() {
+        this.#completedFaces = this.#totalFaces
+        this.#start = this.#end
+        this.#message = 'Finished mesh lookup'
+        this.#report('finish')
+    }
+
+    /**
+     * Calls the callback with the current state.
+     * @param {'progress'|'finish'} [state='progress'] State of the mesh stage.
+     * @returns {void}
+     */
+    #report(state = 'progress') {
+        this.#lastReportMs = Date.now()
+        const share = this.#units > 0 ? Math.min(this.#completedUnits / this.#units, 1) : 0
+        this.#callback({
+            stage: 'mesh',
+            state,
+            progress: this.#start + (this.#end - this.#start) * share,
+            message: this.#message,
+            ...(this.#totalFaces > 0 ? { completedFaces: this.#completedFaces, totalFaces: this.#totalFaces } : {})
+        })
+    }
+}
+
 /** Builds STEP mesh lookups through the serial or parallel pipeline. */
 export class StepMeshBuilder {
-    static #MESH_PROGRESS_REPORT_INTERVAL_MS = 500
-
     /**
      * Builds public mesh payloads for every semantic part or instance node.
      *
@@ -53,7 +183,7 @@ export class StepMeshBuilder {
             () => StepMeshBuilder.#createStepMeshBuildContext(stepDocument, semanticDocument, params, options),
             LengthUnitUtils.transferUnitScale(semanticDocument?.units?.length, params?.linearUnit)
         )
-        context.progressReporter.reportPhase('Sampling mesh faces')
+        context.progressReporter?.beginSampling(false)
         const jobs = OccurrenceMeshJobs.collect(
             semanticDocument,
             context.nodes,
@@ -64,7 +194,7 @@ export class StepMeshBuilder {
             context.occurrenceMeshingSettingsByNodeId
         )
         const results = await OccurrenceMeshJobs.run(jobs, meshJobRunner, context.progressReporter)
-        context.progressReporter.finish()
+        context.progressReporter?.finish()
         return OccurrenceMeshJobs.assembleMeshLookupFromJobResults(results)
     }
 
@@ -80,7 +210,7 @@ export class StepMeshBuilder {
         const context = StepMeshBuilder.#createStepMeshBuildContext(stepDocument, semanticDocument, params, options)
         const meshLookup = new Map()
 
-        context.progressReporter.reportPhase('Sampling mesh faces')
+        context.progressReporter?.beginSampling(true)
         for (const node of context.nodes) {
             const meshingSettings = OccurrenceMeshingSettings.mergeOccurrenceMeshingSettings(
                 context.documentMeshingSettings,
@@ -101,7 +231,7 @@ export class StepMeshBuilder {
             }
         }
 
-        context.progressReporter.finish()
+        context.progressReporter?.finish()
         return meshLookup
     }
 
@@ -116,6 +246,24 @@ export class StepMeshBuilder {
      * @private
      */
     static #createStepMeshBuildContext(stepDocument, semanticDocument, params, options = null) {
+        const progressReporter = typeof options?.onProgress === 'function' ? new MeshProgressReporter(options.onProgress) : null
+        return MeshingProgress.observe(progressReporter && ((units) => progressReporter.advance(units)), () =>
+            StepMeshBuilder.#prepareMeshBuild(stepDocument, semanticDocument, params, options, progressReporter)
+        )
+    }
+
+    /**
+     * Transfers the topology and resolves the meshing settings before the first face is sampled.
+     *
+     * @param {object} stepDocument Linked STEP document.
+     * @param {object} semanticDocument Semantic/assembly document.
+     * @param {object|null} params Meshing parameters.
+     * @param {object|null} options Runtime callbacks and an optional mesh runner.
+     * @param {MeshProgressReporter|null} progressReporter Reporter of this construction, or null when nobody listens.
+     * @returns {object} Mesh lookup context.
+     * @private
+     */
+    static #prepareMeshBuild(stepDocument, semanticDocument, params, options, progressReporter) {
         const absolute = params?.linearDeflectionType === 'absolute_value'
         // Absolute deflection constructs the mesher even for a void shape and does not need a bounding box.
         if (absolute && semanticDocument?.roots?.length) {
@@ -126,6 +274,8 @@ export class StepMeshBuilder {
             LengthUnitUtils.scaleInMillimeters(params?.linearUnit ?? 'millimeter')
         const nodes = StepMeshBuilder.#collectSemanticNodes(semanticDocument?.roots ?? [])
         const workingUnitScale = LengthUnitUtils.transferUnitScale(semanticDocument?.units?.length, params?.linearUnit)
+        // A face adds 0.1 when it is read, 0.1 for its stored curves, 0.6 for its vertex tolerances and 0.2 for its healed wires.
+        progressReporter?.begin('topology', StepMeshBuilder.#countFaceEntities(stepDocument))
         // Use the requested document unit throughout transfer, topology repair and meshing.
         const topologyCache = StepMeshBuilder.#buildTopologyCache(stepDocument, nodes, {
             lengthUnitScale: workingUnitScale,
@@ -137,15 +287,16 @@ export class StepMeshBuilder {
             lengthUnitScale: workingUnitScale,
             modelPrecision
         }
+        progressReporter?.begin('repair')
         CompositeWireVertices.healWireVertices(topologyFaces, transferSettings)
         prepareCylinderAdjacentWireTolerances(topologyFaces, transferSettings, ValidatedCylinderFace.retainFace)
         const representationLinks = AuxiliaryRepresentationBounds.indexRepresentationLinks(stepDocument)
-        const progressCallback = typeof options?.onProgress === 'function' ? options.onProgress : null
-        const progressReporter = StepMeshBuilder.#createMeshProgressReporter(
-            progressCallback,
-            progressCallback ? StepMeshBuilder.#countRenderableFaceSamples(nodes, topologyCache) : 0
-        )
-        progressReporter.reportPhase('Preparing mesh settings')
+        if (progressReporter) {
+            const faceSampleCount = StepMeshBuilder.#countRenderableFaceSamples(nodes, topologyCache)
+            progressReporter.setFaceCounts(topologyFaces.length, faceSampleCount)
+            // The bounds of every occurrence, then those of every shape in its own coordinates.
+            progressReporter.begin('bounds', faceSampleCount + topologyFaces.length)
+        }
         const toleranceCache = PlanarToleranceCache.createTransferredToleranceCache()
         const projectionGapCache = new Map()
         const computedPointProjectionCache = new Map()
@@ -211,6 +362,8 @@ export class StepMeshBuilder {
             const documentMeshingScope = OccurrenceMeshingSettings.buildDocumentMeshingScope(topologyCache, rootMeshingScopes, projectionToleranceOptions, localBoundsByGeometryId)
             return { rootMeshingScopes, documentMeshingScope }
         }))
+        // One half of a face stands for its tolerances and one half for the polygons of its edges.
+        progressReporter?.begin('settings', topologyFaces.length)
         const freeShapeMeshingOptions = {
             minimumAverageDimension: 0,
             toleranceCache,
@@ -396,6 +549,21 @@ export class StepMeshBuilder {
     }
 
     /**
+     * Counts the faces of a file before their transfer. This only scales the progress, so faces outside of the meshed shapes may count.
+     * @param {object} stepDocument Linked STEP document.
+     * @returns {number} Number of face entities.
+     */
+    static #countFaceEntities(stepDocument) {
+        let count = 0
+        for (const { name } of stepDocument?.entities?.values() ?? []) {
+            if (name === 'ADVANCED_FACE' || name === 'FACE_SURFACE') {
+                count += 1
+            }
+        }
+        return count
+    }
+
+    /**
      * Counts face samples that will be replayed while building the mesh lookup.
      *
      * @param {object[]} nodes Reachable semantic nodes.
@@ -417,79 +585,6 @@ export class StepMeshBuilder {
             }
         }
         return count
-    }
-
-    /**
-     * Creates a throttled mesh progress reporter.
-     *
-     * @param {unknown} onProgress Candidate callback.
-     * @param {number} totalFaces Total face sampling work units.
-     * @returns {{reportPhase: function(string): void, completeFace: function(object): void, finish: function(): void}} Progress reporter.
-     * @private
-     */
-    static #createMeshProgressReporter(onProgress, totalFaces) {
-        const callback = typeof onProgress === 'function' ? onProgress : null
-        const resolvedTotalFaces = Math.max(Math.floor(Number(totalFaces) || 0), 0)
-        let completedFaces = 0
-        let lastReportMs = 0
-
-        /**
-         * Reports a progress event when a callback is available.
-         *
-         * @param {string} message Visible status message.
-         * @param {boolean} force Whether to bypass throttling.
-         * @param {object} extra Additional event fields.
-         * @returns {void}
-         */
-        function report(message, force = false, extra = {}) {
-            if (!callback) {
-                return
-            }
-
-            const nowMs = Date.now()
-            if (!force && nowMs - lastReportMs < StepMeshBuilder.#MESH_PROGRESS_REPORT_INTERVAL_MS && completedFaces < resolvedTotalFaces) {
-                return
-            }
-
-            lastReportMs = nowMs
-            callback({
-                stage: 'mesh',
-                state: completedFaces >= resolvedTotalFaces && resolvedTotalFaces > 0 ? 'finish' : 'progress',
-                progress: resolvedTotalFaces > 0 ? completedFaces / resolvedTotalFaces : 1,
-                completedFaces,
-                totalFaces: resolvedTotalFaces,
-                message,
-                ...extra
-            })
-        }
-
-        return {
-            /**
-             * Reports the phase.
-             * @param {string} message Message used by the operation.
-             * @returns {void}
-             */
-            reportPhase(message) {
-                report(message, true)
-            },
-            /**
-             * Computes complete face for mesh builder.
-             * @param {object} face Transferred face or face occurrence being processed with `id`.
-             * @returns {void}
-             */
-            completeFace(face) {
-                completedFaces = Math.min(completedFaces + 1, resolvedTotalFaces)
-                report(`Meshed ${completedFaces} of ${resolvedTotalFaces} faces`, false, { faceId: face?.id ?? null })
-            },
-            /**
-             * Completes the current phase.
-             * @returns {void}
-             */
-            finish() {
-                completedFaces = resolvedTotalFaces
-                report('Finished mesh lookup', true)
-            }
-        }
     }
 }
 

@@ -8,7 +8,7 @@ import {
 import { TransferredEdgeRange } from '../../transfer/edge-ranges.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
 import { CurveGeometry } from '../../surfaces/analytic/vector-utils.mjs'
-import { resolveTransferredLineDirection } from '../../transfer/step-meshing-scope.mjs'
+import { MeshingProgress, resolveTransferredLineDirection } from '../../transfer/step-meshing-scope.mjs'
 import { PlanarWireIntersectionCuts, PlanarSplineLoopRepair } from './wire-intersection-cuts.mjs'
 import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { transferStoredPcurveFaceWires, describeLineNotch } from '../../pcurves/pcurve-wire-repair.mjs'
@@ -860,8 +860,9 @@ export function healPlanarShellIntersections(faces, options = {}) {
     function onEdgeReplacement(original, pieces) {
         replacements.set(original.id, { forward: original.curveMatchesEdgeOrientation, pieces })
     }
-    const healed = faces.map((face) =>
-        healPlanarAnalyticWireIntersections(
+    const healed = faces.map((face) => {
+        MeshingProgress.advance(0.2)
+        return healPlanarAnalyticWireIntersections(
             PlanarFaceIntersectionHealing.healPlanarFaceIntersections(applySharedReplacements(face, replacements), {
                 ...options,
                 // Face repair orients after all wire-to-wire intersections.
@@ -871,6 +872,6 @@ export function healPlanarShellIntersections(faces, options = {}) {
             }),
             { ...options, allocateIdentity, onEdgeReplacement }
         )
-    )
+    })
     return healed.map((face) => applySharedReplacements(face, replacements))
 }

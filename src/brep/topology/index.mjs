@@ -7,7 +7,7 @@ import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
 import { StepEdgeGeometry, bindPolyloopCurves, publishPolyloopTolerances } from './wires/edge-curves.mjs'
 import { StepUnits } from '../../assembly/semantic-builder/units.mjs'
 import { indexShapeRepresentationLinks } from '../../assembly/shape-representations.mjs'
-import { isStepLineTransferValid } from '../transfer/step-meshing-scope.mjs'
+import { MeshingProgress, isStepLineTransferValid } from '../transfer/step-meshing-scope.mjs'
 import { retainCollapsedPeriodicPcurve } from '../pcurves/pcurve-wire-repair.mjs'
 import { collectShellFaceGroups, createVoidSolidGroups, hasFreeShellBoundary } from './shells.mjs'
 import { retainPeriodicVertexReplacementRanges } from '../placement/shared-edge-replacements.mjs'
@@ -605,6 +605,7 @@ export class PlanarTopology {
      * @private
      */
     static #extractSupportedFace(occurrence, faceColors, options) {
+        MeshingProgress.advance(0.1)
         const oriented = occurrence?.expandedOrientedFace
         const face = oriented?.element ?? occurrence
         const surface = face?.linkedArgs?.[2] ?? null

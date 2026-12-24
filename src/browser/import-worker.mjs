@@ -5,6 +5,8 @@ import { prepareImportResultTransfer } from './import-result-transfer.mjs'
 
 // Requests that were posted together with the start of the worker arrive in its first tasks, well within this time.
 const PRELOAD_DELAY_MS = 10
+// Shortest time between two progress messages. Twenty per second look like a steady movement, more would only keep the page busy.
+const PROGRESS_INTERVAL_MS = 50
 const workerScope = globalThis.self ?? globalThis
 /** @type {ImportWorkerRequest[]} */
 const waiting = []
@@ -28,18 +30,35 @@ function raiseError(error) {
 }
 
 /**
+ * Creates the progress callback of one request. A file that is ready before the first interval has passed sends no message.
+ * @param {number|string|undefined} id Identifier of the request.
+ * @returns {function(import('../api/types.mjs').ImportProgress): void} Callback for the reader.
+ */
+function createProgressSender(id) {
+    let lastMessageMs = performance.now()
+    return ({ stage, progress }) => {
+        const nowMs = performance.now()
+        if (nowMs - lastMessageMs >= PROGRESS_INTERVAL_MS) {
+            lastMessageMs = nowMs
+            workerScope.postMessage({ id, stage, progress })
+        }
+    }
+}
+
+/**
  * Reads the file of one request.
  * @param {ImportWorkerRequest} request Format, bytes and settings of the import.
  * @returns {Promise<{result: object, transfer: ArrayBuffer[]}>} Result with binary geometry. An exception of the reader becomes a
  * failed import. Rejects when the modules of the reader cannot be loaded.
  */
-async function importFile({ format, buffer, params, options }) {
+async function importFile({ id, format, buffer, params, options, reportProgress }) {
     const read = await loadReader(format)
     if (read === null) {
         return { result: { success: false }, transfer: [] }
     }
+    const settings = reportProgress === true ? { ...options, onProgress: createProgressSender(id) } : (options ?? null)
     try {
-        return prepareImportResultTransfer(await read(buffer, params ?? null, options ?? null))
+        return prepareImportResultTransfer(await read(buffer, params ?? null, settings))
     } catch (error) {
         return { result: { success: false, error: error instanceof Error ? error.message : String(error) }, transfer: [] }
     }

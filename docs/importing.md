@@ -159,8 +159,9 @@ async function importFile(file) {
 | Request field | Meaning |
 | --- | --- |
 | `format`, `buffer`, `params` | The first three arguments of [`ReadFile`](#readers). |
-| `options` | The fourth argument. Callbacks such as `onProgress` cannot be sent to a worker. |
+| `options` | The fourth argument. Callbacks cannot be sent to a worker. Use `reportProgress` instead of `onProgress`. |
 | `id` | Optional number or string that comes back with the answer. |
+| `reportProgress` | `true` sends the [progress](#follow-the-progress) of a STEP file while the worker reads it. |
 
 The worker starts with a handful of modules. When it receives no file right away, it loads the STEP reader in advance,
 which also contains nearly everything for IGES and BREP. A VRML file that is sent first needs only its own small reader.
@@ -170,6 +171,21 @@ The worker reads one file after the other and answers in the same order with `{ 
 the page without a copy. Pass `new Float32Array(mesh.attributes.position.array)` to your renderer.
 A failed import returns `result.success === false`, with a message in `result.error` when there is one,
 and the worker continues with the next file.
+
+With `reportProgress: true`, the worker sends messages of the form `{ id, stage, progress }` before the answer of a STEP file.
+They have no `result`, so the page can tell them apart. There is at most one every 50 ms, and a small file is often ready
+before the first one. Files of the other formats send none.
+
+```js
+started.addEventListener('message', ({ data: { id, result, progress } }) => {
+    if (result === undefined) {
+        progressBar.value = progress // from 0 to 1
+        return
+    }
+    pending.get(id).resolve(result)
+    pending.delete(id)
+})
+```
 
 When the browser cannot load the worker or the modules of a reader, the worker fires an `error` event, and the files that
 are still waiting get no answer. This can happen before the first file, because the worker loads the STEP reader in advance.
@@ -404,7 +420,7 @@ positions or normals cause a failed import with an error message.
 
 ## Progress and workers
 
-STEP imports run serially by default. Use `onProgress` to track the import from 0 to 1.
+STEP imports run serially by default. Use [`onProgress`](#follow-the-progress) to track the import from 0 to 1.
 Set `parallelMesh` to distribute the meshing stage across browser workers. To keep a whole import off the page,
 use the [import worker](#read-files-in-a-worker).
 
@@ -424,3 +440,21 @@ const model = await ReadStepFile(bytes, null, {
 With `includeCaller: true`, the calling thread counts toward the requested worker count. This example
 uses up to two workers and the caller. If workers cannot start, the caller finishes the pending jobs.
 See the [worker options](../src/api/types.mjs) for custom workers and scheduling.
+
+### Follow the progress
+
+`progress` starts at 0, never decreases and is 1 at the end of a successful import. Every stage, and every step of the long
+`mesh` stage, has a fixed share that follows the time it takes with typical component models. The value therefore grows about
+evenly, and you can show it directly in a progress bar. The [measurements](plans/2026-12-24-import-progress-1.3.0.md) show how
+close it is to the elapsed time.
+
+| Field | Meaning |
+| --- | --- |
+| `progress` | Share of the import that is done, from 0 to 1. |
+| `stage` | `decode`, `parse`, `link`, `semantic`, `mesh` or `serialize`. `mesh` takes about 95% of the time. |
+| `state` | `start`, `progress` or `finish` of the stage. |
+| `message` | Short English description of the step, for example `Meshed 120 of 834 faces`. |
+| `completedFaces`, `totalFaces` | Faces with a finished mesh and all faces, once their number is known. |
+
+A STEP import blocks its thread, so a callback on the page cannot redraw a progress bar. Read the file in a
+[worker](#read-files-in-a-worker) and set `reportProgress` instead.

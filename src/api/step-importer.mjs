@@ -13,6 +13,9 @@ import { readStepMeshingParameters, StepMeshingParameterError } from '../mesh/se
 // Mesh attributes whose emitted components must all be finite.
 const CHECKED_MESH_ATTRIBUTES = ['position', 'normal', 'surfaceNormal']
 
+// Share of an import that is over when a stage ends, measured as processor time with 117 component models from circuit boards.
+// See docs/plans/2026-12-24-import-progress-1.3.0.md.
+const STAGE_ENDS = { decode: 0.001, parse: 0.02, link: 0.03, semantic: 0.04, mesh: 0.995, serialize: 1 }
 
 /**
  * Compatibility wrapper that implements the public importer instance API.
@@ -54,22 +57,22 @@ export async function ReadStepFile(buffer, params = null, options = null) {
         if (source.length === 0) {
             return { success: false }
         }
-        progress({ stage: 'decode', state: 'finish', progress: 0.05, message: 'Decoded STEP payload' })
-        progress({ stage: 'parse', state: 'start', progress: 0.05, message: 'Parsing STEP entities' })
+        progress({ stage: 'decode', state: 'finish', progress: STAGE_ENDS.decode, message: 'Decoded STEP payload' })
+        progress({ stage: 'parse', state: 'start', progress: STAGE_ENDS.decode, message: 'Parsing STEP entities' })
         const recoveryOptions = { recover: options?.recover !== false }
         const parsed = parseStep(source, recoveryOptions)
-        progress({ stage: 'parse', state: 'finish', progress: 0.15, message: 'Parsed STEP entities' })
-        progress({ stage: 'link', state: 'start', progress: 0.15, message: 'Linking STEP references' })
+        progress({ stage: 'parse', state: 'finish', progress: STAGE_ENDS.parse, message: 'Parsed STEP entities' })
+        progress({ stage: 'link', state: 'start', progress: STAGE_ENDS.parse, message: 'Linking STEP references' })
         // The progress callback receives only stage metadata. The parser still owns every argument list.
         const linked = StepEntityLinker.linkForRead(parsed, recoveryOptions, true)
-        progress({ stage: 'link', state: 'finish', progress: 0.25, message: 'Linked STEP references' })
-        progress({ stage: 'semantic', state: 'start', progress: 0.25, message: 'Building semantic document' })
+        progress({ stage: 'link', state: 'finish', progress: STAGE_ENDS.link, message: 'Linked STEP references' })
+        progress({ stage: 'semantic', state: 'start', progress: STAGE_ENDS.link, message: 'Building semantic document' })
         const semanticDocument = SemanticDocumentBuilder.build(linked, parameters.linearUnit)
-        progress({ stage: 'semantic', state: 'finish', progress: 0.3, message: 'Built semantic document' })
+        progress({ stage: 'semantic', state: 'finish', progress: STAGE_ENDS.semantic, message: 'Built semantic document' })
         if (!hasTransferredStepShape(semanticDocument)) {
             return { success: false }
         }
-        progress({ stage: 'mesh', state: 'start', progress: 0.3, message: 'Meshing topology' })
+        progress({ stage: 'mesh', state: 'start', progress: STAGE_ENDS.semantic, message: 'Meshing topology' })
         const voidFreeShapeIds = parameters.linearDeflectionType === 'absolute_value' ? null : new Set()
         const meshOptions = createMeshLookupOptions(options, shouldReportProgress, progress, voidFreeShapeIds)
         // The serial path can keep private evaluator inputs in process. Parallel
@@ -77,8 +80,8 @@ export async function ReadStepFile(buffer, params = null, options = null) {
         const meshLookup = shouldUseParallelMeshRunner(meshOptions)
             ? await StepMeshingScope.withoutPrivateStepMeshingInputs(() => StepMeshBuilder.buildAsync(linked, semanticDocument, parameters, meshOptions))
             : StepMeshingScope.withPrivateStepMeshingInputs(() => StepMeshBuilder.build(linked, semanticDocument, parameters, meshOptions))
-        progress({ stage: 'mesh', state: 'finish', progress: 0.95, message: 'Finished meshing topology' })
-        progress({ stage: 'serialize', state: 'start', progress: 0.95, message: 'Serializing import result' })
+        progress({ stage: 'mesh', state: 'finish', progress: STAGE_ENDS.mesh, message: 'Finished meshing topology' })
+        progress({ stage: 'serialize', state: 'start', progress: STAGE_ENDS.mesh, message: 'Serializing import result' })
         const positionScale = conversionFactorBetweenUnits(
             semanticDocument?.units?.length?.name ?? 'millimeter',
             parameters.linearUnit
@@ -105,7 +108,7 @@ export async function ReadStepFile(buffer, params = null, options = null) {
         if (diagnostics.length > 0) {
             result.diagnostics = diagnostics
         }
-        progress({ stage: 'serialize', state: 'finish', progress: 1, message: 'Import complete' })
+        progress({ stage: 'serialize', state: 'finish', progress: STAGE_ENDS.serialize, message: 'Import complete' })
         return result
     } catch (error) {
         if (error instanceof StepMeshingParameterError) {
@@ -191,7 +194,7 @@ function createMeshLookupOptions(options, shouldReportProgress, progress, voidFr
         meshOptions.onProgress = (event) =>
             progress({
                 ...event,
-                progress: 0.3 + (Number(event?.progress) || 0) * 0.65
+                progress: STAGE_ENDS.semantic + (Number(event?.progress) || 0) * (STAGE_ENDS.mesh - STAGE_ENDS.semantic)
             })
     }
     const meshJobRunner = resolveParallelMeshJobRunner(options)

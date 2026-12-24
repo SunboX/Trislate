@@ -105,13 +105,6 @@ test('spline trim bounds unite the transferred pcurves and skip edges without on
     }
 })
 
-test('mesh progress reporting is throttled for long imports', async () => {
-    const source = await readFile(path.join(repoRoot, 'src/mesh/mesh-builder.mjs'), 'utf8')
-
-    assert.match(source, /static\s+#MESH_PROGRESS_REPORT_INTERVAL_MS\s*=\s*500/)
-    assert.doesNotMatch(source, /nowMs\s*-\s*lastReportMs\s*<\s*150/)
-})
-
 test('B-spline derivative evaluation uses flat scalar accumulators', async () => {
     const source = await readFile(
         path.join(repoRoot, 'src/brep/surfaces/bspline/evaluation/surface-evaluation.mjs'),

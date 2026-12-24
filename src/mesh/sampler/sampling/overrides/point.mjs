@@ -1,4 +1,5 @@
 import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
+import { MeshingProgress } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { BsplineSampleParameters } from '../../bspline/sample-parameters.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
@@ -219,6 +220,7 @@ export class EdgePointOverrides {
     static #appendSharedPlanarBsplinePointOverrides(faces, settings, overrides) {
         let edgeSettings
         for (const face of faces ?? []) {
+            MeshingProgress.advance(0.5)
             const surface = AnalyticGeometry.describeSurface(face?.surface?.entity)
             if (surface?.type !== 'plane') {
                 continue

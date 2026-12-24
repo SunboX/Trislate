@@ -28,6 +28,7 @@ import {
 import { Trigonometry } from '../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { isConicalApexVertex } from '../sampler/cone/wire-pcurves.mjs'
 import { createExactDataTupleKey } from '../../runtime/data-utils.mjs'
+import { MeshingProgress } from '../../brep/transfer/step-meshing-scope.mjs'
 import { resolveCylinderWirePcurveBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
 import { buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
@@ -498,6 +499,7 @@ export class WorkingSurfaceBounds {
         const owners = { faces: ownerFaces, inputs: options.edgeOwnerSamplingInputs }
         let computedZeroGap = true
         for (const { face, surface, reach } of FaceEnclosure.arrange(faces, scale, scaledPlacement ? null : matrix)) {
+            MeshingProgress.advance()
             if (reach && FaceEnclosure.isInside(reach, box)) {
                 computedZeroGap = false
                 continue
