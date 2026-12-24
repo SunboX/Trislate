@@ -573,25 +573,8 @@ export class RepeatedWire {
             RepeatedWire.markOpenRead()
             return repair(settings)
         }
-        const inputs = [...context, settings.activeHealingFaceIds && settings.activeHealingFaceIds.size > 0]
-        const repairSettings = {}
-        for (const key of Object.keys(settings)) {
-            // Wire validation receives the rail policy in the periodic repair's context.
-            // A torus never consults that policy, and sets its own face ID before visiting donors.
-            // Neither repair depends on the decision or identity of an enclosing owner.
-            if (
-                RepeatedWire.#FOREIGN_SETTINGS.has(key) ||
-                ((kind === 'periodic' || kind === 'torus') && key === 'includeSingleClosedRail') ||
-                (kind === 'periodic' && key === 'ownerFaceId')
-            ) {
-                continue
-            }
-            const value = settings[key]
-            repairSettings[key] = value
-            if (!RepeatedWire.#UNCOMPARED_SETTINGS.has(key)) {
-                inputs.push(key, value)
-            }
-        }
+        const inputs = [...context]
+        const repairSettings = RepeatedWire.#selectSettings(kind, settings, inputs)
         const kinds = (state.repeatedWires ??= new Map())
         let records = kinds.get(kind)?.get(edges[0])
         for (const record of records ?? []) {
@@ -629,6 +612,57 @@ export class RepeatedWire {
             }
         }
         return result
+    }
+
+    /**
+     * Lists the settings on which a repair of transferred wires depends. Nothing changes the edges and the healed tolerances any more
+     * once the topology is complete, so that equal lists then stand for equal repairs.
+     * @param {string} kind Name of the repair.
+     * @param {object} surface Transferred support of the wires.
+     * @param {object} settings Settings of the current visit.
+     * @returns {unknown[]|null} Compared names and values, or null when a repair can still depend on something else.
+     */
+    static listCompleteInputs(kind, surface, settings) {
+        if (
+            !StepMeshingScope.hasCompleteTopology() ||
+            settings.activeHealingFaceIds?.size ||
+            !RepeatedWire.#isComparable(surface, settings)
+        ) {
+            return null
+        }
+        const inputs = []
+        RepeatedWire.#selectSettings(kind, settings, inputs)
+        return inputs
+    }
+
+    /**
+     * Copies the settings that a repair receives, and lists those that decide its result.
+     * @param {string} kind Name of the repair.
+     * @param {object} settings Settings of the current visit.
+     * @param {unknown[]} inputs List to which the healing path and the compared names and values are added.
+     * @returns {object} Settings without the fields of later algorithms.
+     */
+    static #selectSettings(kind, settings, inputs) {
+        inputs.push(settings.activeHealingFaceIds && settings.activeHealingFaceIds.size > 0)
+        const repairSettings = {}
+        for (const key of Object.keys(settings)) {
+            // Wire validation receives the rail policy in the periodic repair's context.
+            // A torus never consults that policy, and sets its own face ID before visiting donors.
+            // Neither repair depends on the decision or identity of an enclosing owner.
+            if (
+                RepeatedWire.#FOREIGN_SETTINGS.has(key) ||
+                ((kind === 'periodic' || kind === 'torus') && key === 'includeSingleClosedRail') ||
+                (kind === 'periodic' && key === 'ownerFaceId')
+            ) {
+                continue
+            }
+            const value = settings[key]
+            repairSettings[key] = value
+            if (!RepeatedWire.#UNCOMPARED_SETTINGS.has(key)) {
+                inputs.push(key, value)
+            }
+        }
+        return repairSettings
     }
 
     /**

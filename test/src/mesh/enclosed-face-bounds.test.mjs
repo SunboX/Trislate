@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { LineRevolutionGeometry } from '../../../src/brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { WorkingSurfaceBounds } from '../../../src/mesh/bounds/working.mjs'
+import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { BsplineFaceBounds, SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
+import { resolveTrimmedRuledAnalyticFaceBoundingBox } from '../../../src/mesh/sampler/ruled-surfaces/face-bounds.mjs'
 import { buildConicalTransferFixture } from '../helpers/conical-transfer-fixture.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { PlacedFaces } from '../helpers/placed-faces.mjs'
 import { createRandom } from '../helpers/repeatable-random.mjs'
 import { transferFaces } from '../helpers/transferred-faces.mjs'
+import { WireCombinations } from '../helpers/wire-combinations.mjs'
 
 const identity = [
     [1, 0, 0],
@@ -192,5 +195,15 @@ test('a band on a sphere leaves the exact box of the other faces when it lies in
         // The exact bounds of such a band are not available. A caller then estimates the box from the edges.
         assert.equal(boxes.faces[2], null)
         assert.deepEqual(boxes.shape && { min: boxes.shape.min, max: boxes.shape.max }, isInside ? unite(boxes.faces.slice(0, 2)) : null)
+    }
+})
+
+test('the box of a revolved face with spline edges is not searched with projections that nobody reads', (t) => {
+    const projections = t.mock.method(PcurveApproximation, 'build')
+    for (const support of ['revolved circle', 'revolved diameter circle', 'revolved spline']) {
+        const [{ face, surface }] = transferFaces(WireCombinations.perforate(support, false, { count: 2, sides: 4 }).bytes)
+        assert.equal(surface.type, 'surface_of_revolution')
+        assert.equal(resolveTrimmedRuledAnalyticFaceBoundingBox(face, surface, { modelPrecision: 1e-7, lengthUnitScale: 1 }), null)
+        assert.equal(projections.mock.callCount(), 0, support)
     }
 })

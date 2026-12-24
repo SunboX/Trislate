@@ -411,6 +411,28 @@ export class ValidatedCylinderFace {
     }
 }
 
+const ownerContexts = new WeakMap()
+
+/**
+ * Builds the pcurves of all edges of a cylinder. The edges of one face ask for them one after the other with the same options.
+ * @param {object} face Face whose wires determine the periods and the start of every projection.
+ * @param {object} surface Source cylindrical support.
+ * @param {object} options Transfer units and projection precision of the face.
+ * @returns {object|null} Context of the face. It is kept only while nothing can change the wires any more: before that, a caller can
+ *     replace a support, an edge or a pcurve between two edges.
+ */
+function resolveOwnerContext(face, surface, options) {
+    if (!StepMeshingScope.hasCompleteTopology() || CylinderWirePcurveContext.isWireProjectionTracing()) {
+        return CylinderWirePcurveContext.buildContext(face, surface, options)
+    }
+    let retained = ownerContexts.get(options)
+    if (retained?.face !== face || retained.surface !== surface) {
+        retained = { face, surface, context: CylinderWirePcurveContext.buildContext(face, surface, options) }
+        ownerContexts.set(options, retained)
+    }
+    return retained.context
+}
+
 /**
  * Measures a cylinder's actual generated spline pcurve instead of a fresh nearest projection.
  * Edge validation retains the deviation of that stored representation. Evaluating a
@@ -432,9 +454,7 @@ export function resolveCylinderOwnerTolerance(edge, surface, options = {}) {
         if (workingTolerance !== null) {
             return workingTolerance / scale
         }
-        // Only the validated private transfer above owns a reusable distance. A
-        // caller may change either support, the wire order or a pcurve between reads.
-        const context = CylinderWirePcurveContext.buildContext(face, surface, options)
+        const context = resolveOwnerContext(face, surface, options)
         const entry = context?.entries.find((candidate) =>
             candidate.edge === edge || StoredPcurveOwner.orientedEdgeOccurrencesMatch(candidate.edge, edge))
         if (entry) {

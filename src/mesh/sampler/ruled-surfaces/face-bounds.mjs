@@ -125,6 +125,9 @@ export function resolveTrimmedRuledAnalyticFaceBoundingBox(face, surface, option
     if (revolution) {
         return revolution
     }
+    if (surface.type !== 'cylinder' && surface.type !== 'cone') {
+        return null
+    }
     const bounds = resolveTrimmedRuledAnalyticFaceBoundingUvs(face, surface, options)
     if (!bounds) {
         return null
@@ -133,11 +136,8 @@ export function resolveTrimmedRuledAnalyticFaceBoundingBox(face, surface, option
     if (surface.type === 'cylinder') {
         return CylinderSupportBounds.resolveCylinderRangeSupportBounds(surface, uvMin, uvMax)
     }
-    if (surface.type === 'cone') {
-        const workingScale = options.workingLengthScale ?? options.lengthUnitScale ?? 1
-        return resolveConicalRangeSupportBounds(surface, uvMin, uvMax, workingScale)
-    }
-    return null
+    const workingScale = options.workingLengthScale ?? options.lengthUnitScale ?? 1
+    return resolveConicalRangeSupportBounds(surface, uvMin, uvMax, workingScale)
 }
 
 /**

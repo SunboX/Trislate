@@ -205,6 +205,47 @@ export class TorusFacePcurveContext {
     static #PARAMETRIC_COINCIDENCE_TOLERANCE = 1e-9
 
     /**
+     * Pcurves of the faces whose topology is complete, by the ordered wires of the face.
+     * @type {WeakMap<object[][], {surface: object, inputs: unknown[], pcurves: Map<object, object>}>}
+     */
+    static #ownerPcurves = new WeakMap()
+
+    /**
+     * Finds the pcurve of one shared edge. The edges of a face ask for them one after the other.
+     * @param {object} owner Physical edge incidence with the ordered wires of its face.
+     * @param {object} settings Transfer units and projection precision, including `workingUnitScale`.
+     * @returns {object|undefined} Retained pcurve, or undefined when the face has a curve that cannot be projected.
+     */
+    static resolveOwnerPcurve(owner, settings) {
+        const { edge, surface, faceBoundEdges } = owner
+        const inputs = RepeatedWire.listCompleteInputs('torus', surface, settings)
+        const stored = inputs && TorusFacePcurveContext.#ownerPcurves.get(faceBoundEdges)
+        if (
+            stored?.surface === surface &&
+            stored.inputs.length === inputs.length &&
+            stored.inputs.every((value, index) => Object.is(value, inputs[index]))
+        ) {
+            return stored.pcurves.get(edge)
+        }
+        const face = {
+            id: owner.faceId,
+            sameSense: owner.faceSameSense,
+            bounds: faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
+        }
+        const pcurves = new Map()
+        for (const entry of TorusFacePcurveContext.buildFacePcurveContext(face, surface, settings)?.entries ?? []) {
+            // The first occurrence of an edge determines its pcurve.
+            if (!pcurves.has(entry.edge)) {
+                pcurves.set(entry.edge, entry.pcurve)
+            }
+        }
+        if (inputs) {
+            TorusFacePcurveContext.#ownerPcurves.set(faceBoundEdges, { surface, inputs, pcurves })
+        }
+        return pcurves.get(edge)
+    }
+
+    /**
      * Builds retained owner pcurves before any edge tessellation or surface meshing.
      *
      * Pcurve construction projects in forward working-wire order with its preceding curve's two-endpoint

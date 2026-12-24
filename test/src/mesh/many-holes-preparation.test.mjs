@@ -12,6 +12,7 @@ import {
     resolveCylinderWirePcurveBoundingUvs
 } from '../../../src/mesh/sampler/cylinder/boundary-pcurves.mjs'
 import { CylinderWirePcurveContext } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
+import { TorusFacePcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { PerforatedTube } from '../helpers/perforated-tube.mjs'
 import { transferFaces } from '../helpers/transferred-faces.mjs'
@@ -130,5 +131,46 @@ test('all wires of a cylinder are bounded with one pass over its edges', (t) => 
         )
         assert.equal(passes.mock.callCount(), 1 + face.bounds.length)
         assert.ok(bounds.every((points) => points?.length >= 4))
+    })
+})
+
+test('the parameter curves of a torus are kept for its other edges only after the repair', (t) => {
+    withPerforatedFace('torus', 13, ({ face, surface, settings }) => {
+        const passes = t.mock.method(TorusFacePcurveContext, 'buildFacePcurveContext')
+        const faceBoundEdges = face.bounds.map((bound) => bound.edges)
+        const edges = faceBoundEdges.flat()
+        const options = { ...settings, workingUnitScale: 1 }
+        /**
+         * Finds the curve of an edge.
+         * @param {object} edge Edge of the face.
+         * @param {object} [changes={}] Other settings.
+         * @returns {object} Parameter curve.
+         */
+        const resolve = (edge, changes = {}) => {
+            const owner = {
+                edge,
+                surface,
+                faceBoundEdges,
+                faceId: face.id,
+                faceSameSense: face.sameSense,
+                faceBoundSameSenses: face.bounds.map((bound) => bound.sameSense)
+            }
+            return TorusFacePcurveContext.resolveOwnerPcurve(owner, { ...options, ...changes })
+        }
+        const early = edges.map((edge) => resolve(edge))
+        assert.ok(early.every(Boolean))
+        assert.equal(passes.mock.callCount(), edges.length)
+        StepMeshingScope.completeTopology()
+        assert.deepEqual(
+            edges.map((edge) => resolve(edge)),
+            early
+        )
+        assert.equal(passes.mock.callCount(), edges.length + 1)
+        // Another precision can give other curves. They replace the stored ones.
+        const other = edges.map((edge) => resolve(edge, { modelPrecision: 1e-5 }))
+        assert.ok(other.every(Boolean))
+        assert.equal(passes.mock.callCount(), edges.length + 2)
+        assert.deepEqual(resolve(edges[0]), early[0])
+        assert.equal(passes.mock.callCount(), edges.length + 3)
     })
 })

@@ -153,16 +153,9 @@ export class TorusBsplineOwners {
         if (!owner.faceBoundEdges?.length) {
             return null
         }
-        const face = {
-            id: owner.faceId,
-            sameSense: owner.faceSameSense,
-            bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
-        }
         const scale = Number(settings.workingLengthScale ?? settings.lengthUnitScale ?? 1)
         const local = resolveFaceRepairSettings(owner, settings)
-        const context = TorusFacePcurveContext.buildFacePcurveContext(face, owner.surface, { ...local, workingUnitScale: scale })
-        const entry = context?.entries.find((candidate) => candidate.edge === owner.edge)
-        return buildRetainedPcurveEvaluation(entry?.pcurve)
+        return buildRetainedPcurveEvaluation(TorusFacePcurveContext.resolveOwnerPcurve(owner, { ...local, workingUnitScale: scale }))
     }
 
     /**

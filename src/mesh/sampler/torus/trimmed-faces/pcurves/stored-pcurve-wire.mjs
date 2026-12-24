@@ -86,6 +86,10 @@ export class TorusStoredWire {
             return null
         }
         const natural = resolveToroidalNaturalBoundary(face, context)
+        if (natural?.isBlocked) {
+            // The rectangle of the torus would divide a hole. The general mesher cuts the surface from hole to hole instead.
+            return null
+        }
         if (natural) {
             for (const [index, wire] of context.wires.entries()) {
                 for (const chain of wire.chains) {

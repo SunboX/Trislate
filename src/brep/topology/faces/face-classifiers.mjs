@@ -3,6 +3,7 @@ import { PlanarClassifierGeometry, PlanarCircleGeometry, planarCircularExtrema }
 import { BsplineCurve } from '../../surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { intersectPlanarLineBspline } from '../../planar/healing/edge-intersections.mjs'
 import { tracePlanarBsplineExtrema } from '../../planar/geometry/bspline-bounds.mjs'
+import { StepEdgeParameters } from '../../transfer/edge-parameter.mjs'
 
 const groupSize = 16
 
@@ -515,6 +516,47 @@ export function classifyLineFace(point, edges) {
     return hadRay ? lastState : 0
 }
 
+// Larger than every distance at which the search for intersections and extrema accepts a point.
+const LINE_MARGIN = 1e-4
+const RELATIVE_SPEED_TOLERANCE = 1e-6
+
+/**
+ * Tests whether a spline stays away from the whole line of a ray. Neither an intersection nor a point of the curve at the start of
+ * the ray exists then.
+ * @param {{degree: number, knotVector: number[], controlPoints: number[][]}} curve Polynomial B-spline in the parameter plane.
+ * @param {number[]} point Start of the ray.
+ * @param {number} dx First component of the normalized direction.
+ * @param {number} dy Second component of the normalized direction.
+ * @returns {boolean} Whether all control points lie on one side of the line, and the curve has a tangent everywhere. A curve that
+ *     stops needs the complete search, which gives up there.
+ */
+function runsBesideLine(curve, point, dx, dy) {
+    const { controlPoints, knotVector, degree } = curve
+    const [startX, startY] = controlPoints[0]
+    const side = Math.sign((startX - point[0]) * dy - (startY - point[1]) * dx)
+    if (!controlPoints.every(([x, y]) => side * ((x - point[0]) * dy - (y - point[1]) * dx) > LINE_MARGIN)) {
+        return false
+    }
+    const maximum = StepEdgeParameters.resolveBsplineCurveMaximumDerivativeBound(curve)
+    const [endX, endY] = controlPoints.at(-1)
+    const chord = Math.hypot(endX - startX, endY - startY)
+    // The derivative is a mean of these differences. Its part along the chord is at least the smallest one.
+    const limit = RELATIVE_SPEED_TOLERANCE * maximum * chord
+    return (
+        limit > 0 &&
+        limit < Infinity &&
+        controlPoints.every(([x, y], index) => {
+            const span = knotVector[index + degree] - knotVector[index]
+            const [previousX, previousY] = controlPoints[Math.max(index - 1, 0)]
+            return (
+                index === 0 ||
+                span === 0 ||
+                (degree * ((x - previousX) * (endX - startX) + (y - previousY) * (endY - startY))) / span > limit
+            )
+        })
+    )
+}
+
 /**
  * Applies face boundary traversal and 2D point classifier for supported lines, circles and polynomial spline pcurves.
  * The bounded intersector retains tangent transitions, overlap intervals and endpoint flags.
@@ -687,6 +729,8 @@ export function classifyCurvedFace(point, edges) {
                     hits = [...result.points, ...result.segments.map((segment) => segment.first)].map(({parameters, transitions}) =>
                         [parameters[0], parameters[1], transitions[0][0], transitions[1][0], transitions[0][1], transitions[1][1], transitions[0][3]]
                     )
+                } else if (runsBesideLine(edge.pc, point, dx, dy)) {
+                    continue
                 } else {
                     const extrema = tracePlanarBsplineExtrema(edge.pc, point, edge.range)
                     if (extrema === null) {

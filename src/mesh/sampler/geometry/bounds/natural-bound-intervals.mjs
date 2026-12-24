@@ -5,7 +5,8 @@
  * @param {number[][]} naturalBounds Natural U/V support bounds.
  * @param {number[][][]} wireBounds Stored pcurve hulls, in original wire order.
  * @param {boolean[]} periodicAxes Whether each support axis is closed.
- * @returns {{bounds:number[][],wireShifts:number[][]}|null} Natural rectangle and coefficient translations.
+ * @returns {{bounds:number[][],wireShifts:number[][],isBlocked:boolean}|null} Natural rectangle, coefficient translations and
+ *     whether the wires leave no free interval on an axis, so that the rectangle divides at least one of them.
  */
 export function resolveNaturalBoundIntervals(naturalBounds, wireBounds, periodicAxes) {
     if (
@@ -40,7 +41,7 @@ export function resolveNaturalBoundIntervals(naturalBounds, wireBounds, periodic
                 : 0
         )
     )
-    return { bounds, wireShifts }
+    return { bounds, wireShifts, isBlocked: free.some((intervals) => intervals.length === 0) }
 }
 
 /**
