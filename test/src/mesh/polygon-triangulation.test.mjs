@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PolygonTriangulation } from '../../../src/mesh/sampler/general/polygon-triangulation.mjs'
+import { RegionMesh } from '../../../src/mesh/sampler/general/face-mesher.mjs'
+import { NodePairs, PolygonTriangulation } from '../../../src/mesh/sampler/general/polygon-triangulation.mjs'
+import { SurfaceChart } from '../../../src/mesh/sampler/general/surface-chart.mjs'
+import { createRandom } from '../helpers/repeatable-random.mjs'
 
 /**
  * Computes the signed area of a polygon.
@@ -29,6 +32,21 @@ function rectangle(x, y, width, height) {
         [x + width, y + height],
         [x, y + height]
     ]
+}
+
+/**
+ * Writes a regular polygon.
+ * @param {number} x First coordinate of the center.
+ * @param {number} y Second coordinate of the center.
+ * @param {number} radius Distance of the corners from the center.
+ * @param {number} count Number of corners.
+ * @returns {number[][]} Counterclockwise corners.
+ */
+function round(x, y, radius, count) {
+    return Array.from({ length: count }, (_, index) => {
+        const angle = (2 * Math.PI * index) / count
+        return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+    })
 }
 
 /**
@@ -77,6 +95,11 @@ test('polygons with several nodes on one straight side are divided', () => {
 
 test('a spiral and a comb are divided', () => {
     const turns = Array.from({ length: 80 }, (unused, index) => (index * Math.PI) / 10)
+    /**
+     * Builds one side of the spiral.
+     * @param {number} offset Distance from the inner side.
+     * @returns {number[][]} Points from the center outwards.
+     */
     const arm = (offset) => turns.map((angle) => [(1 + offset + angle / 4) * Math.cos(angle), (1 + offset + angle / 4) * Math.sin(angle)])
     check([...arm(0.6), ...arm(0).toReversed()], [], 'spiral')
     const teeth = Array.from({ length: 9 }, (unused, index) => [
@@ -88,10 +111,22 @@ test('a spiral and a comb are divided', () => {
 
 test('random star polygons with holes are divided', () => {
     let seed = 1
+    /**
+     * Returns the next number of a repeatable sequence.
+     * @returns {number} Number between 0 and 1.
+     */
     const random = () => {
         seed = (seed * 16807) % 2147483647
         return seed / 2147483647
     }
+    /**
+     * Builds a polygon whose corners have random distances from its center.
+     * @param {number} x Center along U.
+     * @param {number} y Center along V.
+     * @param {number} size Largest distance of a corner.
+     * @param {number} count Number of corners.
+     * @returns {number[][]} Counterclockwise corners.
+     */
     const star = (x, y, size, count) =>
         Array.from({ length: count }, (unused, index) => {
             const angle = (2 * Math.PI * index) / count
@@ -106,5 +141,130 @@ test('random star polygons with holes are divided', () => {
             [0, 1.6]
         ].map(([x, y]) => star(x, y, 1, 3 + Math.floor(9 * random())).toReversed())
         check(outer, holes, `round ${round}`)
+    }
+})
+
+test('wires with thousands of corners are divided', () => {
+    const random = createRandom(3)
+    const count = 4000
+    const outer = Array.from({ length: count }, (_, index) => {
+        const angle = (2 * Math.PI * index) / count
+        const radius = 10 + 2 * Math.sin(9 * angle) + 0.02 * random()
+        return [radius * Math.cos(angle), radius * Math.sin(angle)]
+    })
+    const holes = [-3, 0, 3].flatMap((x) => [-3, 0, 3].map((y) => round(x, y, 1.2, 300).toReversed()))
+    check(outer, holes, 'wave with nine holes')
+})
+
+test('chains of holes that meet at their corners are cut out together', () => {
+    const random = createRandom(9)
+    for (const [chains, length] of [
+        [1, 2],
+        [2, 7],
+        [5, 40]
+    ]) {
+        // Each hole of a chain starts at the last corner of the previous one. The file can list them in any order.
+        const holes = Array.from({ length: chains * length }, (_, index) => [Math.floor(index / length), index % length])
+            .map(([chain, index]) => ({ hole: rectangle(index + 3 * chain, index, 1, 1).toReversed(), place: random() }))
+            .toSorted((first, second) => first.place - second.place)
+            .map(({ hole }) => hole)
+        const plate = rectangle(-1, -1, length + 3 * chains, length + 2)
+        const points = []
+        const [outer, ...inner] = [plate, ...holes].map((polygon) => polygon.map((point) => points.push(point) - 1))
+        const triangles = new PolygonTriangulation(points).triangulate(outer, inner)
+        const areas = triangles.map((triangle) => measure(triangle.map((node) => points[node])))
+        assert.ok(Math.min(...areas) >= 0, `${chains} chains of ${length}: ${Math.min(...areas)}`)
+        const covered = areas.reduce((sum, area) => sum + area, 0)
+        assert.ok(Math.abs(covered - (measure(plate) - holes.length)) < 1e-6, `${chains} chains of ${length}: ${covered}`)
+        // A chain needs one bridge to the outline and none between its holes.
+        assert.equal(triangles.length, points.length + 2 * chains - 2)
+    }
+})
+
+test('numbers of node pairs are found after many additions and removals', () => {
+    const random = createRandom(4)
+    const pairs = new NodePairs(2)
+    const expected = new Map()
+    for (let step = 0; step < 60_000; step += 1) {
+        // The first half fills the table, the second half empties it again.
+        const [first, second] = [Math.floor(90 * random()), Math.floor(90_000 * random()) % 97]
+        const key = `${first},${second}`
+        if (random() < (step < 30_000 ? 0.7 : 0.3)) {
+            pairs.set(first, second, step)
+            expected.set(key, step)
+        } else {
+            pairs.delete(first, second)
+            expected.delete(key)
+        }
+        assert.equal(pairs.get(first, second), expected.get(key) ?? -1)
+    }
+    for (let first = 0; first < 90; first += 1) {
+        for (let second = 0; second < 97; second += 1) {
+            assert.equal(pairs.get(first, second), expected.get(`${first},${second}`) ?? -1, `${first}, ${second}`)
+        }
+    }
+})
+
+test('a refined region is a closed Delaunay mesh between its wires', () => {
+    const sphere = { type: 'sphere', origin: [1, 2, 3], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 10 }
+    const chart = new SurfaceChart(sphere, 1e-6)
+    /**
+     * Places a wire on the sphere.
+     * @param {number[][]} polygon Longitudes and latitudes.
+     * @returns {{uv: number[], position: number[]}[]} Nodes.
+     */
+    const place = (polygon) => polygon.map((uv) => ({ uv, position: chart.evaluate(uv).position }))
+    for (const [deflection, sidesOfHole, fewest] of [
+        [0.05, 10, 100],
+        [0.0005, 100, 10_000]
+    ]) {
+        const holes = [
+            [0.5, 0.2],
+            [1.4, -0.3],
+            [2.1, 0.5]
+        ].map(([u, v]) => place(round(u, v, 0.2, sidesOfHole).toReversed()))
+        const outer = place(round(1.3, 0.1, 1.3, 6 * sidesOfHole))
+        const limits = { deflection, drift: Infinity, angle: 0.3, minimumSize: 0.1 * deflection }
+        const mesh = new RegionMesh({ outer, holes }, chart, limits)
+        mesh.refine()
+        const { nodes, indices, boundaryNodeCount } = mesh
+        const label = `${indices.length / 3} triangles with ${deflection}`
+        assert.ok(mesh.isSimple && indices.length / 3 > fewest, label)
+        assert.equal(indices.length / 3, 2 * nodes.length - boundaryNodeCount + 2 * holes.length - 2, label)
+        const apexes = new Map()
+        for (let corner = 0; corner < indices.length; corner += 1) {
+            const start = corner - (corner % 3)
+            const [first, second, apex] = [0, 1, 2].map((step) => indices[start + ((corner + step) % 3)])
+            assert.ok(!apexes.has(`${first},${second}`), label)
+            apexes.set(`${first},${second}`, { first, second, apex })
+        }
+        let sides = 0
+        // The mesh compares distances of the surface, not of the parameters.
+        const step = Math.ceil(outer.length / 32)
+        const scale = chart.measureScale(outer.filter((node, index) => index % step === 0).map((node) => node.uv))
+        /**
+         * Measures the angle opposite to an edge.
+         * @param {{first: number, second: number, apex: number}} edge Edge with the opposite corner of its triangle.
+         * @returns {number} Angle in radians.
+         */
+        const angleOpposite = ({ first, second, apex }) => {
+            const [from, to] = [first, second].map((node) => {
+                return nodes[node].uv.map((value, axis) => (value - nodes[apex].uv[axis]) * scale[axis])
+            })
+            return Math.atan2(from[0] * to[1] - from[1] * to[0], from[0] * to[0] + from[1] * to[1])
+        }
+        for (const edge of apexes.values()) {
+            const opposite = apexes.get(`${edge.second},${edge.first}`)
+            if (!opposite) {
+                sides += 1
+                assert.ok(Math.max(edge.first, edge.second) < boundaryNodeCount, label)
+                continue
+            }
+            assert.ok(angleOpposite(edge) + angleOpposite(opposite) < Math.PI + 1e-6, label)
+        }
+        assert.equal(sides, boundaryNodeCount, label)
+        for (const { position, uv } of nodes) {
+            assert.deepEqual(position, chart.evaluate(uv).position)
+        }
     }
 })

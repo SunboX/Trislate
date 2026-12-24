@@ -22,7 +22,60 @@ import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
 import { SphericalCircleProjection } from './patches/boundaries/circle-transfer.mjs'
 
 const analyticTolerances = new WeakMap()
-const contexts = new WeakMap()
+/**
+ * Pcurves of the spherical faces by the scale and the precisions of their transfer.
+ * @type {WeakMap<object, Map<string, SphericalOwner|null>>}
+ */
+const sphericalOwners = new WeakMap()
+
+/** Holds the pcurves of all edges of one spherical face for the measurements of its single edges. */
+class SphericalOwner {
+    /** @type {Map<object, object[]>} Entries of the transfer context for every edge occurrence. */
+    #entries
+    #workingSurface
+    /** @type {number|null} U of the seam that a missing seam repair adds, or null when no single wire runs around the axis. */
+    #seam
+
+    /**
+     * Prepares a face.
+     * @param {object} face Transferred face and wires.
+     * @param {{entries: object[], workingSurface: object}} context Pcurves of all its edges in working units.
+     */
+    constructor(face, { entries, workingSurface }) {
+        this.#workingSurface = workingSurface
+        this.#entries = Map.groupBy(entries, (entry) => entry.edge)
+        const bounds = new Map(face.bounds.flatMap((bound) => (bound.edges ?? []).map((edge) => [edge, bound])))
+        const openWires = [...Map.groupBy(entries, (entry) => bounds.get(entry.edge)).values()].filter((wire) => {
+            const winding = wire.reduce((sum, entry) => sum + entry.samples.at(-1).uv[0] - entry.samples[0].uv[0], 0)
+            return Math.abs(Math.abs(winding) - 2 * Math.PI) < 0.2 * Math.PI
+        })
+        this.#seam = openWires.length === 1 ? SphericalPoleSeam.resolvePoleSeamAnchor(openWires[0].at(-1).samples.at(-1).uv[0]) : null
+    }
+
+    /**
+     * Measures how far the stored pcurves of an edge deviate from its curve. The seam divides them first.
+     * @param {object} edge Edge occurrence of the face.
+     * @returns {number|null} Largest deviation in working units, or null for an unknown edge or a curve that cannot be measured.
+     */
+    measure(edge) {
+        let tolerance = null
+        for (const entry of this.#entries.get(edge) ?? []) {
+            const cuts =
+                this.#seam === null ? [] : CylinderSplineCuts.resolvePeriodicPcurveCutParameters(entry.pcurve, entry.domain, this.#seam)
+            const parameters = [entry.domain[0], ...NumericOrder.ascending(cuts), entry.domain[1]]
+            for (let index = 1; index < parameters.length; index += 1) {
+                const measured = measureSharedParameterPcurveTolerance(entry.workingCurve, this.#workingSurface, entry.pcurve, {
+                    domain: [parameters[index - 1], parameters[index]]
+                })
+                if (measured === null) {
+                    return null
+                }
+                tolerance = Math.max(tolerance ?? 0, measured)
+            }
+        }
+        return tolerance
+    }
+}
 
 /**
  * Measures stored spherical pcurves over each retained circular or shell assembly interval.
@@ -47,43 +100,17 @@ export function resolveSphericalOwnerTolerance(edge, surface, options) {
     }
     const scale = Number(options.workingLengthScale ?? options.lengthUnitScale) || 1
     const key = `${scale}|${options.modelPrecision}|${options.repairPrecision}`
-    let cache = contexts.get(face)
+    let cache = sphericalOwners.get(face)
     if (!cache) {
         cache = new Map()
-        contexts.set(face, cache)
+        sphericalOwners.set(face, cache)
     }
     if (!cache.has(key)) {
-        cache.set(key, CylinderWirePcurveContext.buildContext(face, surface, options))
+        const context = CylinderWirePcurveContext.buildContext(face, surface, options)
+        cache.set(key, context && new SphericalOwner(face, context))
     }
-    const context = cache.get(key)
-    if (!context) {
-        return null
-    }
-    const openWires = face.bounds.map((bound) => {
-        const entries = context.entries.filter((entry) => bound.edges.includes(entry.edge))
-        const winding = entries.reduce((sum, entry) => sum + entry.samples.at(-1).uv[0] - entry.samples[0].uv[0], 0)
-        return { entries, winding }
-    }).filter((wire) => Math.abs(Math.abs(wire.winding) - 2 * Math.PI) < 0.2 * Math.PI)
-    const seam = openWires.length === 1 ? SphericalPoleSeam.resolvePoleSeamAnchor(openWires[0].entries.at(-1).samples.at(-1).uv[0]) : null
-    let tolerance = 0
-    const entries = context.entries.filter((entry) => entry.edge === edge)
-    if (!entries.length) {
-        return null
-    }
-    for (const entry of entries) {
-        const cuts = seam === null ? [] : CylinderSplineCuts.resolvePeriodicPcurveCutParameters(entry.pcurve, entry.domain, seam)
-        const parameters = [entry.domain[0], ...NumericOrder.ascending(cuts), entry.domain[1]]
-        for (let index = 1; index < parameters.length; index += 1) {
-            const measured = measureSharedParameterPcurveTolerance(entry.workingCurve, context.workingSurface, entry.pcurve, {
-                domain: [parameters[index - 1], parameters[index]]
-            })
-            if (measured === null) {
-                return null
-            }
-            tolerance = Math.max(tolerance, measured)
-        }
-    }
-    return tolerance / scale
+    const tolerance = cache.get(key)?.measure(edge) ?? null
+    return tolerance === null ? null : tolerance / scale
 }
 
 /**

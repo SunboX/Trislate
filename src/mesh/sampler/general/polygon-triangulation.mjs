@@ -2,6 +2,9 @@ import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 
 const GRID_CELLS = 2 ** 25
 const CORNERS_PER_CELL = 4
+// First node of a free place in a table of node pairs.
+const FREE = -1
+const PAIR_SIZE = 3
 
 /**
  * Triangulates a polygon with holes by ear clipping.
@@ -161,19 +164,23 @@ export class PolygonTriangulation {
         const [holeX, holeY] = points[node]
         let nearest = -Infinity
         let bridge = -1
-        for (const [index, first] of polygon.entries()) {
-            const last = polygon[(index + 1) % polygon.length]
-            const [firstX, firstY] = points[first]
-            const [lastX, lastY] = points[last]
+        // Every hole visits the whole polygon, so both loops read the coordinates directly.
+        for (let index = 0; index < polygon.length; index += 1) {
+            const next = index + 1 === polygon.length ? 0 : index + 1
+            const first = points[polygon[index]]
+            const last = points[polygon[next]]
+            const firstY = first[1]
+            const lastY = last[1]
             // The left border of a counterclockwise polygon runs downwards.
             if (firstY < holeY || lastY > holeY || firstY === lastY) {
                 continue
             }
+            const firstX = first[0]
+            const lastX = last[0]
             const x = firstX + ((holeY - firstY) * (lastX - firstX)) / (lastY - firstY)
             if (x > holeX || x < nearest) {
                 continue
             }
-            const next = (index + 1) % polygon.length
             // A corner on the ray is visible itself. Bridges can run through it, so its angle has to be open towards the hole.
             const corner = firstY === holeY ? index : lastY === holeY ? next : -1
             if (corner >= 0 ? this.#opensTowards(polygon, corner, node) : x > nearest) {
@@ -190,14 +197,11 @@ export class PolygonTriangulation {
         const isAbove = end[1] > holeY
         const triangle = isAbove ? [points[node], end, meeting] : [points[node], meeting, end]
         let best = Infinity
-        for (const [index, other] of polygon.entries()) {
-            const [x, y] = points[other]
-            if (
-                x > holeX ||
-                x < end[0] ||
-                (x === end[0] && y === end[1]) ||
-                !PolygonTriangulation.#isInside(points[other], triangle, true)
-            ) {
+        for (let index = 0; index < polygon.length; index += 1) {
+            const other = points[polygon[index]]
+            const x = other[0]
+            const y = other[1]
+            if (x > holeX || x < end[0] || (x === end[0] && y === end[1]) || !PolygonTriangulation.#isInside(other, triangle, true)) {
                 continue
             }
             const slope = Math.abs(y - holeY) / (holeX - x)
@@ -396,5 +400,157 @@ class CornerGrid {
      */
     #cellAt(value) {
         return Math.min(Math.floor((value * this.#size) / GRID_CELLS), this.#size - 1)
+    }
+}
+
+/**
+ * Keeps a number for each pair of nodes.
+ *
+ * As the key of a `Map`, a pair would exceed the 31 bits of a small integer, and larger keys take several times longer. This table has
+ * open addressing in one typed array instead: a pair lies at the place that its hash value names or at the next free one.
+ */
+export class NodePairs {
+    /** @type {Int32Array} First node, second node and number of every place. A free place has no first node. */
+    #entries
+    /** @type {number} Number of places less one. The number of places is a power of two. */
+    #mask
+    #shift
+    #count = 0
+
+    /**
+     * Creates an empty table.
+     * @param {number} expected Number of pairs that will probably be added. The table grows when there are more.
+     */
+    constructor(expected) {
+        this.#allocate(Math.ceil(Math.log2(2 * expected + 8)))
+    }
+
+    /**
+     * Reads the number of a pair.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @returns {number} Stored number, or a negative one for an unknown pair.
+     */
+    get(first, second) {
+        const place = this.#find(first, second)
+        return this.#entries[place] === FREE ? -1 : this.#entries[place + 2]
+    }
+
+    /**
+     * Stores the number of a pair.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @param {number} value Number from 0.
+     * @returns {void}
+     */
+    set(first, second, value) {
+        let place = this.#find(first, second)
+        if (this.#entries[place] === FREE) {
+            if (2 * this.#count > this.#mask) {
+                this.#grow()
+                place = this.#find(first, second)
+            }
+            this.#count += 1
+            this.#entries[place] = first
+            this.#entries[place + 1] = second
+        }
+        this.#entries[place + 2] = value
+    }
+
+    /**
+     * Removes a pair.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @returns {void}
+     */
+    delete(first, second) {
+        const entries = this.#entries
+        let free = this.#find(first, second)
+        if (entries[free] === FREE) {
+            return
+        }
+        this.#count -= 1
+        // A search ends at a free place, so a later pair moves there unless its search begins behind it.
+        for (let place = this.#next(free); entries[place] !== FREE; place = this.#next(place)) {
+            const home = this.#home(entries[place], entries[place + 1])
+            if (free <= place ? home <= free || home > place : home <= free && home > place) {
+                this.#move(entries, place, free)
+                free = place
+            }
+        }
+        entries[free] = FREE
+    }
+
+    /**
+     * Searches a pair.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @returns {number} Offset of the pair, or of the free place where it belongs.
+     */
+    #find(first, second) {
+        const entries = this.#entries
+        let place = this.#home(first, second)
+        while (entries[place] !== FREE && (entries[place] !== first || entries[place + 1] !== second)) {
+            place = this.#next(place)
+        }
+        return place
+    }
+
+    /**
+     * Returns the place at which the search for a pair begins.
+     * @param {number} first Node index.
+     * @param {number} second Node index.
+     * @returns {number} Offset of the place.
+     */
+    #home(first, second) {
+        // The upper bits of a product depend on all bits of both factors.
+        return PAIR_SIZE * (Math.imul(Math.imul(first, 0x9e3779b1) + second, 0x85ebca6b) >>> this.#shift)
+    }
+
+    /**
+     * Returns the following place. The first one follows the last one.
+     * @param {number} place Offset of a place.
+     * @returns {number} Offset of the next place.
+     */
+    #next(place) {
+        return place === PAIR_SIZE * this.#mask ? 0 : place + PAIR_SIZE
+    }
+
+    /**
+     * Copies a pair and its number to a free place.
+     * @param {Int32Array} source Table with the pair.
+     * @param {number} from Its offset there.
+     * @param {number} to Offset of the free place in the current table.
+     * @returns {void}
+     */
+    #move(source, from, to) {
+        this.#entries[to] = source[from]
+        this.#entries[to + 1] = source[from + 1]
+        this.#entries[to + 2] = source[from + 2]
+    }
+
+    /**
+     * Creates free places.
+     * @param {number} bits Number of bits of the last place.
+     * @returns {void}
+     */
+    #allocate(bits) {
+        this.#mask = 2 ** bits - 1
+        this.#shift = 32 - bits
+        this.#entries = new Int32Array(PAIR_SIZE * 2 ** bits).fill(FREE)
+    }
+
+    /**
+     * Doubles the number of places.
+     * @returns {void}
+     */
+    #grow() {
+        const entries = this.#entries
+        this.#allocate(33 - this.#shift)
+        for (let place = 0; place < entries.length; place += PAIR_SIZE) {
+            if (entries[place] !== FREE) {
+                this.#move(entries, place, this.#find(entries[place], entries[place + 1]))
+            }
+        }
     }
 }

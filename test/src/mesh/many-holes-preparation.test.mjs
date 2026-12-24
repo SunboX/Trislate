@@ -12,6 +12,7 @@ import {
     resolveCylinderWirePcurveBoundingUvs
 } from '../../../src/mesh/sampler/cylinder/boundary-pcurves.mjs'
 import { CylinderWirePcurveContext } from '../../../src/mesh/sampler/cylinder/wire-pcurve-context.mjs'
+import { resolveSphericalOwnerTolerance } from '../../../src/mesh/sampler/sphere/edge-amplification.mjs'
 import { TorusFacePcurveContext } from '../../../src/mesh/sampler/torus/trimmed-faces/pcurves/face-pcurve-context.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { PerforatedTube } from '../helpers/perforated-tube.mjs'
@@ -145,6 +146,34 @@ test('all wires of a cylinder are bounded with one pass over its edges', (t) => 
         )
         assert.equal(passes.mock.callCount(), 1 + face.bounds.length)
         assert.ok(bounds.every((points) => points?.length >= 4))
+    })
+})
+
+test('the wires of a sphere are read once for the tolerances of all its edges', () => {
+    withPerforatedFace('sphere', 13, ({ face, surface, settings }) => {
+        let reads = 0
+        const bounds = face.bounds.map((bound) => ({
+            ...bound,
+            /**
+             * Counts how often the wire is read.
+             * @returns {object[]} Edges of the wire.
+             */
+            get edges() {
+                reads += 1
+                return bound.edges
+            }
+        }))
+        const options = { ...settings, owningFace: { ...face, bounds } }
+        // The two circles of the sphere need no measurement of a spline.
+        const edges = face.bounds.flatMap((bound) => bound.edges).filter((edge) => edge.curveType !== 'CIRCLE')
+        assert.equal(edges.length, 4 * 13)
+        const [first, ...others] = edges.map((edge) => {
+            const tolerance = resolveSphericalOwnerTolerance(edge, surface, options)
+            assert.ok(tolerance > 0 && tolerance < 1e-3, `${tolerance}`)
+            return reads
+        })
+        assert.ok(first <= 4 * face.bounds.length, `${first} reads for ${face.bounds.length} wires`)
+        assert.ok(others.every((count) => count === first))
     })
 })
 
