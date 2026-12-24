@@ -2,6 +2,7 @@ import { PeriodicSeam } from '../../mesh/sampler/periodic/missing-seam.mjs'
 import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
 import { Vector3 } from '../placement/vector3-utils.mjs'
 import { PlanarWireReversal } from '../planar/wires/wire-transfer.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /**
  * Determines whether a nondegenerate edge has only one face occurrence in a shell.
@@ -450,7 +451,7 @@ export function createVoidSolidGroups(item, resolveGroups, hasFreeBoundary, opti
         for (const group of groups) {
             const oriented = { ...group, faces: group.faces.map((face) => (reverse ? { ...face, computedShellReversed: true } : face)) }
             shellGroups.push(oriented)
-            faces.push(...oriented.faces)
+            LongLists.append(faces, oriented.faces)
         }
         if (shell && !orderedFaces.length) {
             emptyShellGroups.push({ item: shell, kind: 'solid', faces: [], emptyShape: true })

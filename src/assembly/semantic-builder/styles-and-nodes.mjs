@@ -2,6 +2,7 @@ import { StepValues } from './shared-utils.mjs'
 import { SemanticColor, SemanticStyle, SemanticNode } from '../document-model.mjs'
 import { StepPlacements } from './placements.mjs'
 import { indexShapeRepresentationLinks } from '../shape-representations.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /** Resolves nested STEP style assignments to colors and representation item styles. */
 class StepStyleResolution {
@@ -608,7 +609,8 @@ export class FreeShapeRoots {
             }
             visitedNodes.add(node)
             FreeShapeRoots.#markReachable(node.representation, links, represented)
-            nodes.push(...(node.children ?? []), node.reference)
+            LongLists.append(nodes, node.children ?? [])
+            nodes.push(node.reference)
         }
 
         // The SDR list retains exchange order even when source labels are out of sequence.

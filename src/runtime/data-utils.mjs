@@ -29,6 +29,23 @@ export class NumberRows {
     }
 }
 
+/** Handles lists whose length follows the size of a model, such as its faces or the nodes of a mesh. */
+export class LongLists {
+    /**
+     * Appends the values of a list one after the other. `push(...values)` would put all of them on the stack at once,
+     * which a list of a hundred thousand faces overflows.
+     * @template T
+     * @param {T[]} target List that receives the values.
+     * @param {Iterable<T>} values Values in their new order.
+     * @returns {void}
+     */
+    static append(target, values) {
+        for (const value of values) {
+            target.push(value)
+        }
+    }
+}
+
 // Numeric words are emitted in a fixed byte order; the scratch never retains caller data.
 // It holds up to four binary64 values so one run of adjacent numbers becomes one string.
 const numberStorage = new DataView(new ArrayBuffer(32))

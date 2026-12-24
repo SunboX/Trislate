@@ -7,6 +7,7 @@ import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
 import { adjustPeriodicParameterRange } from '../../curves/curve-transfer.mjs'
 import { stepIntegerArguments } from '../../../step/parser.mjs'
 import { PcurveWireOrder } from '../../../mesh/sampler/pcurves/wire-order.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Determines each wire’s winding relative to the faces enclosed by the other wires.
@@ -167,7 +168,7 @@ export class BoundedSurfaceTopology {
 
         for (const item of items) {
             if (['GEOMETRIC_SET', 'GEOMETRIC_CURVE_SET'].includes(item?.name)) {
-                faces.push(...BoundedSurfaceTopology.extractFacesFromGeometricSet(item, faceColors, consumedFaceIds, options))
+                LongLists.append(faces, BoundedSurfaceTopology.extractFacesFromGeometricSet(item, faceColors, consumedFaceIds, options))
                 continue
             }
 
@@ -175,7 +176,7 @@ export class BoundedSurfaceTopology {
                 const parents = (item.linkedArgs?.[1] ?? []).flatMap((row) =>
                     Array.isArray(row) ? row.map((patch) => patch?.linkedArgs?.[0]).filter(Boolean) : []
                 )
-                faces.push(...BoundedSurfaceTopology.#extractSurfaceMembers(parents, faceColors, consumedFaceIds, options))
+                LongLists.append(faces, BoundedSurfaceTopology.#extractSurfaceMembers(parents, faceColors, consumedFaceIds, options))
                 continue
             }
 

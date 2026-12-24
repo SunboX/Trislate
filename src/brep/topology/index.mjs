@@ -13,6 +13,7 @@ import { collectShellFaceGroups, createVoidSolidGroups, hasFreeShellBoundary } f
 import { retainPeriodicVertexReplacementRanges } from '../placement/shared-edge-replacements.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
 import { hasInfiniteParameterDomain } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /**
  * Recursively collects all items reachable from a representation through relationship links.
@@ -55,7 +56,7 @@ export function collectRepresentationItems(representation, representationLinks, 
                     (entity) => entity.name === 'SHAPE_DEFINITION_REPRESENTATION' && entity.linkedArgs?.[1] === mapped
                 )
             ) {
-                items.push(...collectRepresentationItems(mapped, representationLinks, visited, stepDocument))
+                LongLists.append(items, collectRepresentationItems(mapped, representationLinks, visited, stepDocument))
             }
         }
     }
@@ -63,7 +64,7 @@ export function collectRepresentationItems(representation, representationLinks, 
         return items
     }
     for (const relatedRepresentation of representationLinks.get(representation.id) ?? []) {
-        items.push(...collectRepresentationItems(relatedRepresentation, representationLinks, visited, stepDocument))
+        LongLists.append(items, collectRepresentationItems(relatedRepresentation, representationLinks, visited, stepDocument))
     }
     return items
 }
@@ -214,9 +215,9 @@ export class PlanarTopology {
                 face.representationId = representationId
                 face.representationPrecision = representationPrecision
             }
-            solidGroups.push(...bucket.solidGroups)
-            shellGroups.push(...bucket.shellGroups)
-            standaloneCandidates.push(...bucket.standaloneFaces)
+            LongLists.append(solidGroups, bucket.solidGroups)
+            LongLists.append(shellGroups, bucket.shellGroups)
+            LongLists.append(standaloneCandidates, bucket.standaloneFaces)
         }
 
         const groups = [...solidGroups, ...shellGroups]
@@ -250,7 +251,7 @@ export class PlanarTopology {
             }
             standaloneGroups.get(representationId).faces.push(face)
         }
-        groups.push(...standaloneGroups.values())
+        LongLists.append(groups, standaloneGroups.values())
 
         return {
             faces: groups.flatMap((group) => group.faces),
@@ -361,7 +362,7 @@ export class PlanarTopology {
                 color: FaceColors.resolveColor(face.id, faceColors)
             }))
             if (!faceOwner) {
-                standaloneFaces.push(...faces)
+                LongLists.append(standaloneFaces, faces)
             } else if (faces.length) {
                 (faceOwner === 'solid' ? solidGroups : shellGroups).push({ item, kind: faceOwner, faces })
             }
@@ -394,7 +395,7 @@ export class PlanarTopology {
                 // Solid repair orients a single closed shell with solid construction from shells.
                 groups[0].computedSolidShell = true
             }
-            solidGroups.push(...groups)
+            LongLists.append(solidGroups, groups)
             return {
                 solidGroups,
                 shellGroups,
@@ -409,7 +410,8 @@ export class PlanarTopology {
                     : PlanarTopology.#isConnectedFaceSetEntity(shell)
                       ? PlanarTopology.#extractPlanarFacesFromFaceSet(shell, faceColors, consumedFaceIds, options)
                       : []
-                shellGroups.push(...PlanarTopology.#createConnectedFaceGroups(shell, 'shell', faces, options, item.name === 'SHELL_BASED_SURFACE_MODEL' ? shell : null))
+                const owner = item.name === 'SHELL_BASED_SURFACE_MODEL' ? shell : null
+                LongLists.append(shellGroups, PlanarTopology.#createConnectedFaceGroups(shell, 'shell', faces, options, owner))
             }
             return {
                 solidGroups,
@@ -420,7 +422,7 @@ export class PlanarTopology {
 
         if (PlanarTopology.#isShellEntity(item)) {
             const faces = PlanarTopology.#extractPlanarFacesFromShell(item, faceColors, consumedFaceIds, options)
-            shellGroups.push(...PlanarTopology.#createConnectedFaceGroups(item, 'shell', faces, options, item))
+            LongLists.append(shellGroups, PlanarTopology.#createConnectedFaceGroups(item, 'shell', faces, options, item))
             return {
                 solidGroups,
                 shellGroups,
@@ -430,7 +432,7 @@ export class PlanarTopology {
 
         if (PlanarTopology.#isConnectedFaceSetEntity(item)) {
             const faces = PlanarTopology.#extractPlanarFacesFromFaceSet(item, faceColors, consumedFaceIds, options)
-            shellGroups.push(...PlanarTopology.#createConnectedFaceGroups(item, 'shell', faces, options, item))
+            LongLists.append(shellGroups, PlanarTopology.#createConnectedFaceGroups(item, 'shell', faces, options, item))
             return {
                 solidGroups,
                 shellGroups,
@@ -579,7 +581,7 @@ export class PlanarTopology {
             }
 
             if (PlanarTopology.#isShellEntity(face)) {
-                faces.push(...PlanarTopology.#extractPlanarFacesFromShell(face, faceColors, consumedFaceIds, options))
+                LongLists.append(faces, PlanarTopology.#extractPlanarFacesFromShell(face, faceColors, consumedFaceIds, options))
                 continue
             }
 

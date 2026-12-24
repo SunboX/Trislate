@@ -541,11 +541,7 @@ export class StepMeshBuilder {
      * @private
      */
     static #collectTopologyFaces(topologyCache) {
-        const faces = []
-        for (const topology of topologyCache.values()) {
-            faces.push(...(topology?.faces ?? []))
-        }
-        return faces
+        return [...topologyCache.values()].flatMap((topology) => topology?.faces ?? [])
     }
 
     /**

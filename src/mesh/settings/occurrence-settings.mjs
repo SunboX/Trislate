@@ -6,6 +6,7 @@ import { SurfaceSampler } from '../sampler/core.mjs'
 import { MeshingBounds } from '../sampler/geometry/bounds/bounds.mjs'
 import { MeshPlacement, PlacedBounds } from '../placement/placement-utils.mjs'
 import { resolveFirstPlacedSharedEdgePointOverrides, unplacedEdgePolygonFaces } from './placed-shared-edge-settings.mjs'
+import { LongLists } from '../../runtime/data-utils.mjs'
 
 /** Resolves placement-specific meshing budgets and settings for an occurrence. */
 export class OccurrenceMeshingSettings {
@@ -542,7 +543,7 @@ export class OccurrenceMeshingSettings {
         OccurrenceMeshingSettings.#visitMeshingScopeNode(scope, root, AffineTransform.identity(), AffineTransform.identity(), topologyCache, representationLinks, new Set(), options)
 
         for (const geometryId of scope.geometryIds) {
-            scope.faces.push(...(topologyCache.get(geometryId)?.faces ?? []))
+            LongLists.append(scope.faces, topologyCache.get(geometryId)?.faces ?? [])
         }
         if (!scope.workingBoundsSupported) {
             scope.storedWorkingBox = null

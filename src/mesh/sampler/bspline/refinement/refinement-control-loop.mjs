@@ -9,6 +9,7 @@ import { ScaledConstraintTriangulation } from './scaled-constrained-triangulatio
 import { BsplineRefinementCandidates } from './candidate-collection.mjs'
 import { DomainLoopClassifier } from './candidate-walk.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Tracks below-threshold centers by their ordered nodes in one registered Delaunay graph. */
 class SettledElementNodes {
@@ -569,7 +570,7 @@ function refineFace(surface, boundaryUvs, initialInteriorUvs, settings, options,
             triangulationMode === 'bowyer_watson' &&
             (controlConstraintMode === 'lawson' || controlConstraintMode === 'replay')
         ) {
-            interiorUvs.push(...selectedCandidates)
+            LongLists.append(interiorUvs, selectedCandidates)
             triangulation = ScaledConstraintTriangulation.triangulateScaledConstrainedPolygon(
                 boundaryUvs,
                 interiorUvs,
@@ -629,10 +630,10 @@ function refineFace(surface, boundaryUvs, initialInteriorUvs, settings, options,
             if (!registeredNodeIndices && insertedTriangulation.insertedUvs.length === 0) {
                 break
             }
-            interiorUvs.push(...insertedTriangulation.insertedUvs)
+            LongLists.append(interiorUvs, insertedTriangulation.insertedUvs)
             triangulation = insertedTriangulation
         } else {
-            interiorUvs.push(...replayAcceptedCandidates)
+            LongLists.append(interiorUvs, replayAcceptedCandidates)
             triangulation = ScaledConstraintTriangulation.triangulateScaledConstrainedPolygon(
                 boundaryUvs,
                 interiorUvs,

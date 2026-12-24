@@ -269,7 +269,7 @@ export class StepUnits {
             return null
         }
 
-        return Math.min(...precisions)
+        return precisions.reduce((finest, precision) => Math.min(finest, precision))
     }
 
     /**

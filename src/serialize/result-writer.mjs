@@ -3,6 +3,7 @@ import { StepPlacements } from '../assembly/semantic-builder/placements.mjs'
 import { MeshPlacement } from '../mesh/placement/placement-utils.mjs'
 import { isDirectRenderableRepresentationItem } from '../brep/topology/index.mjs'
 import { enumerateUnlabelledCompoundMeshes, cloneMeshesWithTransform } from './triangulation-export.mjs'
+import { LongLists } from '../runtime/data-utils.mjs'
 
 /** Emits the complete public import hierarchy and mesh payload. */
 export class ImportResultWriter {
@@ -115,13 +116,13 @@ export class ImportResultWriter {
                         representationChildIds.add(group.sourceRepresentationId)
                     }
                 }
-                children.push(...ImportResultWriter.#appendDirectMeshGroups(state, assemblyMeshGroups))
+                LongLists.append(children, ImportResultWriter.#appendDirectMeshGroups(state, assemblyMeshGroups))
                 meshIndices.length = 0
             } else {
                 ImportResultWriter.#appendMeshesForNode(state, meshes, meshIndices)
             }
         } else if (directMeshChildren.length > 0) {
-            children.push(...directMeshChildren)
+            LongLists.append(children, directMeshChildren)
             meshIndices.length = 0
         }
         ImportResultWriter.#appendEmptyRepresentationChildren(node, children, transferredMeshes, representationChildIds)
@@ -802,7 +803,10 @@ export class ImportResultWriter {
                 : null
             const childMeshes = cloneMeshesWithTransform(meshLookup.get(child.id) ?? [], parentMatrix, options, parentTransform)
             if (childMeshes.length > 0) {
-                meshes.push(...ImportResultWriter.#normalizeReferencedMeshNames(child.reference, childMeshes, useReferenceAutoNames))
+                LongLists.append(
+                    meshes,
+                    ImportResultWriter.#normalizeReferencedMeshNames(child.reference, childMeshes, useReferenceAutoNames)
+                )
                 continue
             }
 
@@ -816,7 +820,7 @@ export class ImportResultWriter {
                     occurrenceTransform
                 )
                 if (flattenedChildMeshes.length > 0) {
-                    meshes.push(...flattenedChildMeshes)
+                    LongLists.append(meshes, flattenedChildMeshes)
                     continue
                 }
             }
