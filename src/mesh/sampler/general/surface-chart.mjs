@@ -238,6 +238,21 @@ export class SurfaceChart {
     }
 
     /**
+     * Measures the distance of a place from a chord along the surface. The chord can lie below or above the surface.
+     * @param {import('./types.mjs').SurfacePoint} place Place with the normal of the surface.
+     * @param {number[]} start Start of the chord.
+     * @param {number[]} end End of the chord, which can be its start again.
+     * @returns {number} Distance in the tangent plane of the place.
+     */
+    static distanceAlongSurface({ position, normal }, start, end) {
+        const [foot, head] = [start, end].map((point) => {
+            const height = SurfaceChart.#dot(point, normal) - SurfaceChart.#dot(position, normal)
+            return [point[0] - height * normal[0], point[1] - height * normal[1], point[2] - height * normal[2]]
+        })
+        return SurfaceChart.distanceToSegment(position, foot, head)
+    }
+
+    /**
      * Computes the dot product of two vectors.
      * @param {number[]} first XYZ vector.
      * @param {number[]} second XYZ vector.

@@ -98,6 +98,14 @@ for (const [support, name] of WireCombinations.list().filter(([, wires]) => wire
     })
 }
 
+test('a slot around a closed surface can have many turns', async () => {
+    for (const support of ['sphere', 'torus']) {
+        // The strip between two turns is much longer than wide. Its triangles must not reach over several turns.
+        const triangles = await assertFace(WireCombinations.wind(support, { turns: 60 }), support, fine(0.005))
+        assert.ok(triangles < 50_000, `${support}: ${triangles} triangles`)
+    }
+})
+
 test('a spline around a sphere bounds the part on its material side', async () => {
     const [sphere, latitude] = [3, -0.7]
     const [radius, height] = [sphere * Math.cos(latitude), sphere * Math.sin(latitude)]

@@ -9,7 +9,7 @@ const RELATIVE_MINIMUM_SIZE = 0.1
 const RELATIVE_POINT_TOLERANCE = 1e-3
 const RELATIVE_AREA_TOLERANCE = 0.01
 const RELATIVE_GAP_TOLERANCE = 0.5
-const MAX_NODES = 100_000
+const MAX_INNER_NODES = 1_000_000
 const FLIP_TOLERANCE = 1e-12
 const FOLD_TOLERANCE = 1e-9
 const MAX_FLIPS_PER_EDGE = 64
@@ -273,7 +273,10 @@ export class RegionMesh {
             const values = this.#points.map((point) => point[axis])
             return values.reduce((first, second) => Math.max(first, second)) - values.reduce((first, second) => Math.min(first, second))
         })
-        this.#span = Math.max(...extents)
+        // A region can wind around the surface many times. Its triangles are still not larger than the surface.
+        this.#span = Math.max(
+            ...extents.map((extent, axis) => Math.min(extent, (this.#chart.periods[axis] ?? Infinity) * this.#scale[axis]))
+        )
         return enclosed > FLAT_TOLERANCE * this.#span ** 2 && Math.abs(covered - enclosed) <= COVER_TOLERANCE * extents[0] * extents[1]
     }
 
@@ -285,7 +288,8 @@ export class RegionMesh {
         // Every division appends the numbers of the triangles that it changes, and this loop reaches them as well.
         this.#changed = Array.from({ length: this.#corners.length / 3 }, (unused, index) => index)
         for (const index of this.#changed) {
-            if (this.#nodes.length >= MAX_NODES) {
+            // Every division makes edges or triangles smaller until they are fine enough. The limit only protects the memory.
+            if (this.#nodes.length >= this.boundaryNodeCount + MAX_INNER_NODES) {
                 return
             }
             if (this.#isSettled[index]) {
@@ -471,13 +475,26 @@ export class RegionMesh {
      * @returns {import('./types.mjs').SurfacePoint|null} Surface point at the center when it is needed, otherwise null.
      */
     #findMissingCenter(index) {
-        const [first, second, third] = [0, 1, 2].map((corner) => this.#surfacePoints[this.#corners[3 * index + corner]])
-        const height = Math.min(
-            SurfaceChart.distanceToSegment(first.position, second.position, third.position),
-            SurfaceChart.distanceToSegment(second.position, third.position, first.position),
-            SurfaceChart.distanceToSegment(third.position, first.position, second.position)
+        const corners = this.#corners.slice(3 * index, 3 * index + 3)
+        const [start, side, apex] = corners.map((node) => this.#points[node])
+        const longest = Math.max(
+            Math.hypot(side[0] - start[0], side[1] - start[1]),
+            Math.hypot(apex[0] - side[0], apex[1] - side[1]),
+            Math.hypot(start[0] - apex[0], start[1] - apex[1])
         )
-        // Beside a coarse side of a wire, only the height of the triangle becomes smaller with every division.
+        const doubleArea = (side[0] - start[0]) * (apex[1] - start[1]) - (side[1] - start[1]) * (apex[0] - start[0])
+        // Three nodes on a line of the parameter plane have no place for another one between them.
+        if (doubleArea <= RELATIVE_MINIMUM_SPAN * this.#span * longest) {
+            return null
+        }
+        const [first, second, third] = corners.map((node) => this.#surfacePoints[node])
+        // Beside a coarse side of a wire, only the height of the triangle becomes smaller with every division. It is measured along the
+        // surface, because the side stays below or above it.
+        const height = Math.min(
+            SurfaceChart.distanceAlongSurface(first, second.position, third.position),
+            SurfaceChart.distanceAlongSurface(second, third.position, first.position),
+            SurfaceChart.distanceAlongSurface(third, first.position, second.position)
+        )
         if (height <= this.#limits.deflection) {
             return null
         }

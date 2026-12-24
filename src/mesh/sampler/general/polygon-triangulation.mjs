@@ -2,6 +2,14 @@ import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 
 const GRID_CELLS = 2 ** 25
 const CORNERS_PER_CELL = 4
+// Steps between the smallest and the largest circle that a queue of ears tells apart, with two steps for a doubled radius.
+const CIRCLE_STEPS = 2 ** 12
+const MAX_TURNS = 2 ** 36
+// Ratings of a corner, from the best one to the worst.
+const CLEAR = 0
+const TOUCHED = 1
+const FLAT = 2
+const BLOCKED = 3
 // First node of a free place in a table of node pairs.
 const FREE = -1
 const PAIR_SIZE = 3
@@ -14,6 +22,7 @@ const PAIR_SIZE = 3
  */
 export class PolygonTriangulation {
     #points
+    #plane
 
     /**
      * Prepares a triangulation. The points move to an integer grid, on which every area is exact. Holes in one row differ by rounding
@@ -21,6 +30,7 @@ export class PolygonTriangulation {
      * @param {number[][]} points Plane coordinates of all nodes.
      */
     constructor(points) {
+        this.#plane = points
         const ranges = [0, 1].map((axis) => {
             const values = points.map((point) => point[axis])
             const minimum = values.reduce((first, second) => Math.min(first, second), Infinity)
@@ -274,33 +284,70 @@ export class PolygonTriangulation {
         const next = Array.from({ length: count }, (unused, index) => (index + 1) % count)
         const previous = Array.from({ length: count }, (unused, index) => (index + count - 1) % count)
         const corners = new CornerGrid(polygon.map((node) => this.#points[node]))
+        const queue = new EarQueue(count)
+        /** @type {Map<number, number[]>} Corners whose triangles contain another one, by this other corner. */
+        const waiting = new Map()
+        /**
+         * Adds a corner to the queue, or gives it another place there.
+         * @param {number} corner Position in the polygon.
+         * @param {number} rating Rating of the corner. A new one counts as clear until its turn comes.
+         * @returns {void}
+         */
+        const enqueue = (corner, rating) => {
+            const circle = rating < FLAT ? this.#rankCircle(polygon[previous[corner]], polygon[corner], polygon[next[corner]]) : 0
+            queue.add(corner, rating, circle)
+        }
+        for (let corner = 0; corner < count; corner += 1) {
+            enqueue(corner, CLEAR)
+        }
         const triangles = []
-        let corner = 0
-        let checked = 0
-        // Every level accepts worse corners. A wire whose sides cross has no valid corner left at some point.
-        let level = 0
-        for (let remaining = count; remaining > 2;) {
+        while (triangles.length < count - 2) {
+            const { corner, rating: assumed } = queue.take()
             const [before, after] = [previous[corner], next[corner]]
-            if (corners.isEar(before, corner, after, level)) {
-                triangles.push([polygon[before], polygon[corner], polygon[after]])
-                corners.remove(corner)
-                next[before] = after
-                previous[after] = before
-                remaining -= 1
-                checked = 0
-                level = 0
-                // Leaving out one corner avoids a fan of narrow triangles.
-                corner = next[after]
-                continue
+            if (assumed === CLEAR) {
+                // A wire whose sides cross has no valid corner left at some point. Then a worse one has to do.
+                const { rating, obstacle } = corners.rate(before, corner, after)
+                if (obstacle >= 0) {
+                    const others = waiting.get(obstacle)
+                    if (others) {
+                        others.push(corner)
+                    } else {
+                        waiting.set(obstacle, [corner])
+                    }
+                }
+                if (rating !== CLEAR) {
+                    enqueue(corner, rating)
+                    continue
+                }
             }
-            corner = after
-            checked += 1
-            if (checked === remaining) {
-                checked = 0
-                level += 1
+            triangles.push([polygon[before], polygon[corner], polygon[after]])
+            corners.remove(corner)
+            next[before] = after
+            previous[after] = before
+            const freed = waiting.get(corner) ?? []
+            for (const changed of [before, after, ...freed.filter((other) => !corners.isRemoved(other))]) {
+                enqueue(changed, CLEAR)
             }
         }
         return triangles.filter(([first, second, third]) => first !== second && second !== third && third !== first)
+    }
+
+    /**
+     * Ranks a triangle by the circle through its corners.
+     * @param {number} first Node index of a corner.
+     * @param {number} second Node index of the next corner.
+     * @param {number} third Node index of the last corner.
+     * @returns {number} Step of the radius, which is the highest one for corners on a line.
+     */
+    #rankCircle(first, second, third) {
+        const [[ax, ay], [bx, by], [cx, cy]] = [this.#plane[first], this.#plane[second], this.#plane[third]]
+        const doubleArea = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+        if (doubleArea === 0) {
+            return CIRCLE_STEPS - 1
+        }
+        const product = Math.hypot(bx - ax, by - ay) * Math.hypot(cx - bx, cy - by) * Math.hypot(ax - cx, ay - cy)
+        const step = Math.floor(2 * Math.log2(product / (2 * doubleArea))) + CIRCLE_STEPS / 2
+        return Math.min(Math.max(step, 0), CIRCLE_STEPS - 1)
     }
 
     /**
@@ -501,17 +548,23 @@ class CornerGrid {
     }
 
     /**
-     * Tests whether a corner can be cut off.
+     * Tells whether a corner was cut off.
+     * @param {number} corner Position in the polygon.
+     * @returns {boolean} Whether it has been removed.
+     */
+    isRemoved(corner) {
+        return this.#isRemoved[corner] === 1
+    }
+
+    /**
+     * Rates how well a corner can be cut off.
      * @param {number} before Position of the previous corner.
      * @param {number} corner Position of the tested corner.
      * @param {number} after Position of the following corner.
-     * @param {number} level 0 for a clear corner, 1 when other nodes can lie on its border, 2 for a corner without area, 3 for any corner.
-     * @returns {boolean} Whether the triangle lies inside the remaining polygon.
+     * @returns {{rating: number, obstacle: number}} CLEAR when the triangle lies inside the remaining polygon, TOUCHED when other corners
+     *     lie on its border, FLAT for a corner without area, otherwise BLOCKED. The obstacle is a corner that spoils the rating, or -1.
      */
-    isEar(before, corner, after, level) {
-        if (level >= 3) {
-            return true
-        }
+    rate(before, corner, after) {
         const [ax, ay, bx, by, cx, cy] = [
             this.#x[before],
             this.#y[before],
@@ -521,11 +574,10 @@ class CornerGrid {
             this.#y[after]
         ]
         const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-        if (level === 2 ? area < 0 : area <= 0) {
-            return false
+        if (area <= 0) {
+            return { rating: area === 0 ? FLAT : BLOCKED, obstacle: -1 }
         }
-        // All areas are whole numbers. A corner is inside when none of them is below this limit.
-        const limit = level === 0 ? 0 : 1
+        let touching = -1
         const [firstColumn, lastColumn] = [this.#cellAt(Math.min(ax, bx, cx)), this.#cellAt(Math.max(ax, bx, cx))]
         const [firstRow, lastRow] = [this.#cellAt(Math.min(ay, by, cy)), this.#cellAt(Math.max(ay, by, cy))]
         for (let row = firstRow; row <= lastRow; row += 1) {
@@ -533,19 +585,29 @@ class CornerGrid {
             for (let index = this.#starts[row * this.#size + firstColumn]; index < end; index += 1) {
                 const other = this.#corners[index]
                 const [x, y] = [this.#x[other], this.#y[other]]
+                // All areas are whole numbers. The smallest one is 0 on the border and positive inside.
+                const share = Math.min(
+                    (bx - ax) * (y - ay) - (by - ay) * (x - ax),
+                    (cx - bx) * (y - by) - (cy - by) * (x - bx),
+                    (ax - cx) * (y - cy) - (ay - cy) * (x - cx)
+                )
                 if (
-                    this.#isRemoved[other] === 0 &&
-                    (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= limit &&
-                    (cx - bx) * (y - by) - (cy - by) * (x - bx) >= limit &&
-                    (ax - cx) * (y - cy) - (ay - cy) * (x - cx) >= limit &&
+                    share < 0 ||
+                    this.#isRemoved[other] === 1 ||
                     // Several corners can lie at the same place where the polygon touches itself.
-                    !((x === ax && y === ay) || (x === bx && y === by) || (x === cx && y === cy))
+                    (x === ax && y === ay) ||
+                    (x === bx && y === by) ||
+                    (x === cx && y === cy)
                 ) {
-                    return false
+                    continue
                 }
+                if (share > 0) {
+                    return { rating: BLOCKED, obstacle: other }
+                }
+                touching = other
             }
         }
-        return true
+        return { rating: touching < 0 ? CLEAR : TOUCHED, obstacle: touching }
     }
 
     /**
@@ -555,6 +617,96 @@ class CornerGrid {
      */
     #cellAt(value) {
         return Math.min(Math.floor((value * this.#size) / GRID_CELLS), this.#size - 1)
+    }
+}
+
+/**
+ * Decides which corner of a polygon is cut off next.
+ *
+ * Among corners of the same rating, the one whose triangle has the smallest circle around it comes first, as in a Delaunay mesh. Cutting
+ * the flat corners of a long side early would leave fans of narrow triangles. Corners with circles of about the same size take turns.
+ */
+class EarQueue {
+    /** @type {number[]} Binary heap. Every entry combines the rank of a corner with the turn at which it was added. */
+    #heap = []
+    /** @type {number[]} Corner of every turn. */
+    #corners = []
+    /** @type {Float64Array} Latest turn of every corner. An entry with another turn is out of date. */
+    #turns
+    #ratings
+
+    /**
+     * Creates an empty queue.
+     * @param {number} count Number of corners.
+     */
+    constructor(count) {
+        this.#turns = new Float64Array(count)
+        this.#ratings = new Uint8Array(count)
+    }
+
+    /**
+     * Adds a corner. An earlier entry of the same corner does not count any longer.
+     * @param {number} corner Position in the polygon.
+     * @param {number} rating Rating, which decides first.
+     * @param {number} circle Step of the radius of its circle.
+     * @returns {void}
+     */
+    add(corner, rating, circle) {
+        const turn = this.#corners.push(corner) - 1
+        this.#turns[corner] = turn
+        this.#ratings[corner] = rating
+        const entry = (rating * CIRCLE_STEPS + circle) * MAX_TURNS + turn
+        const heap = this.#heap
+        let place = heap.push(entry) - 1
+        while (place > 0) {
+            const parent = (place - 1) >>> 1
+            if (heap[parent] <= entry) {
+                break
+            }
+            heap[place] = heap[parent]
+            place = parent
+        }
+        heap[place] = entry
+    }
+
+    /**
+     * Takes out the first corner. At least one has to be in the queue.
+     * @returns {{corner: number, rating: number}} Position in the polygon and the rating with which it was added.
+     */
+    take() {
+        while (true) {
+            const turn = this.#removeFirst() % MAX_TURNS
+            const corner = this.#corners[turn]
+            if (this.#turns[corner] === turn) {
+                return { corner, rating: this.#ratings[corner] }
+            }
+        }
+    }
+
+    /**
+     * Removes the smallest entry of the heap.
+     * @returns {number} Its value.
+     */
+    #removeFirst() {
+        const heap = this.#heap
+        const first = heap[0]
+        const entry = heap.pop()
+        let place = 0
+        while (2 * place + 1 < heap.length) {
+            let child = 2 * place + 1
+            if (child + 1 < heap.length && heap[child + 1] < heap[child]) {
+                child += 1
+            }
+            if (heap[child] >= entry) {
+                break
+            }
+            heap[place] = heap[child]
+            place = child
+        }
+        if (heap.length > 0) {
+            heap[place] = entry
+        }
+        return first
     }
 }
 

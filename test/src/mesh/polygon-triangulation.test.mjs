@@ -156,6 +156,22 @@ test('wires with thousands of corners are divided', () => {
     check(outer, holes, 'wave with nine holes')
 })
 
+test('a long strip is divided into triangles of even shape', () => {
+    const length = 500
+    const lower = Array.from({ length }, (_, index) => [index, 0])
+    const upper = Array.from({ length }, (_, index) => [index + 0.4, 1]).toReversed()
+    const points = [...lower, ...upper]
+    const triangles = new PolygonTriangulation(points).triangulate([...points.keys()], [])
+    assert.equal(triangles.length, points.length - 2)
+    for (const triangle of triangles) {
+        const sides = triangle.map((node, corner) => {
+            const [from, to] = [points[node], points[triangle[(corner + 1) % 3]]]
+            return Math.hypot(to[0] - from[0], to[1] - from[1])
+        })
+        assert.ok(Math.max(...sides) < 2.5, `Triangle ${triangle} with the sides ${sides}`)
+    }
+})
+
 test('chains of holes that meet at their corners are cut out together', () => {
     const random = createRandom(9)
     for (const [chains, length] of [
@@ -357,4 +373,22 @@ test('a refined region is a closed Delaunay mesh between its wires', () => {
             assert.deepEqual(position, chart.evaluate(uv).position)
         }
     }
+})
+
+test('a border with very many nodes leaves the inside as fine as any other', () => {
+    const sphere = { type: 'sphere', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 10 }
+    const chart = new SurfaceChart(sphere, 1e-6)
+    const outer = round(1, 0, 0.5, 101_000).map(([u, v], index) => {
+        // A smooth line of so many nodes takes much longer, because nearly all of them lie on one circle.
+        const uv = [u + 0.005 * Math.sin(7 * index), v]
+        return { uv, position: chart.evaluate(uv).position }
+    })
+    const mesh = new RegionMesh({ outer, holes: [] }, chart, { deflection: 0.05, drift: Infinity, angle: 0.3, minimumSize: 0.005 })
+    mesh.refine()
+    const inner = mesh.nodes.slice(mesh.boundaryNodeCount)
+    assert.equal(mesh.boundaryNodeCount, outer.length)
+    assert.ok(
+        inner.some(({ uv }) => Math.hypot(uv[0] - 1, uv[1]) < 0.2),
+        `${inner.length} nodes inside`
+    )
 })
