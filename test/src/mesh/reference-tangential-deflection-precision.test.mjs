@@ -16,7 +16,8 @@ test('curve refinement retains reference precise deflection floors and every int
     let timer
     try {
         const actual = await new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(new Error('Reference curve-refinement replay exceeded its external deadline')), 10000)
+            // Only an endless walk reaches the deadline, also on a slow machine.
+            timer = setTimeout(() => reject(new Error('Reference curve-refinement replay exceeded its external deadline')), 60000)
             worker.once('message', resolve)
             worker.once('error', reject)
             worker.once('exit', (code) => {

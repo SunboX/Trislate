@@ -1,5 +1,7 @@
 import { buildCircleSelector } from '../helpers/circle-selector.mjs'
+import { countReads } from '../helpers/counted-reads.mjs'
 import { BoundaryConstraintEdges } from '../../../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs'
+import { CircleCellMap } from '../../../src/mesh/sampler/bspline/polygons/circle-cells.mjs'
 import { ReplayInteriorInsertion } from '../../../src/mesh/sampler/bspline/polygons/interior-insertion.mjs'
 import { BsplineRefinementCandidates } from '../../../src/mesh/sampler/bspline/refinement/candidate-collection.mjs'
 import { ReplayTriangles } from '../../../src/mesh/sampler/bspline/polygons/cavity-state.mjs'
@@ -158,26 +160,31 @@ test('reference circle selector clones isolate later cell and circle mutations',
     assert.ok(selector.circles.get(2).radius < 0)
 })
 
-test('reference circle selector retains newest-first selection without quadratic cell insertion', () => {
+test('reference circle selector retains newest-first selection without quadratic cell insertion', (t) => {
     const positions = [
         [0, 0],
         [1, 0],
         [0, 1]
     ]
-    const triangleCount = 40000
+    const triangleCount = 2000
     const triangles = Array.from({ length: triangleCount }, (_, index) => ({
         id: index + 1,
         nodes: [0, 1, 2]
     }))
 
-    const startedAt = performance.now()
+    const counter = { reads: 0 }
+    const { setAt } = CircleCellMap.prototype
+    t.mock.method(CircleCellMap.prototype, 'setAt', function (u, v, list) {
+        return setAt.call(this, u, v, countReads(list, counter))
+    })
+
     const selector = buildCircleSelector(positions, triangles, [1, 1])
-    const elapsedMs = performance.now() - startedAt
+    const { reads } = counter
     const selectedTriangleIds = selector.selectTriangleIds([0.25, 0.25])
 
     assert.equal(selectedTriangleIds[0], triangleCount)
     assert.equal(selectedTriangleIds.at(-1), 1)
-    assert.ok(elapsedMs < 250, `Expected linear circle-cell insertion, received ${elapsedMs.toFixed(1)} ms`)
+    assert.ok(reads < 20 * triangleCount, `Expected a few reads of the cells for each circle, received ${reads / triangleCount}`)
 })
 
 test('reference replay triangle circles use addTriangle creation node order', () => {

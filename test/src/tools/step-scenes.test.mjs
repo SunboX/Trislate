@@ -8,6 +8,30 @@ import { buildStepScenes } from '../../../tools/generate-step-scenes.mjs'
 
 const models = new URL('../../testfiles/', import.meta.url)
 
+/** Numbers of a STEP or VRML file, without the digits of names and entity references such as `#12`. */
+const numberPattern = /(?<![\w#.])-?\d+(?:\.\d*)?(?:e[-+]?\d+)?/gi
+
+/**
+ * Compares a stored scene with the one its builder writes on this machine.
+ *
+ * Processors round the last digit of a sine or cosine differently, and the builders write all digits. So numbers may
+ * differ by a rounding error. Everything else has to be the same.
+ *
+ * @param {string} stored Text of the stored file.
+ * @param {string} built Text from the builder.
+ * @param {string} fileName File name for the message.
+ * @returns {void}
+ */
+function assertSameScene(stored, built, fileName) {
+    assert.equal(built.replace(numberPattern, '0'), stored.replace(numberPattern, '0'), fileName)
+    const storedNumbers = stored.match(numberPattern)
+    for (const [index, number] of built.match(numberPattern).entries()) {
+        const expected = Number(storedNumbers[index])
+        const difference = Math.abs(Number(number) - expected)
+        assert.ok(difference <= 1e-12 * Math.max(1, Math.abs(expected)), `${fileName}: ${number} instead of ${storedNumbers[index]}`)
+    }
+}
+
 test('the gallery manifest contains exactly the reproducible STEP and VRML scenes', async () => {
     const step = buildStepScenes()
     const vrml = buildVrmlScenes()
@@ -34,7 +58,7 @@ test('the gallery manifest contains exactly the reproducible STEP and VRML scene
             assert.equal(model.path, `./${folder}/${encodeURIComponent(model.fileName)}`)
             const stored = await readFile(ModelCorpus.resolve(model.path))
             assert.equal(stored.length, model.sizeBytes)
-            assert.ok(stored.equals(Buffer.from(scenes.get(model.fileName))), model.fileName)
+            assertSameScene(stored.toString(), Buffer.from(scenes.get(model.fileName)).toString(), model.fileName)
         }
     }
 })
