@@ -77,6 +77,7 @@ export class BoundaryConstraintEdges {
         }
         const slits = new Set()
         const outline = frontier.filter(([first, last]) => counts.get(BoundaryConstraintEdges.edgeKey(first, last)) === 1)
+        const corners = new Set(outline.flat())
         let isWithin = false
         let end = -1
         for (const [first, last] of frontier) {
@@ -84,8 +85,8 @@ export class BoundaryConstraintEdges {
             if (counts.get(key) === 1) {
                 continue
             }
-            // Successive repeated links lie on the same side of the outline.
-            if (first !== end) {
+            // Successive repeated links lie on the same side of the outline until they reach one of its corners.
+            if (first !== end || corners.has(first)) {
                 isWithin = BoundaryConstraintEdges.#isEnclosed(boundaryUvs[first], boundaryUvs[last], boundaryUvs, outline)
             }
             end = last

@@ -181,6 +181,96 @@ test('chains of holes that meet at their corners are cut out together', () => {
     }
 })
 
+/**
+ * Triangulates polygons that can visit a node several times.
+ * @param {number[][]} points Points of all nodes.
+ * @param {number[]} outer Nodes of the outer polygon.
+ * @param {number[][]} holes Nodes of the holes.
+ * @returns {{area: number, smallest: number, sides: Set<string>}} Sum of the signed triangle areas, the smallest one of them, and the
+ *     directed sides of all triangles.
+ */
+function cover(points, outer, holes) {
+    const triangles = new PolygonTriangulation(points).triangulate(outer, holes)
+    const areas = triangles.map((triangle) => measure(triangle.map((node) => points[node])))
+    return {
+        area: areas.reduce((sum, area) => sum + area, 0),
+        smallest: Math.min(...areas),
+        sides: new Set(triangles.flatMap(([a, b, c]) => [`${a},${b}`, `${b},${c}`, `${c},${a}`]))
+    }
+}
+
+test('areas that touch at a corner are divided one by one, each with its own holes', () => {
+    const points = [...rectangle(0, 0, 4, 4), ...rectangle(4, 4, 2, 2).slice(1), ...rectangle(1, 1, 1, 1), ...rectangle(4.5, 4.5, 1, 1)]
+    const outer = [0, 1, 2, 4, 5, 6, 2, 3]
+    const holes = [
+        [7, 10, 9, 8],
+        [11, 14, 13, 12]
+    ]
+    for (let turn = 0; turn < outer.length; turn += 1) {
+        const turned = [...outer.slice(turn), ...outer.slice(0, turn)]
+        for (const [cutOut, expected] of [
+            [[], 20],
+            [[holes[1]], 19],
+            [holes, 18]
+        ]) {
+            const { area, smallest, sides } = cover(points, turned, cutOut)
+            assert.equal(area, expected, turned.join())
+            assert.ok(smallest > 0, turned.join())
+            for (const polygon of [outer, ...cutOut]) {
+                assert.ok(
+                    polygon.every((node, index) => sides.has(`${node},${polygon[(index + 1) % polygon.length]}`)),
+                    turned.join()
+                )
+            }
+        }
+    }
+})
+
+test('a line that the outer polygon follows out and back again adds nothing', () => {
+    const points = [...rectangle(0, 0, 4, 4), [2, 0], [2, -3], [3, -4]]
+    for (const line of [
+        [4, 5, 4],
+        [4, 5, 6, 5, 4]
+    ]) {
+        const { area, smallest } = cover(points, [0, ...line, 1, 2, 3], [])
+        assert.equal(area, 16)
+        assert.ok(smallest > 0)
+    }
+})
+
+test('a line to a hole stays an edge of the triangles on both sides', () => {
+    const points = [...rectangle(0, 0, 4, 4), ...rectangle(1, 1, 2, 2)]
+    const { area, smallest, sides } = cover(points, [0, 4, 7, 6, 5, 4, 0, 1, 2, 3], [])
+    assert.equal(area, 12)
+    assert.ok(smallest > 0)
+    assert.ok(sides.has('0,4') && sides.has('4,0'))
+})
+
+test('an area in a hole of another one is divided as well', () => {
+    // The polygon follows the hole and the area in it from their common corner.
+    const points = [...rectangle(0, 0, 6, 6), ...rectangle(1, 1, 4, 4), ...rectangle(1, 1, 2, 2).slice(1), ...rectangle(1.5, 1.5, 1, 1)]
+    const { area, smallest } = cover(points, [0, 4, 7, 6, 5, 4, 8, 9, 10, 4, 0, 1, 2, 3], [[11, 14, 13, 12]])
+    assert.equal(area, 36 - 16 + 4 - 1)
+    assert.ok(smallest > 0)
+})
+
+test('a chain of thousands of areas with holes is divided', () => {
+    const count = 3000
+    const steps = Array.from({ length: count }, (unused, index) => 2 * index)
+    const points = [...steps.map((place) => [place, place]), [2 * count, 2 * count]]
+    const right = steps.map((place) => points.push([place + 2, place]) - 1)
+    const left = steps.map((place) => points.push([place, place + 2]) - 1)
+    const outer = [...right.flatMap((node, index) => [index, node]), ...left.flatMap((node, index) => [node, index + 1]).reverse()]
+    const holes = steps.map((place) =>
+        rectangle(place + 0.5, place + 0.5, 1, 1)
+            .map((point) => points.push(point) - 1)
+            .reverse()
+    )
+    const { area, smallest } = cover(points, outer, holes)
+    assert.ok(Math.abs(area - 3 * count) < 1e-6 * count)
+    assert.ok(smallest > 0)
+})
+
 test('numbers of node pairs are found after many additions and removals', () => {
     const random = createRandom(4)
     const pairs = new NodePairs(2)

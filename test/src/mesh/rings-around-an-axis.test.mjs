@@ -36,6 +36,11 @@ function prepare(file, radius) {
  * @returns {import('../helpers/generated-step-faces.mjs').DirectedEdge} Edge.
  */
 function writeRing(file, evaluate, start, direction) {
+    /**
+     * Evaluates the edge.
+     * @param {number} parameter Angle from its start.
+     * @returns {number[]} XYZ position.
+     */
     const place = (parameter) => evaluate(start + direction * parameter)
     return file.edge(file.interpolated(place, 0, TAU, 64), place(0), place(0))
 }
@@ -101,6 +106,11 @@ test('the parameter curve of a wave around a revolved line follows its edge', ()
         for (const direction of [1, -1]) {
             const file = new GeneratedStepFaces()
             const patch = prepare(file, cone.radius)
+            /**
+             * Evaluates a wave around the surface.
+             * @param {number} angle Angle around the axis.
+             * @returns {number[]} XYZ position.
+             */
             const wave = (angle) => patch.point(angle, 3 + 0.4 * Math.sin(3 * angle))
             file.face(patch.revolution(), [[writeRing(file, wave, start, direction)]])
             const [{ face, surface, settings }] = transferFaces(file.bytes(), fine)
@@ -150,7 +160,17 @@ test('a pierced cone below a wave ends at its tip', async () => {
     for (const start of starts) {
         const file = new GeneratedStepFaces()
         const patch = prepare(file, 0)
+        /**
+         * Evaluates a wave around the surface.
+         * @param {number} angle Angle around the axis.
+         * @returns {number[]} XYZ position.
+         */
         const wave = (angle) => patch.point(angle, height + amplitude * Math.sin(3 * angle))
+        /**
+         * Evaluates the border of the hole.
+         * @param {number} parameter Angle around its center.
+         * @returns {number[]} XYZ position.
+         */
         const loop = (parameter) =>
             patch.point(hole.angle + hole.width * Math.cos(parameter), hole.height + hole.size * Math.sin(parameter))
         file.face(patch.revolution(), [[writeRing(file, wave, start, -1)], [writeRing(file, loop, 0, -1)]])

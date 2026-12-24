@@ -98,6 +98,66 @@ const retracedVariants = {
     'band with a seam and a cut': { width: TAU, end: 0.5, seam: true }
 }
 
+/** @type {Record<string, number[][][]>} Corners of wires that touch themselves or each other, as shares of the width and of the range. */
+const touchingVariants = {
+    'two parts at a corner': [
+        [
+            [0, 0],
+            [0.5, 0],
+            [0.5, 0.5],
+            [1, 0.5],
+            [1, 1],
+            [0.5, 1],
+            [0.5, 0.5],
+            [0, 0.5]
+        ]
+    ],
+    'a narrow part at a corner': [
+        [
+            [0, 0],
+            [0.95, 0],
+            [0.95, 0.5],
+            [1, 0.5],
+            [1, 1],
+            [0.95, 1],
+            [0.95, 0.5],
+            [0, 0.5]
+        ]
+    ],
+    'a hole at a corner of the outline': [
+        [
+            [0, 0],
+            [1, 0],
+            [1, 0.5],
+            [0.5, 0.5],
+            [0.5, 0.25],
+            [0.25, 0.25],
+            [0.25, 0.5],
+            [0.5, 0.5],
+            [0.5, 1],
+            [0, 1]
+        ]
+    ],
+    'two holes at a corner': [
+        [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1]
+        ],
+        [
+            [0.5, 0.5],
+            [0.5, 0.75],
+            [0.75, 0.75],
+            [0.75, 0.5],
+            [0.5, 0.5],
+            [0.5, 0.25],
+            [0.25, 0.25],
+            [0.25, 0.5]
+        ]
+    ]
+}
+
 /** @type {Record<string, (file: GeneratedStepFaces) => Support>} */
 const supports = {
     cylinder: (file) => SupportWriter.cylinder(file, file.add(`CYLINDRICAL_SURFACE('',${file.placement()},${CYLINDER_RADIUS})`)),
@@ -349,6 +409,47 @@ export class WireCombinations {
             area: parts.reduce((sum, { area }) => sum - area, whole.area),
             border: parts.reduce((sum, part) => sum + measureBorder(part, 2), measureBorder(whole, width < TAU ? 2 : 0))
         }
+    }
+
+    /**
+     * Lists all faces with a vertex that a wire passes twice.
+     * @returns {[string, string][]} Name of the surface and name of the wires.
+     */
+    static listTouching() {
+        return Object.keys(supports).flatMap((support) => Object.keys(touchingVariants).map((name) => [support, name]))
+    }
+
+    /**
+     * Writes a face with a wire that passes a vertex twice, so that two parts or two holes of the face touch each other there.
+     * @param {string} support Name of the surface.
+     * @param {string} name Name of the wires.
+     * @param {{turn?: number, sameSense?: boolean}} [options={}] Number of edges by which the start of each wire is moved, and the
+     *     direction of the face against its surface.
+     * @returns {{bytes: Uint8Array, area: number, border: number}} STEP file, area of the face and length of its border.
+     */
+    static touch(support, name, { turn = 0, sameSense = true } = {}) {
+        const file = new GeneratedStepFaces()
+        const { patch, surface, range } = supports[support](file)
+        const [low, high] = range
+        let [area, border] = [0, 0]
+        const wires = touchingVariants[name].map((corners) => {
+            const places = corners.map(([u, v]) => [0.4 + 2 * u, low + (high - low) * v])
+            const wire = places.map(([u, v], index) => {
+                const [nextU, nextV] = places[(index + 1) % places.length]
+                if (u === nextU) {
+                    border += patch.measure([0, 1], [v, nextV]).meridian
+                    return patch.meridian(u, v, nextV)
+                }
+                // The parts below all parallels together give the area between them.
+                const below = patch.measure([u, nextU], [low, v])
+                area -= below.area
+                border += Math.abs(below.parallels[1])
+                return patch.parallel(v, u, nextU)
+            })
+            return [...wire.slice(turn), ...wire.slice(0, turn)]
+        })
+        file.face(surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        return { bytes: file.bytes(), area, border }
     }
 
     /**

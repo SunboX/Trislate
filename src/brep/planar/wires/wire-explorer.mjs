@@ -11,7 +11,6 @@ export class PlanarWireExplorer {
     /**
      * Applies connected wire traversal on a plane, retaining an incomplete traversal.
      * Vertex identities, rather than endpoint proximity, define the outgoing lists.
-     * The initial vertex list is cleared as a whole, even when it branches.
      * @param {object[]} edges Topological edge occurrences with oriented vertex identities.
      * @returns {{edges:object[],complete:boolean,available:boolean}} Visited occurrences and count status.
      */
@@ -71,8 +70,8 @@ export class PlanarWireExplorer {
         if (!first?.length) {
             return { edges: [], complete: false, available: true }
         }
-        let current = first[0]
-        first.length = 0
+        // A wire can return to its first vertex and leave it by another edge, so only the first edge is taken from the list.
+        let current = first.shift()
         const visited = []
         while (current) {
             visited.push(current)

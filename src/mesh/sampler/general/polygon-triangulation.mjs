@@ -37,8 +37,69 @@ export class PolygonTriangulation {
      * @returns {number[][]} Counterclockwise triangles.
      */
     triangulate(outer, holes) {
-        const polygon = this.#mergeHoles(outer, holes)
-        return polygon.length < 3 ? [] : this.#clipEars(polygon)
+        return this.#separateAreas(outer, holes).flatMap((area) => {
+            const polygon = this.#mergeHoles(area.outer, area.holes)
+            return polygon.length < 3 ? [] : this.#clipEars(polygon)
+        })
+    }
+
+    /**
+     * Separates the areas of an outer polygon that touches itself from outside. No ear reaches across the common point of two areas.
+     * @param {number[]} outer Outer polygon. It can also run along a line and back.
+     * @param {number[][]} holes Hole polygons.
+     * @returns {{outer: number[], holes: number[][]}[]} Outer polygon and holes of every area. The given polygons stay together when
+     *     nothing touches a single area from outside, or when one area covers another.
+     */
+    #separateAreas(outer, holes) {
+        const parts = this.#divideAtSharedPoints(outer)
+        if (parts.length < 2) {
+            return [{ outer, holes }]
+        }
+        const loops = parts.map((nodes) => new PolygonLoop(nodes, this.#points))
+        const areas = loops.filter(({ size }) => size > 0).sort((first, second) => first.size - second.size)
+        const gaps = loops.filter(({ size }) => size < 0)
+        // A line to a hole begins at a corner of the area as well, but it lies inside.
+        const isTogether =
+            areas.length < 2
+                ? areas.every((area) => loops.every((loop) => loop === area || !area.touches(loop) || area.encloses(loop)))
+                : areas.some(
+                      (area) => areas.filter((other) => other.encloses(area)).length > gaps.filter((gap) => gap.encloses(area)).length
+                  )
+        if (isTogether) {
+            return [{ outer, holes }]
+        }
+        // A line that the polygon follows in both directions limits nothing and drops out here.
+        const separate = areas.map(({ nodes }) => ({ outer: nodes, holes: [] }))
+        for (const hole of [...gaps, ...holes.map((nodes) => new PolygonLoop(nodes, this.#points))]) {
+            // An area can lie in a hole of a larger one, so the hole belongs to the smallest area around it.
+            separate[areas.findIndex((area) => area.encloses(hole))]?.holes.push(hole.nodes)
+        }
+        return separate
+    }
+
+    /**
+     * Divides a closed polygon wherever it returns to a point.
+     * @param {number[]} polygon Node indexes.
+     * @returns {number[][]} Closed polygons that visit every point once. Together they have the sides of the given one.
+     */
+    #divideAtSharedPoints(polygon) {
+        const loops = []
+        const path = []
+        const positions = new Map()
+        for (const node of polygon) {
+            const key = pointKey(this.#points[node])
+            const start = positions.get(key)
+            if (start === undefined) {
+                positions.set(key, path.push(node) - 1)
+                continue
+            }
+            const loop = [path[start], ...path.splice(start + 1)]
+            for (const passed of loop.slice(1)) {
+                positions.delete(pointKey(this.#points[passed]))
+            }
+            loops.push(loop)
+        }
+        return [...loops, path]
     }
 
     /**
@@ -82,7 +143,7 @@ export class PolygonTriangulation {
         const pending = holes.toReversed()
         while (pending.length > 0) {
             const hole = pending.pop()
-            if (!hole.some((node) => sharedPoints.has(this.#key(node)))) {
+            if (!hole.some((node) => sharedPoints.has(pointKey(this.#points[node])))) {
                 separate.push(hole)
                 continue
             }
@@ -113,7 +174,7 @@ export class PolygonTriangulation {
         const shared = new Set()
         for (const wire of wires) {
             for (const node of wire) {
-                const key = this.#key(node)
+                const key = pointKey(this.#points[node])
                 if ((owners.get(key) ?? wire) !== wire) {
                     shared.add(key)
                 }
@@ -124,25 +185,15 @@ export class PolygonTriangulation {
     }
 
     /**
-     * Returns a number that identifies the grid point of a node.
-     * @param {number} node Node index.
-     * @returns {number} Key that only nodes at the same place share.
-     */
-    #key(node) {
-        const [x, y] = this.#points[node]
-        return x * 2 * GRID_CELLS + y
-    }
-
-    /**
      * Inserts a hole into another wire at a vertex that both share.
      * @param {number[]} wire Outer polygon or other hole.
      * @param {number[]} hole Hole to insert.
      * @returns {number[]|null} Combined wire, or null when the wires do not touch.
      */
     #joinAtVertex(wire, hole) {
-        const positions = new Map(hole.map((node, position) => [this.#key(node), position]))
+        const positions = new Map(hole.map((node, position) => [pointKey(this.#points[node]), position]))
         for (const [index, node] of wire.entries()) {
-            const position = positions.get(this.#key(node))
+            const position = positions.get(pointKey(this.#points[node]))
             if (position !== undefined && this.#opensTowards(wire, index, hole[(position + 1) % hole.length])) {
                 return [...wire.slice(0, index + 1), ...hole.slice(position + 1), ...hole.slice(0, position + 1), ...wire.slice(index + 1)]
             }
@@ -228,7 +279,7 @@ export class PolygonTriangulation {
         let checked = 0
         // Every level accepts worse corners. A wire whose sides cross has no valid corner left at some point.
         let level = 0
-        for (let remaining = count; remaining > 2; ) {
+        for (let remaining = count; remaining > 2;) {
             const [before, after] = [previous[corner], next[corner]]
             if (corners.isEar(before, corner, after, level)) {
                 triangles.push([polygon[before], polygon[corner], polygon[after]])
@@ -293,6 +344,110 @@ export class PolygonTriangulation {
      */
     static #compare(first, second) {
         return first[0] - second[0] || first[1] - second[1]
+    }
+}
+
+/**
+ * Returns a number that identifies a point of the integer grid.
+ * @param {number[]} point Grid point.
+ * @returns {number} Key that only equal points share.
+ */
+function pointKey([x, y]) {
+    return x * 2 * GRID_CELLS + y
+}
+
+/** Closed polygon on the integer grid that visits every point once. It can touch other ones but crosses none of them. */
+class PolygonLoop {
+    #corners
+    #bounds
+    /** @type {Set<number>|null} Keys of the corners, from the first comparison on. */
+    #keys = null
+
+    /**
+     * Measures a polygon.
+     * @param {number[]} nodes Node indexes.
+     * @param {number[][]} points Points of all nodes.
+     */
+    constructor(nodes, points) {
+        /** @type {number[]} Node indexes in the order of the polygon. */
+        this.nodes = nodes
+        this.#corners = nodes.map((node) => points[node])
+        /** @type {number} Signed area, positive for a counterclockwise polygon. */
+        this.size = PlanarGeometry.signedArea2D(this.#corners)
+        this.#bounds = [Infinity, Infinity, -Infinity, -Infinity]
+        for (const [x, y] of this.#corners) {
+            this.#bounds = [
+                Math.min(this.#bounds[0], x),
+                Math.min(this.#bounds[1], y),
+                Math.max(this.#bounds[2], x),
+                Math.max(this.#bounds[3], y)
+            ]
+        }
+    }
+
+    /**
+     * Tests whether another polygon has a corner at a corner of this one.
+     * @param {PolygonLoop} other Other polygon.
+     * @returns {boolean} Whether both have a common point.
+     */
+    touches(other) {
+        return other.#corners.some((corner) => this.#hasCorner(corner))
+    }
+
+    /**
+     * Tests whether another polygon lies inside.
+     * @param {PolygonLoop} inner Other polygon.
+     * @returns {boolean} Whether it is smaller and one of its sides lies in this one.
+     */
+    encloses(inner) {
+        const [left, lower, right, upper] = this.#bounds
+        const [innerLeft, innerLower, innerRight, innerUpper] = inner.#bounds
+        if (
+            Math.abs(this.size) <= Math.abs(inner.size) ||
+            innerLeft < left ||
+            innerLower < lower ||
+            innerRight > right ||
+            innerUpper > upper
+        ) {
+            return false
+        }
+        // A side between two common points can be a common side. The middle of any other side lies clearly inside or outside.
+        const corners = inner.#corners
+        const index = Math.max(
+            corners.findIndex((corner) => !this.#hasCorner(corner)),
+            0
+        )
+        const [start, end] = [corners[index], corners[(index + 1) % corners.length]]
+        return this.#contains(0.5 * (start[0] + end[0]), 0.5 * (start[1] + end[1]))
+    }
+
+    /**
+     * Tests whether a corner lies at a grid point.
+     * @param {number[]} point Grid point.
+     * @returns {boolean} Whether there is such a corner.
+     */
+    #hasCorner(point) {
+        this.#keys ??= new Set(this.#corners.map(pointKey))
+        return this.#keys.has(pointKey(point))
+    }
+
+    /**
+     * Tests whether a point lies inside.
+     * @param {number} x First coordinate.
+     * @param {number} y Second coordinate.
+     * @returns {boolean} Whether a ray to the left crosses an odd number of sides.
+     */
+    #contains(x, y) {
+        let isInside = false
+        let [firstX, firstY] = this.#corners.at(-1)
+        for (const [lastX, lastY] of this.#corners) {
+            if (firstY > y !== lastY > y && firstX + ((y - firstY) * (lastX - firstX)) / (lastY - firstY) < x) {
+                isInside = !isInside
+            }
+            firstX = lastX
+            firstY = lastY
+        }
+        return isInside
     }
 }
 
