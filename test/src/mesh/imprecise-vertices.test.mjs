@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ReadStepFile } from '../../../src/index.mjs'
+import { PlanarGeometry } from '../../../src/mesh/sampler/planar/geometry-utils.mjs'
+import { createMeshClassifier } from '../../../src/mesh/sampler/triangulation/frontier.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
+import { createRandom } from '../helpers/repeatable-random.mjs'
+import { WireCombinations } from '../helpers/wire-combinations.mjs'
 
 const FINE = { linearDeflectionType: 'absolute_value', linearDeflection: 0.01, angularDeflection: 0.15 }
 
@@ -16,6 +20,39 @@ async function measure(bytes, parameters) {
     const result = await ReadStepFile(bytes, parameters)
     assert.ok(result.success)
     return { triangles: result.meshes[0].index.array.length / 3, ...MeshMeasures.ofResult(result) }
+}
+
+/**
+ * Creates positions for vertices beside the ends of their edges.
+ * @param {number} distance Distance in millimetres.
+ * @param {number} seed Seed of the directions.
+ * @returns {(point: number[]) => number[]} Writer for the position of the vertex at the end of an edge.
+ */
+function displaceBy(distance, seed) {
+    const random = createRandom(seed)
+    return (point) => {
+        const direction = point.map(() => random() - 0.5)
+        return point.map((value, axis) => value + (distance * direction[axis]) / Math.hypot(...direction))
+    }
+}
+
+for (const support of ['revolved spline', 'spline cone', 'spline sphere', 'spline torus']) {
+    test(`vertices beside the ends of their edges leave the face complete: ${support}`, async () => {
+        const names = WireCombinations.list().filter(([other, name]) => other === support && /patch.*hole/.test(name))
+        assert.ok(names.length >= 4, String(names))
+        for (const [index, [, name]] of names.entries()) {
+            for (const distance of [1e-6, 1e-3]) {
+                const { bytes, area } = WireCombinations.build(support, name, {
+                    start: 0.4 + index,
+                    placeVertex: displaceBy(distance, 7 * index + 1)
+                })
+                const measures = await measure(bytes, null)
+                const message = `${name}, ${distance} mm: ${JSON.stringify({ area, measures })}`
+                assert.ok(Math.abs(measures.area - area) < 0.02 * area, message)
+                assert.ok(measures.folded < 1e-3 * area, message)
+            }
+        }
+    })
 }
 
 test('edges that cross beside their common vertex bound a face like edges that end on it', async () => {
@@ -62,6 +99,80 @@ test('edges that cross beside their common vertex bound a face like edges that e
             assert.ok(Math.abs(measures.area - exact.area) < 2e-3 * exact.area, message)
             assert.ok(Math.abs(measures.border - exact.border) < 1e-3 * exact.border, message)
             assert.equal(measures.folded, 0, message)
+        }
+    }
+})
+
+test('a wire keeps its inner side when connections between its edges run backwards', () => {
+    const corners = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1]
+    ]
+    /**
+     * Writes a square whose sides end a little behind its corners and return from there.
+     * @param {number} first Smallest coordinate.
+     * @param {number} last Largest coordinate.
+     * @param {number} length Length of the way back.
+     * @param {number} lean Deviation of the way back from the side before it, as a share of its length.
+     * @returns {number[][]} Counterclockwise polygon.
+     */
+    const writeSquare = (first, last, length, lean) =>
+        corners.flatMap((corner, index) => {
+            const [x, y] = corner.map((value, axis) => value - corners.at(index - 1)[axis])
+            const [u, v] = corner.map((value) => first + value * (last - first))
+            return [
+                [u + length * x, v + length * y],
+                [u - length * lean * y, v + length * lean * x]
+            ]
+        })
+    const lines = Array.from({ length: 12 }, (_, index) => index / 10 - 0.05)
+    const points = lines.flatMap((u) => lines.map((v) => [u, v]))
+    for (const length of [1e-8, 1e-5, 1e-3]) {
+        for (const lean of [-1e-3, 0, 1e-3]) {
+            const wires = [writeSquare(0, 1, length, lean), writeSquare(0.3, 0.7, length, lean).toReversed()]
+            const classify = createMeshClassifier(wires, [1e-9, 1e-9], [0, 1], [0, 1])
+            for (const [u, v] of points) {
+                const isInside = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.5
+                const isInHole = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.2
+                assert.equal(classify([u, v]), isInside && !isInHole ? 0 : 1, JSON.stringify({ length, lean, u, v }))
+            }
+        }
+    }
+})
+
+test('the direction of a polygon does not depend on rounding errors', () => {
+    const square = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1]
+    ]
+    const [first, second, third, fourth] = square
+    const middle = [0.5, 0.5]
+    /** @type {[string, number[][], number][]} */
+    const cases = [
+        ['square', square, 1],
+        ['strip along a diagonal', [first, third, [1 - 1e-6, 1], [0, 1e-6]], 1],
+        ['symmetrical crossing', [first, third, second, fourth], 0],
+        ['crossing with a node at the center', [first, middle, third, second, middle, fourth], 0],
+        ['two diagonals and back', [first, [0.25, 0.25], middle, second, [0.75, 0.24999999999999997], middle], 0],
+        ['line and back', [first, [0.3, 0.1], [0.9, 0.3], [0.3, 0.1]], 0],
+        ['single point', [middle, middle, middle], 0]
+    ]
+    for (const [name, polygon, direction] of cases) {
+        for (const [scale, offset] of [
+            [1, 0],
+            [0.7, 1 / 3],
+            [1e-3, 10],
+            [900, -7]
+        ]) {
+            const placed = polygon.map((point) => point.map((value) => value * scale + offset))
+            const message = JSON.stringify({ name, scale, offset })
+            // A direction without sign can be the negative zero.
+            assert.equal(Math.abs(PlanarGeometry.resolveDirection(placed) - direction), 0, message)
+            assert.equal(Math.abs(PlanarGeometry.resolveDirection(placed.toReversed()) + direction), 0, message)
         }
     }
 })

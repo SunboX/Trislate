@@ -5,7 +5,6 @@ import { HoleRoute, SeamGeometry } from './hole-route.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
 const MAX_LINE_LEVEL = 11
-const RELATIVE_AREA_TOLERANCE = 1e-9
 const POLE_NODES = 24
 const SEAM_CANDIDATES_PER_NODE = 3
 const SHIFT_TOLERANCE = 1e-6
@@ -343,11 +342,8 @@ export class TrimmedRegions {
      */
     #placeHoles(outer, loops) {
         const polygon = outer.map((node) => node.uv)
-        const extents = [0, 1].map(
-            (axis) => LongLists.maximum(polygon.map((uv) => uv[axis])) - LongLists.minimum(polygon.map((uv) => uv[axis]))
-        )
-        // A wire that returns on its own way bounds nothing.
-        if (Math.abs(PlanarGeometry.signedArea2D(polygon)) <= RELATIVE_AREA_TOLERANCE * extents[0] * extents[1]) {
+        const direction = PlanarGeometry.resolveDirection(polygon)
+        if (direction === 0) {
             return null
         }
         const holes = []
@@ -360,7 +356,7 @@ export class TrimmedRegions {
             const placed = nodes.map((node) => ({ ...node, uv: node.uv.map((value, axis) => value + shift[axis]) }))
             holes.push(PlanarGeometry.signedArea2D(uvs) > 0 ? placed.toReversed() : placed)
         }
-        return { outer: PlanarGeometry.signedArea2D(polygon) < 0 ? outer.toReversed() : outer, holes }
+        return { outer: direction < 0 ? outer.toReversed() : outer, holes }
     }
 
     /**

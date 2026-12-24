@@ -2,6 +2,9 @@ import { CircularBoundGeometry } from '../geometry/working-point.mjs'
 import { EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
 import { createUvNodeRegistry } from '../triangulation/mutable-triangle-edge-index.mjs'
 
+/** Smallest area of a polygon compared with its bounding rectangle. Rounding errors stay below it. */
+const RELATIVE_AREA_TOLERANCE = 1e-9
+
 /** Classifies and joins loops in the planar face parameter space. */
 export class PlanarGeometry {
     /**
@@ -529,13 +532,38 @@ export class PlanarGeometry {
      * @internal
      */
     static signedArea2D(vertices) {
+        if (vertices.length < 3) {
+            return 0
+        }
+        // Coordinates relative to the first vertex keep the digits of a small polygon far away from the origin.
+        const [originX, originY] = vertices[0]
         let area = 0
-        for (let index = 0; index < vertices.length; index += 1) {
+        for (let index = 2; index < vertices.length; index += 1) {
+            const previous = vertices[index - 1]
             const current = vertices[index]
-            const next = vertices[(index + 1) % vertices.length]
-            area += current[0] * next[1] - next[0] * current[1]
+            area += (previous[0] - originX) * (current[1] - originY) - (current[0] - originX) * (previous[1] - originY)
         }
         return area / 2
+    }
+
+    /**
+     * Finds out in which direction a polygon runs around its area.
+     *
+     * A polygon that returns on its own way encloses nothing, and the loops of a symmetrical crossing cancel each other. Then the
+     * signed area has the sign of a rounding error.
+     * @param {number[][]} vertices 2D polygon vertices.
+     * @returns {-1|0|1} 1 for counterclockwise, -1 for clockwise and 0 for a polygon without an area.
+     */
+    static resolveDirection(vertices) {
+        let [lowX, lowY, highX, highY] = [Infinity, Infinity, -Infinity, -Infinity]
+        for (const [x, y] of vertices) {
+            lowX = Math.min(lowX, x)
+            lowY = Math.min(lowY, y)
+            highX = Math.max(highX, x)
+            highY = Math.max(highY, y)
+        }
+        const area = PlanarGeometry.signedArea2D(vertices)
+        return Math.abs(area) <= RELATIVE_AREA_TOLERANCE * (highX - lowX) * (highY - lowY) ? 0 : Math.sign(area)
     }
 
     /**

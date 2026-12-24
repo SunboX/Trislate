@@ -6,6 +6,7 @@ import { sampleTransferredPlanarWire } from '../planar/transferred-tolerances.mj
 import { BsplineSurfaceWire } from '../ruled-surfaces/boundaries/bspline-surface-wire.mjs'
 import { RuledEdgeSampling } from '../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { SurfaceChart } from './surface-chart.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Reads the wires of a face and unrolls them into the parameter plane of its surface. */
 export class ParameterLoops {
@@ -120,7 +121,7 @@ export class ParameterLoops {
         const [first, second, third] = [0, 1, 2].map((part) => {
             const target = positions[Math.floor((part * positions.length) / 3)]
             const distances = samples.map(({ position }) => Math.hypot(...position.map((value, axis) => value - target[axis])))
-            return distances.indexOf(Math.min(...distances))
+            return distances.indexOf(LongLists.minimum(distances))
         })
         const { length } = samples
         return (second - first + length) % length <= (third - first + length) % length

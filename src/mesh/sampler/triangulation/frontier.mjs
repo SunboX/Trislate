@@ -447,7 +447,10 @@ export function createMeshClassifier(wires, tolerance, rangeU, rangeV) {
     const classifiers = wires
         .filter((wire) => wire.length >= 2)
         .map((wire) => ({
-            positive: wireAngle(wire) >= 0,
+            // The area keeps its sign where a short connection between two edges runs backwards. The sum of all turns does not:
+            // the half turns at both ends of such a connection have the sign of a rounding error. A damaged wire that encloses
+            // nothing has no direction, and only its turns can choose a side.
+            positive: (PlanarGeometry.resolveDirection(wire) || wireAngle(wire)) >= 0,
             classify: createPolygonClassifier(wire, tolerance, rangeU, rangeV)
         }))
     return (point) => {
