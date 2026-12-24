@@ -798,7 +798,7 @@ export class TrimmedTorusPatches {
         }
 
         if (['circle', 'bspline_curve'].includes(surface.basisCurve?.type)) {
-            const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense)
+            const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense, { polygonsOnly: true })
             const revolvedMesh = replay && sampleRevolutionTrimFrontier(face, surface, settings, replay)
             if (revolvedMesh?.indices.length) {
                 return revolvedMesh

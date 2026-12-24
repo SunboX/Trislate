@@ -10,6 +10,17 @@ export class GeneratedStepFaces {
     #vertices = new Map()
     /** @type {string[]} */
     #faces = []
+    /** @type {(point: number[]) => number[]} */
+    #placeVertex
+
+    /**
+     * Starts an empty file.
+     * @param {(point: number[]) => number[]} [placeVertex] Position that the file states for the vertex at the end of an edge. It
+     *     is the exact end of the curve by default.
+     */
+    constructor(placeVertex = (point) => point) {
+        this.#placeVertex = placeVertex
+    }
 
     /**
      * Appends one entity instance.
@@ -220,7 +231,7 @@ export class GeneratedStepFaces {
     #vertex(point) {
         const key = point.map((value) => value.toFixed(9)).join()
         if (!this.#vertices.has(key)) {
-            this.#vertices.set(key, this.add(`VERTEX_POINT('',${this.point(point)})`))
+            this.#vertices.set(key, this.add(`VERTEX_POINT('',${this.point(this.#placeVertex(point))})`))
         }
         return this.#vertices.get(key)
     }

@@ -154,7 +154,7 @@ function buildRevolutionMultiwireFrontier(face, surface, settings) {
  * @returns {{context: object, edges: object[], allocated: object}|null} Allocated wire, or null when a stage does not support it.
  */
 function allocateWire(face, surface, settings) {
-    const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense)
+    const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense, { polygonsOnly: true })
     if (!replay) {
         return null
     }
@@ -249,7 +249,7 @@ export function sampleRevolutionMultiwireFrontier(face, surface, settings) {
  * @param {object} face Transferred face.
  * @param {object} surface Recognized analytic surface with revolution provenance.
  * @param {object} settings Occurrence meshing settings.
- * @param {object} replay Boundary allocation and directed frontier links.
+ * @param {object} replay Shared polygons of the wire in allocation order. Only a meridian without a pcurve repair reads their links.
  * @returns {object|null} Revolution mesh, or unavailable provenance.
  */
 export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {

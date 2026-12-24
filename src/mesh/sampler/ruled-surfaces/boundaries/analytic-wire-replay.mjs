@@ -52,7 +52,9 @@ export class AnalyticWireReplay {
      * @param {function(object): void} [options.onPcurveReplay] Observer for individual pcurve replays.
      * @param {boolean} [options.collectDeflectionEdges] Include the physical edges used by the face range splitter.
      * @param {function(number[][], object[]): {register(uv: number[]): number}} [options.createCylinderNodeRegistry] Index the wire's working UV samples before triangulation.
-     * @returns {{classifierLoop: object[], classifierBoundaryUvs: number[][], frontierLoop: object[], constraintEdges: number[][], boundaryConstraintEdges: number[][], edgePolygons: number[][], edgeParameters: number[][], deflectionEdges?: object[]}|null} Wire replay, or `null` when ordering fails.
+     * @param {boolean} [options.polygonsOnly=false] Whether the caller projects its own parameter curves onto a surface of revolution. The
+     *     replay then projects only the ends of the edges, which determine the order of the wire, and returns no UV coordinates.
+     * @returns {{classifierLoop: object[], classifierBoundaryUvs: number[][], frontierLoop: object[], constraintEdges: number[][], boundaryConstraintEdges: number[][], edgePolygons: number[][], edgeParameters: number[][], deflectionEdges?: object[]}|import('./types.mjs').WirePolygons|null} Wire replay, its polygons when nothing else was requested, or `null` when ordering fails.
      * @throws {MeshingFailure} A conical face's measured classifier range cannot be meshed.
      */
     static buildWireReplay(bound, surface, settings, faceSameSense = true, options = {}) {
@@ -71,6 +73,7 @@ export class AnalyticWireReplay {
             })
         }
 
+        const polygonsOnly = options.polygonsOnly === true && surface.type === 'surface_of_revolution'
         const lineEdges = edges.filter((edge) => edge.curveType === 'LINE')
         const splitRanges = new Map()
         // Topology repair generates cone pcurves along the forward face wire. Its shared
@@ -225,6 +228,9 @@ export class AnalyticWireReplay {
                 positions.push(edge.end.slice())
             }
             positions = orientClosedAnalyticPolygon(edge, positions)
+            if (polygonsOnly) {
+                return positions.map((position) => ({ position, uv: null }))
+            }
             const curve = AnalyticGeometry.describeCurve(edge.curve)
             const generatedConeSamples = sampleAnalyticConeEdgeSamples(edge, curve, surface, positions, settings)
             if (generatedConeSamples) {
@@ -288,6 +294,14 @@ export class AnalyticWireReplay {
               : null
         edges = physical.edges
         projectedEdgeSampleChains = physical.chains
+        if (polygonsOnly) {
+            // The order of the wire depends only on the ends of its physical edges. The closest point on the meridian is expensive to find.
+            for (const sample of projectedEdgeSampleChains.flatMap((chain) => [chain[0], chain.at(-1)])) {
+                if (sample) {
+                    sample.uv ??= AnalyticGeometry.projectToSurface(surface, sample.position)
+                }
+            }
+        }
         // Wire assignment to surface patches shifts each physical 2D curve before
         // placing the wire on its patch. Shape traversal samples these stored pcurves
         // directly. Repeating periodic wire shift correction here can move a hole away from its outer wire.
@@ -404,7 +418,7 @@ export class AnalyticWireReplay {
         // Wire point collection visits the discretized wire in shape traversal order,
         // omitting the terminal point of each oriented pcurve. Reordering the original STEP loop here
         // can reverse the classifier or connect samples that belong to different physical segments.
-        const classifierLoop = occurrences.flatMap(({ sourceIndex, reversed }) => {
+        const classifierLoop = (polygonsOnly ? [] : occurrences).flatMap(({ sourceIndex, reversed }) => {
             const samples = healedSamplesBySource.get(sourceIndex)
             const points = reversed ? samples.slice(1).reverse() : samples.slice(0, -1)
             return points.map((sample) => ({
@@ -493,7 +507,7 @@ export class AnalyticWireReplay {
                     // Mesh repair's stored pcurve coordinates are authoritative on every
                     // analytic support, including circular torus wires. Rounding a healed
                     // endpoint onto a quadrant changes Delaunay decisions.
-                    const normalizedUv = WorkingUv.clone(sample.uv)
+                    const normalizedUv = polygonsOnly ? null : WorkingUv.clone(sample.uv)
                     if (surface.type !== 'cylinder' && !sample.pcurve && ['cone', 'sphere', 'torus'].includes(surface?.type)) {
                         // Nearest periodic offset selects the representative nearest
                         // the retained interval center. Requiring every vertex to lie inside
@@ -547,6 +561,10 @@ export class AnalyticWireReplay {
                 boundaryConstraintEdges.push([topologicalNodeIndexes[nodeOffset], topologicalNodeIndexes[nodeOffset + 1]])
             }
         }
+        const edgeSourceIndexes = allocationIndexes.map((index) => physical.sourceIndexes[index])
+        if (polygonsOnly) {
+            return { frontierLoop, edgePolygons, edgeSourceIndexes, edgeParameters }
+        }
         if (!hasHealedPcurves) {
             AnalyticWireReplay.#unwrapAnalyticFrontierUvs(surface, frontierLoop, boundaryConstraintEdges)
         }
@@ -581,7 +599,7 @@ export class AnalyticWireReplay {
             boundaryConstraintEdges,
             edgePolygons,
             seamPcurves,
-            edgeSourceIndexes: allocationIndexes.map((index) => physical.sourceIndexes[index]),
+            edgeSourceIndexes,
             edgeParameters
         }
     }
