@@ -4,7 +4,7 @@ import { BoundedSurfaceSampling } from './geometry/closed-circles.mjs'
 import { MeshShapeTolerances, resolveFaceRepairSettings } from './wires/shape-tolerances.mjs'
 import { PlanarEdgeAmplification } from './planar/edge-amplification.mjs'
 import { SphericalEdgeAmplification } from './sphere/edge-amplification.mjs'
-import { PeriodicSurfaceBands } from './periodic/surface-bands.mjs'
+import { sampleBsplineTrimControlReplay } from './bspline/trim-control-replay.mjs'
 import { ClosedExtrusionShell } from './ruled-surfaces/strips/closed-linear-extrusion-shell.mjs'
 import { TorusBandWithHole, TrimmedTorusPatches } from './torus/trimmed-faces/periodic-inner-wire.mjs'
 import { TorusLatitudeBand } from './torus/trimmed-faces/periodic-latitude-band.mjs'
@@ -762,12 +762,6 @@ export class SurfaceSampler {
                 return fullRailCompoundClassifier
             }
 
-            const periodicBandSample = PeriodicSurfaceBands.sampleTwoBoundPatch(face, surface, faceSettings)
-            if (periodicBandSample.indices.length > 0) {
-                FaceSamplerTrace.traceFace(face, 'periodic-two-bound-surface-band', periodicBandSample, faceSettings)
-                return periodicBandSample
-            }
-
             const ruledSample = RuledFaceSampling.sample(face, surface, faceSettings)
             if (ruledSample.indices.length > 0) {
                 FaceSamplerTrace.traceFace(face, 'multi-bound-ruled-face', ruledSample, faceSettings)
@@ -801,12 +795,6 @@ export class SurfaceSampler {
                 FaceSamplerTrace.traceToroidalTwoBound(face, 'full-period-inner-loop', fullPeriodBandSample)
                 return fullPeriodBandSample
             }
-
-            const periodicBandSample = PeriodicSurfaceBands.sampleTwoBoundPatch(face, surface, faceSettings)
-            if (periodicBandSample.indices.length > 0) {
-                FaceSamplerTrace.traceToroidalTwoBound(face, 'periodic-two-bound', periodicBandSample)
-                return periodicBandSample
-            }
         }
 
         if (surface?.type === 'torus' && face.bounds.length > 1) {
@@ -826,7 +814,7 @@ export class SurfaceSampler {
         }
 
         if (surface?.type === 'bspline_surface' && face.bounds.length === 2) {
-            const periodicBandSample = PeriodicSurfaceBands.sampleTwoBoundPatch(face, surface, faceSettings)
+            const periodicBandSample = sampleBsplineTrimControlReplay(face, surface, faceSettings, { requireMissingSeam: true })
             if (periodicBandSample.indices.length > 0) {
                 FaceSamplerTrace.traceFace(face, 'periodic-two-bound-bspline', periodicBandSample)
                 return periodicBandSample

@@ -3,6 +3,16 @@ import { SharedRings } from '../helpers/shared-rings.mjs'
 import { WireCombinations } from '../helpers/wire-combinations.mjs'
 
 for (const [turn, support] of WireCombinations.listClosed().entries()) {
+    test(`two bands of one surface have the same points on their ring: ${support}`, async () => {
+        const [three, one] = SharedRings.circles
+        const rings = [three, one, { ...three, wave: 0 }, { ...three, wave: 0.18 }, { ...one, wave: 0.18 }]
+        for (const [index, ring] of rings.entries()) {
+            const isUpperFirst = (turn + index) % 2 === 0
+            const faces = SharedRings.divide(support, ring, { isUpperFirst, sameSense: isUpperFirst })
+            await SharedRings.assertFaces(faces, JSON.stringify({ ...ring, isUpperFirst }))
+        }
+    })
+
     test(`a face has the same points as another face in its hole: ${support}`, async () => {
         for (const isWhole of [false, true]) {
             // The first holes lie on the seam of every surface.

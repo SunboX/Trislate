@@ -17,7 +17,6 @@ import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../../bspline/polygons/sample.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { collectTriangulationNodes } from '../../triangulation/frontier.mjs'
-import { reverseTriangleWinding } from '../../periodic/surface-bands.mjs'
 import { PlanarMesher } from '../../planar-mesher.mjs'
 import { BoundaryRangeSplitter } from '../../bands/boundary-params-range-splitter.mjs'
 import { SphericalCaps } from '../../sphere/patches/single-circle-caps.mjs'
@@ -506,7 +505,10 @@ export class TorusBandWithHole {
         // Mesh generation commits the UV mesh's winding. Face triangle export
         // reverses all triangles together when the owning face is reversed.
         if (!face.sameSense) {
-            reverseTriangleWinding(committed.indices)
+            const { indices } = committed
+            for (let index = 0; index < indices.length; index += 3) {
+                ;[indices[index + 1], indices[index + 2]] = [indices[index + 2], indices[index + 1]]
+            }
         }
 
         return {
