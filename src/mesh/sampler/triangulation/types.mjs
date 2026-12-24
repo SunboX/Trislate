@@ -18,4 +18,14 @@
  * @property {UncrossedCurve|null} next Following edge of the wire; the curve itself in a wire with one edge.
  */
 
+/**
+ * Edge occurrence of a wire whose stored pcurve the edge check evaluates.
+ * @typedef {object} CheckerWireEdge
+ * @property {object} edge Edge occurrence of the face.
+ * @property {{evaluateUv: (parameter: number) => number[]}} evaluation Evaluation of the pcurve at parameters of the 3D curve.
+ * @property {number[]} [uvScale] Factors from the units of the pcurve to working units.
+ * @property {boolean} [startsRing] Whether a wire around a closed surface starts here, one period beside the end of its last edge.
+ * @property {boolean} [endsRing] Whether such a wire ends here.
+ */
+
 export {}

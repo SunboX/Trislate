@@ -176,13 +176,21 @@ export class BsplineSurfaceWire {
             return null
         }
 
+        const displacement = [0, 1].map((axis) =>
+            orderedEdgeSampleChains.reduce((sum, { samples }) => sum + samples.at(-1).uv[axis] - samples[0].uv[axis], 0)
+        )
+        // The healing joins the closest ends of neighboring pcurves. A wire around a closed surface ends one period beside its start, so
+        // its last pcurve has no neighbor there. The first one would get the parameters of another vertex.
+        const isRing = [surface.uDomain, surface.vDomain].some(([first, last], axis) => Math.abs(displacement[axis]) > 0.5 * (last - first))
         const healedEdgeSampleChains = EdgeSampleChainUtils.healOrderedWire(
             orderedEdgeSampleChains.map((chain, index) => ({
                 ...chain,
-                topologyConnected: [
-                    orderedEdgeSampleChains[(index + orderedEdgeSampleChains.length - 1) % orderedEdgeSampleChains.length],
-                    orderedEdgeSampleChains[(index + 1) % orderedEdgeSampleChains.length]
-                ].every((neighbor) => haveCommonEdgeVertex(edges[chain.sourceIndex], edges[neighbor.sourceIndex], settings))
+                topologyConnected:
+                    !(isRing && (index === 0 || index === orderedEdgeSampleChains.length - 1)) &&
+                    [
+                        orderedEdgeSampleChains[(index + orderedEdgeSampleChains.length - 1) % orderedEdgeSampleChains.length],
+                        orderedEdgeSampleChains[(index + 1) % orderedEdgeSampleChains.length]
+                    ].every((neighbor) => haveCommonEdgeVertex(edges[chain.sourceIndex], edges[neighbor.sourceIndex], settings))
             }))
         )
         const classifierLoop = []
@@ -200,14 +208,12 @@ export class BsplineSurfaceWire {
         const wire = {
             computedNaturalBoundaryRequired: preparedWire?.computedNaturalBoundaryRequired === true,
             classifierLoop,
-            // The healing joins both ends of the wire. Without it, a wire around a closed surface ends one period further.
-            displacement: [0, 1].map((axis) =>
-                orderedEdgeSampleChains.reduce((sum, { samples }) => sum + samples.at(-1).uv[axis] - samples[0].uv[axis], 0)
-            ),
+            displacement,
             edges,
             ...(globalThis.process?.env?.DEBUG_RATIONAL_REPLAY_FACE_ID ? { rawEdgeSampleChains, orderedEdgeSampleChains } : {}),
             healedEdgeSampleChains,
             isOuterWire: options.isOuterWire !== false,
+            isRing,
             lackingPcurveJunctionCount: lackingFix.fixedJunctionCount
         }
         if (options.deferAllocation) {

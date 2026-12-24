@@ -6,6 +6,7 @@ const GRID = 1e-5
  * @property {number} area Sum of all triangle areas.
  * @property {number[]} vector Sum of the area vectors, which depends only on the border of the mesh.
  * @property {number} border Length of the triangle sides without a neighbor.
+ * @property {number} borderSides Number of these sides.
  * @property {number} folded Area of the triangles that run against the normal of their first node.
  * @property {number} volume Space that the triangles enclose, positive when they face outwards. It tells nothing about an open mesh.
  */
@@ -18,7 +19,7 @@ export class MeshMeasures {
      * @returns {MeshMeasures} Measures.
      */
     static ofSample({ positions, normals, indices }) {
-        const measures = { area: 0, vector: [0, 0, 0], border: 0, folded: 0, volume: 0 }
+        const measures = { area: 0, vector: [0, 0, 0], border: 0, borderSides: 0, folded: 0, volume: 0 }
         /** @type {Map<string, number[]>} Lengths of the directed sides that have no neighbor yet. */
         const open = new Map()
         for (let first = 0; first < indices.length; first += 3) {
@@ -33,7 +34,9 @@ export class MeshMeasures {
             cross.forEach((value, axis) => (measures.vector[axis] += value))
             corners.forEach((corner, index) => MeshMeasures.#addSide(open, corner, corners[(index + 1) % 3]))
         }
-        measures.border = [...open.values()].flat().reduce((sum, length) => sum + length, 0)
+        const lengths = [...open.values()].flat()
+        measures.border = lengths.reduce((sum, length) => sum + length, 0)
+        measures.borderSides = lengths.length
         return measures
     }
 

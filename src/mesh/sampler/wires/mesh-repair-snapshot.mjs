@@ -646,8 +646,8 @@ export class MeshRepairCheckerWires {
      * Builds stored-parameter pcurve chains and copies mesh repair endpoint ownership.
      * A face with retained checker wires (B-spline and extrusion supports) evaluates those pcurves; a planar
      * face projects each 3D curve interval onto its plane. Physical replacement intervals follow the occurrence order.
-     * @param {{surface: object, checkerWires?: Array<Array<{edge: object, evaluation: {evaluateUv: (parameter: number) => number[]}, uvScale?: number[]}>>, faceSameSense?: boolean, faceBoundSameSenses?: boolean[], faceBoundLocalWireOrientations?: string[]}} face
-     * Checked face; `checkerWires`, when present, holds the retained pcurve of each occurrence per wire.
+     * @param {object} face Checked face with its `surface`, the senses of the face and of its bounds, and the local wire orientations.
+     * @param {import('../triangulation/types.mjs').CheckerWireEdge[][]} [face.checkerWires] Retained pcurve of each occurrence per wire.
      * @param {object[]} bound Edge occurrences of the wire in stored order (read on the planar path only).
      * @param {number} boundIndex Index of the wire among the face's wires.
      * @param {Map<number, {curve?: object|null, start?: number, end?: number, parameters: number[], curveParameterValues?: number[], parts?: object[]}>} curves
@@ -659,13 +659,15 @@ export class MeshRepairCheckerWires {
     static build(face, bound, boundIndex, curves, settings) {
         if (face.checkerWires) {
             const wire = face.checkerWires[boundIndex]
-            const chains = wire.flatMap(({ edge, evaluation, uvScale }, index) => {
+            const chains = wire.flatMap(({ edge, evaluation, uvScale, startsRing, endsRing }, index) => {
                 const parts = MeshRepairCheckerWires.#orderPhysicalParts(curves.get(edge.id), edge)
+                // A ring around a closed surface ends one period beside its start. Joining these two ends would draw a line across it.
+                const [previous, next] = [wire.length - 1, 1].map((step) => wire[(index + step) % wire.length].edge)
+                const joinsPrevious = !startsRing && haveCommonEdgeVertex(previous, edge, settings)
+                const joinsNext = !endsRing && haveCommonEdgeVertex(edge, next, settings)
                 return parts.map((part, partIndex) => ({
                     edgeId: part.key ?? edge.id,
-                    topologyConnected:
-                        (partIndex > 0 || haveCommonEdgeVertex(wire[(index + wire.length - 1) % wire.length].edge, edge, settings)) &&
-                        (partIndex < parts.length - 1 || haveCommonEdgeVertex(edge, wire[(index + 1) % wire.length].edge, settings)),
+                    topologyConnected: (partIndex > 0 || joinsPrevious) && (partIndex < parts.length - 1 || joinsNext),
                     points: part.parameters.map((parameter) => {
                         const uv = evaluation.evaluateUv(parameter)
                         return uvScale ? (WorkingUv.read(uv, uvScale) ?? uv.map((v, i) => v * uvScale[i])) : uv

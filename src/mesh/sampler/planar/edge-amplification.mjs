@@ -470,7 +470,7 @@ export class PlanarEdgeAmplification {
                 if (!stored && wire.healedEdgeSampleChains.some((chain) => resolvePcurvePieces(chain.samples).length > 1)) {
                     return null
                 }
-                return (stored ?? wire.healedEdgeSampleChains).map((chain) => {
+                return (stored ?? wire.healedEdgeSampleChains).map((chain, index, chains) => {
                     const edge = (stored ? edges : wire.edges)[chain.sourceIndex]
                     const evaluation = buildRetainedPcurveEvaluation(stored ? chain.copyPcurve() : chain.samples[0]?.pcurve)
                     if (evaluation) {
@@ -487,7 +487,12 @@ export class PlanarEdgeAmplification {
                         faceBoundEdgeCounts: face.faceBoundEdges.map((bound) => bound.length)
                     })
                     owners.set(edge.id, records)
-                    return { edge, evaluation }
+                    return {
+                        edge,
+                        evaluation,
+                        startsRing: wire?.isRing === true && index === 0,
+                        endsRing: wire?.isRing === true && index === chains.length - 1
+                    }
                 })
             })
             if (face.checkerWires.some((wire) => !wire || wire.some((chain) => !chain.evaluation))) {

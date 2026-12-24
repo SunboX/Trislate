@@ -158,6 +158,23 @@ const touchingVariants = {
     ]
 }
 
+/**
+ * A face whose borders rise and fall in steps, like the rim of a crown.
+ * @typedef {object} SteppedVariant
+ * @property {number} width Angle between both ends of the face. A full turn makes a band.
+ * @property {boolean} [cap] Whether the band ends at a pole, so that it has only one border.
+ * @property {boolean} [hole] Whether the face also has a hole.
+ */
+
+/** @type {Record<string, SteppedVariant>} */
+const steppedVariants = {
+    'patch with steps': { width: 2.2 },
+    'band with steps': { width: TAU },
+    'band with steps and a hole': { width: TAU, hole: true },
+    'cap with steps': { width: TAU, cap: true },
+    'cap with steps and a hole': { width: TAU, cap: true, hole: true }
+}
+
 /** @type {Record<string, (file: GeneratedStepFaces) => Support>} */
 const supports = {
     cylinder: (file) => SupportWriter.cylinder(file, file.add(`CYLINDRICAL_SURFACE('',${file.placement()},${CYLINDER_RADIUS})`)),
@@ -216,6 +233,24 @@ const supports = {
  * The measures of each face follow from its surface and its wires alone. They do not depend on any importer.
  */
 export class WireCombinations {
+    /**
+     * Lists all surfaces.
+     * @returns {string[]} Names of the surfaces.
+     */
+    static listSupports() {
+        return Object.keys(supports)
+    }
+
+    /**
+     * Writes a surface for other wires.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {string} support Name of the surface.
+     * @returns {Support} Surface with a writer for its wires.
+     */
+    static describe(file, support) {
+        return supports[support](file)
+    }
+
     /**
      * Lists all combinations that are possible.
      * @returns {[string, string][]} Name of the surface and name of the wires.
@@ -292,11 +327,12 @@ export class WireCombinations {
      * them, so that no straight line of the parameter plane connects its borders.
      * @param {string} support Name of the surface.
      * @param {boolean} isWhole Whether the holes are the only wires. The face is a band between two parallels otherwise.
-     * @param {{count: number, sides?: number}} holes Number of holes, which has to be a Fibonacci number, and spline edges of each hole.
-     * @returns {{bytes: Uint8Array, area: number, border: number, wires: number}} STEP file, area of the face, length of its border and
-     *     number of its wires.
+     * @param {{count: number, sides?: number, isFilled?: boolean}} holes Number of holes, which has to be a Fibonacci number, spline edges
+     *     of each hole, and whether another face on the same surface fills each hole and shares its edges.
+     * @returns {{bytes: Uint8Array, area: number, border: number, wires: number}} STEP file, area of all faces, length of the edges that
+     *     belong to one face only, and number of wires.
      */
-    static perforate(support, isWhole, { count, sides = 1 }) {
+    static perforate(support, isWhole, { count, sides = 1, isFilled = false }) {
         const file = new GeneratedStepFaces()
         const { patch, surface, range, whole } = supports[support](file)
         // The holes are spread evenly when their angles advance by the preceding Fibonacci number.
@@ -320,13 +356,17 @@ export class WireCombinations {
         const holes = centers.map((center) => GeneratedStepFaces.reverse(patch.ellipse(center, radii, sides)))
         const rings = isWhole ? [] : [[patch.parallel(low, 0, TAU)], [patch.parallel(high, TAU, 0)]]
         file.face(surface, [...rings, ...holes])
-        const parts = centers.map((center) => patch.measureEllipse(center, radii))
+        if (isFilled) {
+            holes.forEach((hole) => file.face(surface, [GeneratedStepFaces.reverse(hole)]))
+        }
+        // The faces in the holes complete the surface and close the borders of the holes.
+        const openings = isFilled ? [] : centers.map((center) => patch.measureEllipse(center, radii))
         const outer = patch.measure([0, TAU], isWhole ? whole : range)
         return {
             bytes: file.bytes(),
-            area: parts.reduce((sum, { area }) => sum - area, outer.area),
-            border: parts.reduce((sum, { border }) => sum + border, isWhole ? 0 : outer.parallels[0] + outer.parallels[1]),
-            wires: rings.length + holes.length
+            area: openings.reduce((sum, { area }) => sum - area, outer.area),
+            border: openings.reduce((sum, { border }) => sum + border, isWhole ? 0 : outer.parallels[0] + outer.parallels[1]),
+            wires: rings.length + (isFilled ? 2 : 1) * holes.length
         }
     }
 
@@ -347,7 +387,9 @@ export class WireCombinations {
     static wind(support, { isInside = false, turns = 1.4 } = {}) {
         const file = new GeneratedStepFaces()
         const { patch, surface, range, whole } = supports[support](file)
-        const slot = { from: [0.3, range[0]], to: [0.3 + turns * TAU, range[1]], halfWidth: 0.12 }
+        // Many turns leave less space between each other than the usual width takes.
+        const halfWidth = Math.min(0.12, (0.2 * (range[1] - range[0])) / turns)
+        const slot = { from: [0.3, range[0]], to: [0.3 + turns * TAU, range[1]], halfWidth }
         const wire = patch.slot(slot)
         file.face(surface, [isInside ? wire : GeneratedStepFaces.reverse(wire)])
         const { area, border } = patch.measureSlot(slot)
@@ -431,25 +473,122 @@ export class WireCombinations {
         const file = new GeneratedStepFaces()
         const { patch, surface, range } = supports[support](file)
         const [low, high] = range
-        let [area, border] = [0, 0]
-        const wires = touchingVariants[name].map((corners) => {
+        const walks = touchingVariants[name].map((corners) => {
             const places = corners.map(([u, v]) => [0.4 + 2 * u, low + (high - low) * v])
-            const wire = places.map(([u, v], index) => {
-                const [nextU, nextV] = places[(index + 1) % places.length]
-                if (u === nextU) {
-                    border += patch.measure([0, 1], [v, nextV]).meridian
-                    return patch.meridian(u, v, nextV)
-                }
-                // The parts below all parallels together give the area between them.
-                const below = patch.measure([u, nextU], [low, v])
-                area -= below.area
-                border += Math.abs(below.parallels[1])
-                return patch.parallel(v, u, nextU)
-            })
-            return [...wire.slice(turn), ...wire.slice(0, turn)]
+            return WireCombinations.#walk(patch, low, [...places, places[0]])
         })
+        const wires = walks.map(({ wire }) => [...wire.slice(turn), ...wire.slice(0, turn)])
         file.face(surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        const [area, border] = ['area', 'border'].map((measure) => walks.reduce((sum, walk) => sum + walk[measure], 0))
         return { bytes: file.bytes(), area, border }
+    }
+
+    /**
+     * Lists all faces with steps along their borders.
+     * @returns {[string, string][]} Name of the surface and name of the wires.
+     */
+    static listStepped() {
+        return Object.keys(supports).flatMap((support) => {
+            const { cap } = supports[support](new GeneratedStepFaces())
+            return Object.entries(steppedVariants)
+                .filter(([, variant]) => !variant.cap || (cap && support !== 'spline cone'))
+                .map(([name]) => [support, name])
+        })
+    }
+
+    /**
+     * Writes a face with steps along its borders.
+     * @param {string} support Name of the surface.
+     * @param {string} name Name of the wires.
+     * @param {{teeth?: number, start?: number, turn?: number, sameSense?: boolean, isSeparate?: boolean}} [options={}] Number of steps
+     *     along each border, the angle at which the borders start, the number of edges by which the start of each wire is moved, the
+     *     direction of the face against its surface, and whether a closed border ends at a second vertex at the place of its first one.
+     * @returns {{bytes: Uint8Array, area: number, border: number}} STEP file, area of the face and length of its border.
+     */
+    static step(support, name, { teeth = 3, start = 0.4, turn = 0, sameSense = true, isSeparate = false } = {}) {
+        const { width, cap: isCap = false, hole = false } = steppedVariants[name]
+        const places = []
+        /**
+         * Gives neighboring vertices the coordinates of the first one.
+         * @param {number[]} point End of an edge.
+         * @returns {number[]} Position of its vertex.
+         */
+        const placeVertex = (point) => {
+            const known = places.find((place) => Math.hypot(...place.map((value, axis) => value - point[axis])) < 1e-7)
+            places.push(known ?? point)
+            return known ?? point
+        }
+        const file = new GeneratedStepFaces(isSeparate ? placeVertex : undefined)
+        const { patch, surface, range, whole, cap } = supports[support](file)
+        const [low, high] = isCap ? cap : range
+        const angle = width / teeth
+        // The file does not take vertices for the same one when they are more than 1e-9 mm apart.
+        const gap = isSeparate ? 5e-9 : 0
+        /**
+         * Lists the corners of a border.
+         * @param {number} foot Height of the border between the teeth as a share of the range.
+         * @param {number} top Height of the teeth.
+         * @returns {number[][]} Angle and profile parameter of every corner from the first to the last angle.
+         */
+        const listCorners = (foot, top) =>
+            Array.from({ length: teeth }, (unused, tooth) => {
+                const first = start + tooth * angle
+                // A tooth takes less than half of its step and does not start in the middle, so that no corner is opposite to another one.
+                const [rise, fall] = [first + 0.35 * angle, first + 0.8 * angle]
+                const corners = [
+                    [first, foot],
+                    [rise, foot],
+                    [rise, top],
+                    [fall, top],
+                    [fall, foot],
+                    ...(tooth === teeth - 1 ? [[first + angle + gap, foot]] : [])
+                ]
+                return corners.map(([u, share]) => [u, low + (high - low) * share])
+            }).flat()
+        // The pole of a cone lies below the wires and that of a sphere above.
+        const isBelowPole = isCap && whole !== undefined
+        const upper = listCorners(...(isBelowPole ? [0.55, 0.8] : [0.6, 0.85]))
+        const lower = isCap ? [] : listCorners(0.1, 0.25)
+        const outlines = isCap ? [isBelowPole ? upper : upper.toReversed()] : [lower, upper.toReversed()]
+        const outer = width < TAU ? [[...outlines.flat(), lower[0]]] : outlines
+        const [near, far] = isBelowPole ? [0.85, 0.95] : [0.35, 0.5]
+        const holeCorners = [
+            [0.7, near],
+            [0.7, far],
+            [1.4, far],
+            [1.4, near],
+            [0.7, near]
+        ].map(([u, share]) => [start + u, low + (high - low) * share])
+        const walks = [...outer, ...(hole ? [holeCorners] : [])].map((corners) => WireCombinations.#walk(patch, low, corners))
+        const wires = walks.map(({ wire }) => [...wire.slice(turn), ...wire.slice(0, turn)])
+        file.face(surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        const [area, border] = ['area', 'border'].map((measure) => walks.reduce((sum, walk) => sum + walk[measure], 0))
+        return { bytes: file.bytes(), area: area + (isBelowPole ? patch.measure([0, TAU], [low, high]).area : 0), border }
+    }
+
+    /**
+     * Writes a wire along parallels and meridians.
+     * @param {RevolvedPatch} patch Writer for the edges.
+     * @param {number} low Profile parameter from which the area is measured.
+     * @param {number[][]} corners Angle and profile parameter of every corner. The last one closes the wire.
+     * @returns {{wire: import('./generated-step-faces.mjs').DirectedEdge[], area: number, border: number}} Wire, the area on its left side
+     *     as far as the parallel at `low`, and its length.
+     */
+    static #walk(patch, low, corners) {
+        let [area, border] = [0, 0]
+        const wire = corners.slice(1).map(([nextU, nextV], index) => {
+            const [u, v] = corners[index]
+            if (u === nextU) {
+                border += patch.measure([0, 1], [v, nextV]).meridian
+                return patch.meridian(u, v, nextV)
+            }
+            // The parts below all parallels together give the area between them.
+            const below = patch.measure([u, nextU], [low, v])
+            area -= below.area
+            border += Math.abs(below.parallels[1])
+            return patch.parallel(v, u, nextU)
+        })
+        return { wire, area, border }
     }
 
     /**

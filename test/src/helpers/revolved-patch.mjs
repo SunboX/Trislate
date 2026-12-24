@@ -1,7 +1,8 @@
 const TAU = 2 * Math.PI
 const PROFILE_STEPS = 2000
 const ELLIPSE_STEPS = 48
-const SLOT_STEPS = [400, 8]
+const SLOT_STEPS_PER_TURN = 360
+const SLOT_ROWS = 8
 
 /**
  * @typedef {import('./generated-step-faces.mjs').DirectedEdge} DirectedEdge
@@ -115,15 +116,16 @@ export class RevolvedPatch {
      * @param {number} v Profile parameter of the parallel.
      * @param {number} [from=0] First angle.
      * @param {number} [to=TAU] Last angle, one turn later for a full circle.
+     * @param {number} [zero=from] Angle at which the parameters of the circle start.
      * @returns {DirectedEdge} Edge from the first to the last angle.
      */
-    parallel(v, from = 0, to = TAU) {
+    parallel(v, from = 0, to = TAU, zero = from) {
         const [radius, height] = this.#profile.point(v)
         const isClosed = Math.abs(to - from) > TAU - 1e-9
         const start = this.point(from, v)
         const edge = this.#file.arc([0, 0, height], radius, start, isClosed ? start : this.point(to, v), {
             axis: [0, 0, to > from ? 1 : -1],
-            reference: [Math.cos(from), Math.sin(from), 0]
+            reference: [Math.cos(zero), Math.sin(zero), 0]
         })
         return edge
     }
@@ -257,7 +259,8 @@ export class RevolvedPatch {
      * @returns {{area: number, border: number}} Area and length of the border.
      */
     measureSlot(slot) {
-        const [steps, rows] = SLOT_STEPS
+        const steps = Math.ceil(SLOT_STEPS_PER_TURN * Math.max(1, Math.abs(slot.to[0] - slot.from[0]) / TAU))
+        const rows = SLOT_ROWS
         const cell = ((slot.to[0] - slot.from[0]) / steps) * ((2 * slot.halfWidth) / rows)
         let area = 0
         for (let step = 0; step < steps; step += 1) {

@@ -466,6 +466,9 @@ export class BsplineSeamComposition {
             minimum = Math.min(minimum, bounds.min[axis])
             maximum = Math.max(maximum, bounds.max[axis])
         }
+        // A complete ring that starts at the seam line reaches it at both ends as well, but does not run along it.
+        const isAlongSeam =
+            maximum - minimum < 1e-9 && Math.abs(minimum + BsplineSeamComposition.#adjustByPeriod(minimum, anchor, period) - anchor) < 1e-9
         const initialShift = BsplineSeamComposition.#adjustByPeriod(minimum, 0.5 * (anchor - period + anchor), period)
         const maximumDeviation = maximum + initialShift - anchor
         const nextShift = maximumDeviation > 0 ? -period : period
@@ -473,7 +476,10 @@ export class BsplineSeamComposition {
         let intersectionCurve = BsplineSeamComposition.#translateIntersectionCurve(source, axis, initialShift)
         for (let index = 0; index < iterations; index += 1) {
             let roots
-            if (source.type === 'line') {
+            if (isAlongSeam) {
+                // The whole piece lies on the seam line. Only its two ends are places where the seam can start.
+                roots = []
+            } else if (source.type === 'line') {
                 roots = intersectionCurve.direction[axis] ? [(anchor - intersectionCurve.origin[axis]) / intersectionCurve.direction[axis]] : []
             } else {
                 const origin = [0, 0]
@@ -666,7 +672,14 @@ export class BsplineSeamComposition {
                 retainedPcurves: new Map([[edge, copied.pcurve]])
             })[0]
             const middle = evaluation.evaluateParameters(0.5 * (interval[0] + interval[1]))[axis]
-            const shift = BsplineSeamComposition.#adjustByPeriod(middle, anchor + 0.5 * period, period)
+            const isReversed = (rail.edge.curveMatchesEdgeOrientation === false) !== rail.reversed
+            let side = anchor + 0.5 * period
+            if (isAlongSeam) {
+                // The face lies to the left of its border. That decides at which end of the patch a piece along the seam bounds the face.
+                const rise = evaluation.evaluateParameters(interval[1])[1 - axis] - evaluation.evaluateParameters(interval[0])[1 - axis]
+                side = (rise > 0 !== isReversed) === (axis === 0) ? anchor + period : anchor
+            }
+            const shift = BsplineSeamComposition.#adjustByPeriod(middle, side, period)
             // Source-oriented chains become increasing physical-curve polygons here.
             if (samples[0].parameter > samples.at(-1).parameter) {
                 samples = samples.toReversed()
@@ -674,7 +687,7 @@ export class BsplineSeamComposition {
             edge.start = endpoints[0]
             edge.end = endpoints[1]
             edge.curveMatchesEdgeOrientation = true
-            result.push({ edge, samples, reversed: !matches !== rail.reversed, placementShift: shift })
+            result.push({ edge, samples, reversed: isReversed, placementShift: shift })
         }
         const ordered = rail.reversed !== (rail.edge.curveMatchesEdgeOrientation === false) ? result.toReversed() : result
         ordered.computedSeamRows = seamRows
