@@ -14,6 +14,7 @@ import { CircularCurveParameters } from '../../curves/curve-projection.mjs'
 import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { CircularRailSampling } from '../../../mesh/sampler/bands/circular-rail-parameters.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
+import { NaturalRange } from '../../../mesh/sampler/geometry/bounds/natural-bound-intervals.mjs'
 
 /**
  * Transfers conical pcurves in the slant-distance working coordinates.
@@ -120,6 +121,10 @@ export function resolvePeriodOpenWireOrientations(face, wires, surface, settings
             result.set(candidate.index, repair.reversed)
         }
         return result
+    }
+    // A single ring is the border of a cap that ends at a pole. Its direction tells on which side the pole lies.
+    if (candidates.length === 1 && surface.type === 'bspline_surface' && NaturalRange.exceedsWires(face, wires, surface, settings)) {
+        result.set(candidates[0].index, false)
     }
     if (candidates.length < 2) {
         return result

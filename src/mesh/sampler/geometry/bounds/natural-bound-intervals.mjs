@@ -43,6 +43,35 @@ export class NaturalRange {
     }
 
     /**
+     * Tests whether a face reaches beyond its wires. Only their directions tell then which part of the surface it covers, so that none
+     * of them is an outer border that runs the wrong way.
+     * @param {{sameSense?: boolean, bounds: {sameSense?: boolean}[]}} face Face with the directions of its bounds.
+     * @param {{chains: import('../types.mjs').RangeWire['chains']}[]} wires Wires in the order of the bounds.
+     * @param {object} surface Support surface in the source unit.
+     * @param {{lengthUnitScale?: number, repairPrecision?: number, modelPrecision?: number}} settings Unit and precision of the face.
+     * @returns {boolean} Whether the wires leave a part of the surface without a border, as a hole in a closed surface does.
+     */
+    static exceedsWires(face, wires, surface, settings) {
+        const points = wires.flatMap(({ chains }) =>
+            chains.flatMap((samples) => samples[0].pcurve?.controlPoints ?? samples.map(({ uv }) => uv))
+        )
+        if (points.length === 0) {
+            return false
+        }
+        const range = [0, 1].map((axis) => {
+            const values = points.map((point) => point[axis])
+            return [LongLists.minimum(values), LongLists.maximum(values)]
+        })
+        const directed = wires.map(({ chains }, index) => ({
+            chains,
+            isReversed: (face.sameSense !== false) !== (face.bounds[index].sameSense !== false)
+        }))
+        const precision = Number(settings.repairPrecision ?? settings.modelPrecision) || 0
+        const tolerance = Math.max(precision, 1e-7 / (Number(settings.lengthUnitScale) || 1))
+        return NaturalRange.resolve(range, directed, surface, tolerance) !== range
+    }
+
+    /**
      * Extends the range of a ring to the end of the surface on its material side.
      * @param {number[][]} range Lowest and highest U and V of the ring.
      * @param {number[]} turns Its signed turns in U and V, with the material on the left.

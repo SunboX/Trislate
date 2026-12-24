@@ -12,6 +12,7 @@ import { ConeRange } from '../../../mesh/sampler/bands/conical/cone-range.mjs'
 import { DenseExtrusionStrips } from '../../../mesh/sampler/extrusion/dense-strips.mjs'
 import { MeshingProgress, StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
+import { NaturalRange } from '../../../mesh/sampler/geometry/bounds/natural-bound-intervals.mjs'
 import { EdgePointAccess } from '../../../mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import { PeriodicReplacementRange } from '../../../mesh/sampler/periodic/seam-edge-sampling.mjs'
 import { publishCylindricalShellReplacements } from '../../cylinders/patch-cuts.mjs'
@@ -275,7 +276,7 @@ export class PlanarWirePublication {
                 if (extrusion) {
                     analyticPcurves.set(face, RetainedOwnerPcurve.retainTransferredOwnerPcurves([extrusion], scale, surface))
                 }
-                const reversals =
+                const classified =
                     transferred && !periodicSeam
                         ? BsplineWireOrientation.resolveMultiwireOrientations(
                               transferred.wires.map((wire, index) => ({
@@ -297,6 +298,9 @@ export class PlanarWirePublication {
                                 }))
                             )
                           : null
+                const isTrusted =
+                    transferred && classified?.includes(true) && NaturalRange.exceedsWires(face, transferred.wires, surface, transferred.settings)
+                const reversals = isTrusted ? null : classified
                 const toroidalReversed =
                     surface?.type === 'torus' && isToroidalWireReversed(face, surface, resolveFaceRepairSettings(face, settings))
                 const apexBound = transferred
