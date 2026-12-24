@@ -55,6 +55,37 @@ for (const support of ['revolved spline', 'spline cone', 'spline sphere', 'splin
     })
 }
 
+test('a circle around a spline surface keeps its whole length when its vertex lies a little before its start', async () => {
+    /**
+     * Creates positions for vertices behind each other on circles around the Z axis.
+     * @param {number} distance Distance in millimetres. A negative one leads backwards.
+     * @returns {(point: number[]) => number[]} Writer for the position of the vertex at the end of an edge.
+     */
+    const turnBy =
+        (distance) =>
+        ([x, y, z]) => {
+            const radius = Math.hypot(x, y)
+            const angle = Math.atan2(y, x) + distance / radius
+            return [radius * Math.cos(angle), radius * Math.sin(angle), z]
+        }
+    // Both circles of the band start at different angles. The seam from one start to the other circle divides that circle.
+    for (const support of ['spline cylinder', 'spline cone', 'spline sphere']) {
+        for (const distance of [-1e-6, -1e-5, -1e-3, 1e-3]) {
+            for (const start of [-2.5, -0.7, 2.9]) {
+                const { bytes, area, border } = WireCombinations.build(support, 'band with shifted edges', {
+                    start,
+                    placeVertex: turnBy(distance)
+                })
+                const measures = await measure(bytes, null)
+                const message = `${support}, ${distance} mm, ${start}: ${JSON.stringify({ area, border, measures })}`
+                assert.ok(Math.abs(measures.area - area) < 0.02 * area, message)
+                assert.ok(Math.abs(measures.border - border) < 0.02 * border, message)
+                assert.ok(measures.folded < 1e-3 * area, message)
+            }
+        }
+    }
+})
+
 test('edges that cross beside their common vertex bound a face like edges that end on it', async () => {
     /**
      * Writes a face on the surface z = x * y, whose wire is a rectangle in the plane of X and Y.

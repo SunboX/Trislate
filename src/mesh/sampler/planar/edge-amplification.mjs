@@ -428,7 +428,7 @@ export class PlanarEdgeAmplification {
                 face.surface,
                 settings
             )
-            if (composed?.some((wire) => wire.edges.some(PlanarEdgeAmplification.#isSplinePiece))) {
+            if (composed?.some((wire) => wire.edges.some(PlanarEdgeAmplification.#isDividedEdge))) {
                 faces.delete(identity)
                 continue
             }
@@ -920,13 +920,14 @@ export class PlanarEdgeAmplification {
     }
 
     /**
-     * Tests for one piece of a spline edge that a seam divides. The checker keeps one curve interval per shared spline edge
-     * and cannot describe the pieces, so their face stays unchecked. Circles and ellipses have replacement intervals of their own.
-     * @param {{curveType?: string, physicalEdgeIdentity?: number|object}} edge Edge occurrence of a composed wire.
-     * @returns {boolean} Whether the occurrence covers only a part of its spline edge.
+     * Tests for one piece of an edge that the seam of a spline surface divides. The checker keeps one curve interval per shared edge.
+     * With the interval of one piece, it would find crossings that do not exist and replace the whole edge by that piece. The face
+     * stays unchecked.
+     * @param {{physicalEdgeIdentity?: number|object}} edge Edge occurrence of a composed wire.
+     * @returns {boolean} Whether the occurrence covers only a part of its edge.
      */
-    static #isSplinePiece(edge) {
-        return edge.curveType === 'B_SPLINE_CURVE_WITH_KNOTS' && typeof edge.physicalEdgeIdentity === 'object'
+    static #isDividedEdge(edge) {
+        return typeof edge.physicalEdgeIdentity === 'object'
     }
 
     /**
