@@ -32,4 +32,21 @@ for (const name of TurnedSolids.names) {
             }
         }
     })
+
+    test(`a solid is closed when its circles consist of arcs: ${name}`, async () => {
+        for (const isNative of [true, false]) {
+            for (const arcs of [[2], [1, 2], [3]]) {
+                for (const start of [0, 1.1]) {
+                    for (const [axis, isReversed] of [
+                        [1, false],
+                        [1, true],
+                        [-1, false]
+                    ]) {
+                        const directions = isNative ? [1] : [1, -1]
+                        await assertSolid(name, { isNative, axis, directions, arcs, start, offset: 0.9, isReversed })
+                    }
+                }
+            }
+        }
+    })
 }

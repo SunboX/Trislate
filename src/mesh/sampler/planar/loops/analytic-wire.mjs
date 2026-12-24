@@ -14,6 +14,7 @@ import { RuledEdgeSampling } from '../../ruled-surfaces/boundaries/edge-point-sa
 import { BsplineRailSampling } from '../../bspline/rails/sampling-core.mjs'
 import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
 import { SharedEdgeSampling, sampleNonperiodicConicEdgeSamples } from '../../sampling/projected-line-samples.mjs'
+import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
 import { haveCommonEdgeVertex } from '../../../../brep/topology/wires/edge-curves.mjs'
 import { transferParametricEdge } from '../../../../brep/transfer/parametric-edge-transfer.mjs'
@@ -179,29 +180,30 @@ export class PlanarAnalyticWire {
                     retained.length >= 2
                         ? retained
                         : BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, surface, { ...settings, edgePointOverrides: null })
-                const parameters = sampled.map((sample) => sample.parameter)
+                const splitChains = sampled.computedSplitSampleChains
+                const range = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve') ?? circle.domain
+                const joined = splitChains && PlanarAnalyticWire.#joinParts(splitChains, circle, range)
+                const curveOrder = joined?.samples ?? sampled.toSorted((first, second) => first.parameter - second.parameter)
+                if (curveOrder.length < 2 || curveOrder.some((sample) => !Number.isFinite(sample.parameter))) {
+                    return null
+                }
                 const projected = buildPlanarBsplinePcurve(
                     { ...circle, controlPoints: circle.controlPoints.map((point) => point.map((coordinate) => coordinate * scale)) },
                     { ...surface, origin: surface.origin.map((coordinate) => coordinate * scale) },
-                    { adaptorBounds: [Math.min(...parameters), Math.max(...parameters)] }
+                    { adaptorBounds: [curveOrder[0].parameter, curveOrder.at(-1).parameter] }
                 )
-                const samples = sampled
-                    // Shape traversal checks the stored pcurve, not just its sampled UVs.
-                    // Keep its coefficients in the same working units as analytic
-                    // neighboring edges before wire-order and endpoint healing.
-                    .map((sample) => ({ ...sample, uv: projected.evaluateUv(sample.parameter), pcurve: projected.pcurve }))
-                    .sort((first, second) => first.parameter - second.parameter)
-                if (samples.length < 2 || samples.some((sample) => !Number.isFinite(sample.parameter))) {
-                    return null
-                }
-                const splitChains = sampled.computedSplitSampleChains
+                // Shape traversal checks the stored pcurve, not just its sampled UVs.
+                // Keep its coefficients in the same working units as analytic
+                // neighboring edges before wire-order and endpoint healing.
+                const samples = curveOrder.map((sample) => ({
+                    ...sample,
+                    uv: projected.evaluateUv(sample.parameter),
+                    pcurve: projected.pcurve
+                }))
                 curveChains.push({
                     sourceIndex,
                     samples,
-                    splitSampleRanges: splitChains?.map((chain) => [
-                        samples.findIndex((sample) => sample.parameter === chain[0].parameter),
-                        samples.findIndex((sample) => sample.parameter === chain.at(-1).parameter)
-                    ]),
+                    splitSampleRanges: joined?.splitSampleRanges,
                     physicalSampleChains: splitChains?.map((chain) => {
                         // Each replacement edge owns a separate adaptor. Local position evaluation
                         // is selected at its cut vertex, even inside the full curve.
@@ -331,29 +333,19 @@ export class PlanarAnalyticWire {
             if (points.length < 2) {
                 return null
             }
-            const samples = []
             const splitChains = points.computedSplitSampleChains
-            const retainedSamples =
-                splitChains?.flat() ??
-                points.map((position) => ({
-                    position,
-                    parameter: CircleSampleParameters.getRetainedParameter(position, circle)
-                }))
-            for (const { position, parameter, curveParameterValue } of retainedSamples) {
-                if (parameter === null) {
-                    return null
-                }
-                samples.push({ position, parameter, uv: pcurve.evaluateUv(curveParameterValue ?? parameter) })
-            }
-            samples.sort((first, second) => first.parameter - second.parameter)
-            // The same original vertex belongs to both physical replacement edges.
-            // Keep one chain entry at that identical parameter, independently of XYZ identity.
-            if (splitChains) {
-                for (let index = samples.length - 1; index > 0; index -= 1) {
-                    if (samples[index].parameter === samples[index - 1].parameter) {
-                        samples.splice(index, 1)
+            const physicalSampleChains = PlanarAnalyticWire.#projectPhysicalChains(splitChains, pcurve)
+            const joined = splitChains && PlanarAnalyticWire.#joinParts(physicalSampleChains, circle, [firstParameter, lastParameter])
+            const samples = joined?.samples ?? []
+            if (!splitChains) {
+                for (const position of points) {
+                    const parameter = CircleSampleParameters.getRetainedParameter(position, circle)
+                    if (parameter === null) {
+                        return null
                     }
+                    samples.push({ position, parameter, uv: pcurve.evaluateUv(parameter) })
                 }
+                samples.sort((first, second) => first.parameter - second.parameter)
             }
             if (!splitChains && edge.startVertexId === edge.endVertexId) {
                 const range = CircularRailSampling.resolveTransferredEdgeRange(edge, circle, settings)
@@ -362,12 +354,12 @@ export class PlanarAnalyticWire {
                     samples.push({ position: edge.end, parameter: lastParameter, uv: pcurve.evaluateUv(lastParameter) })
                 }
             }
-            const splitSampleRanges =
-                splitChains?.map((chain) => [
-                    samples.findIndex((sample) => sample.parameter === chain[0].parameter),
-                    samples.findIndex((sample) => sample.parameter === chain.at(-1).parameter)
-                ]) ?? points.computedSplitSampleRanges
-            curveChains.push({ sourceIndex, samples, splitSampleRanges, physicalSampleChains: PlanarAnalyticWire.#projectPhysicalChains(splitChains, pcurve) })
+            curveChains.push({
+                sourceIndex,
+                samples,
+                splitSampleRanges: joined?.splitSampleRanges ?? points.computedSplitSampleRanges,
+                physicalSampleChains
+            })
             analyticEdges.push({
                 pcurve,
                 first: samples[0].parameter,
@@ -484,27 +476,21 @@ export class PlanarAnalyticWire {
      */
     static #sampleRetainedPlanarEllipsePcurve(edge, ellipse, surface, settings, pcurve) {
         const points = RuledEdgeSampling.sampleEdgePoints(edge, surface, settings)
-        const splitChains = points.computedSplitSampleChains
-        const retained =
-            splitChains?.flat() ??
-            points.map((position) => ({
-                position,
-                parameter: EllipseSampleParameters.getRetainedParameter(position, ellipse)
-            }))
-        if (retained.length < 2 || retained.some((sample) => !Number.isFinite(sample.parameter))) {
+        const physicalSampleChains = PlanarAnalyticWire.#projectPhysicalChains(points.computedSplitSampleChains, pcurve)
+        if (physicalSampleChains) {
+            const range = resolvePeriodicAnalyticEdgeDomain(edge, ellipse, settings)
+            return { ...PlanarAnalyticWire.#joinParts(physicalSampleChains, ellipse, range), physicalSampleChains }
+        }
+        const samples = points
+            .map((position) => {
+                const parameter = EllipseSampleParameters.getRetainedParameter(position, ellipse)
+                return { position, parameter, uv: pcurve.evaluateUv(parameter) }
+            })
+            .sort((first, second) => first.parameter - second.parameter)
+        if (samples.length < 2 || samples.some((sample) => !Number.isFinite(sample.parameter))) {
             return null
         }
-        const samples = retained
-            .map((sample) => ({ ...sample, uv: pcurve.evaluateUv(sample.parameter) }))
-            .sort((first, second) => first.parameter - second.parameter)
-        if (splitChains) {
-            for (let index = samples.length - 1; index > 0; index -= 1) {
-                if (samples[index].parameter === samples[index - 1].parameter) {
-                    samples.splice(index, 1)
-                }
-            }
-        }
-        if (!splitChains && edge.startVertexId != null && edge.startVertexId === edge.endVertexId) {
+        if (edge.startVertexId != null && edge.startVertexId === edge.endVertexId) {
             const [first, last] = resolvePeriodicAnalyticEdgeDomain(edge, ellipse, settings)
             // Polygon rings omit coincident terminal XYZ. Edge record retains
             // both endpoints of the increasing curve interval until UV registration.
@@ -516,12 +502,36 @@ export class PlanarAnalyticWire {
                 samples.push({ position: edge.end, parameter: last, uv: pcurve.evaluateUv(last) })
             }
         }
-        const splitSampleRanges =
-            splitChains?.map((chain) => [
-                samples.findIndex((sample) => sample.parameter === chain[0].parameter),
-                samples.findIndex((sample) => sample.parameter === chain.at(-1).parameter)
-            ]) ?? points.computedSplitSampleRanges
-        return { samples, splitSampleRanges, physicalSampleChains: PlanarAnalyticWire.#projectPhysicalChains(splitChains, pcurve) }
+        return { samples, splitSampleRanges: points.computedSplitSampleRanges }
+    }
+
+    /**
+     * Joins the polygons of the parts of a divided edge. A part behind the closing point of its curve states its parameters in the natural
+     * turn of the curve. The joined polygon continues them from part to part, so that its ends give the range of the whole edge.
+     * @template {{parameter: number}} T
+     * @param {T[][]} chains Polygon of each part, in the direction of the curve.
+     * @param {object} curve Curve of the edge.
+     * @param {number[]} range Parameters at both ends of the whole edge.
+     * @returns {{samples: T[], splitSampleRanges: number[][]}} Joined polygon, and the first and last node of each part.
+     * @private
+     */
+    static #joinParts(chains, curve, range) {
+        const samples = []
+        const splitSampleRanges = chains.map((chain) => {
+            const turns = PeriodicReplacementRange.measureTurns(curve, (chain[0].parameter + chain.at(-1).parameter) / 2, range)
+            let first = samples.length
+            for (const sample of chain) {
+                const parameter = sample.parameter + turns
+                if (parameter === samples.at(-1)?.parameter) {
+                    // Both parts contain their common vertex.
+                    first = Math.min(first, samples.length - 1)
+                } else {
+                    samples.push(turns ? { ...sample, parameter } : sample)
+                }
+            }
+            return [first, samples.length - 1]
+        })
+        return { samples, splitSampleRanges }
     }
 
     /**

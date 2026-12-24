@@ -99,8 +99,7 @@ export class EdgePointOverrides {
      * @returns {void}
      */
     static #publish(faces, settings, overrides) {
-        EdgePointOverrides.#appendSharedToroidalCornerCirclePointOverrides(faces, settings, overrides)
-        EdgePointOverrides.#appendSharedToroidalCylinderCirclePointOverrides(faces, settings, overrides)
+        EdgePointOverrides.#appendSharedToroidalCirclePointOverrides(faces, settings, overrides)
         EdgePointOverrides.#appendSharedSphericalCornerCirclePointOverrides(faces, settings, overrides)
         EdgePointOverrides.#appendSharedSphericalCirclePointOverrides(faces, settings, overrides)
         EdgePointOverrides.#appendSharedPlanarBsplinePointOverrides(faces, settings, overrides)
@@ -255,11 +254,11 @@ export class EdgePointOverrides {
     }
 
     /**
-     * Reuses the exact torus-circle points on neighboring B-spline trims.
+     * Publishes circular edge polygons that a torus shares with cylinders and spline surfaces.
      *
-     * The mesher tessellates these torus-owned circle trims once and lets the adjacent B-spline cap
-     * faces reference that same retained point chain. Feeding the live torus replay into the shared
-     * override map keeps both owners on the same frontier instead of rebuilding the circle locally.
+     * Curve tessellation setup uses tangential deflection sampling on the original 3D curve.
+     * All owners reference that polygon; the torus surface-node lattice never supplies edge points.
+     * Retaining the curve parameters also avoids projecting those points back onto the neighbor.
      *
      * @param {object[]} faces Supported topology faces.
      * @param {{edgeOwnerSurfaceTypes?: Map<number, Set<string>>}} settings Meshing settings.
@@ -267,7 +266,7 @@ export class EdgePointOverrides {
      * @returns {void}
      * @private
      */
-    static #appendSharedToroidalCornerCirclePointOverrides(faces, settings, overrides) {
+    static #appendSharedToroidalCirclePointOverrides(faces, settings, overrides) {
         for (const face of faces ?? []) {
             const surface = AnalyticGeometry.describeSurface(face?.surface?.entity ?? null)
             if (surface?.type !== 'torus') {
@@ -275,10 +274,11 @@ export class EdgePointOverrides {
             }
 
             for (const edge of face?.bounds?.[0]?.edges ?? []) {
+                const neighbors = settings?.edgeOwnerSurfaceTypes?.get(edge.id)
                 if (
                     edge.curveType !== 'CIRCLE' ||
                     overrides.has(edge.id) ||
-                    !settings?.edgeOwnerSurfaceTypes?.get(edge.id)?.has('bspline_surface')
+                    !(neighbors?.has('bspline_surface') || neighbors?.has('cylinder'))
                 ) {
                     continue
                 }
@@ -287,45 +287,6 @@ export class EdgePointOverrides {
                 if (PeriodicCircleSeam.resolveMissingSeamCuts(edge, AnalyticGeometry.describeCurve(edge.curve), settings)) {
                     continue
                 }
-                const points = EdgePointAccess.orientEdgeOverridePoints(edge, TorusEdgePolygons.resolveCornerSharedEdgePoints(edge, surface, settings))
-                if (points.length < 2) {
-                    continue
-                }
-
-                overrides.set(edge.id, {
-                    start: edge.start.slice(),
-                    end: edge.end.slice(),
-                    points
-                })
-            }
-        }
-    }
-
-    /**
-     * Publishes circular edge polygons shared by torus and cylinder faces.
-     *
-     * Curve tessellation setup uses tangential deflection sampling on the original 3D curve.
-     * Both owners reference that polygon; the torus surface-node lattice never supplies edge points.
-     * Retaining the curve parameters also avoids projecting those points back onto the cylinder.
-     *
-     * @param {object[]} faces Supported topology faces.
-     * @param {{edgeOwnerSurfaceTypes?: Map<number, Set<string>>}} settings Meshing settings.
-     * @param {Map<number, {start: number[], end: number[], points: number[][]}>} overrides Shared edge overrides under construction.
-     * @returns {void}
-     * @private
-     */
-    static #appendSharedToroidalCylinderCirclePointOverrides(faces, settings, overrides) {
-        for (const face of faces ?? []) {
-            const surface = AnalyticGeometry.describeSurface(face?.surface?.entity ?? null)
-            if (surface?.type !== 'torus') {
-                continue
-            }
-
-            for (const edge of face?.bounds?.[0]?.edges ?? []) {
-                if (edge.curveType !== 'CIRCLE' || overrides.has(edge.id) || !settings?.edgeOwnerSurfaceTypes?.get(edge.id)?.has('cylinder')) {
-                    continue
-                }
-
                 const points = EdgePointAccess.orientEdgeOverridePoints(edge, TorusEdgePolygons.resolveCornerEdgePoints(edge, surface, settings))
                 if (points.length < 2) {
                     continue

@@ -737,24 +737,6 @@ export class TorusEdgePolygons {
     }
 
     /**
-     * Resolves one shared toroidal trim-edge point chain from the live ordered replay path.
-     *
-     * Neighboring faces reuse the torus-owned retained frontier exactly; exporting the live replay
-     * positions lets shared-edge overrides stay aligned with the same circle/curve-on-surface walk as
-     * the torus sampler itself.
-     *
-     * @param {object} edge Toroidal corner edge descriptor.
-     * @param {object|null} surface Hosting toroidal surface descriptor.
-     * @param {{linearDeflection?: number, angularDeflection?: number, edgeOwnerSamplingInputs?: Map<number, {faceId: number, edge: object, surface: object}[]>}|null} settings Meshing settings.
-     * @returns {number[][]} Ordered shared-edge point chain.
-     */
-    static resolveCornerSharedEdgePoints(edge, surface = null, settings = null) {
-        // Curve tessellation publishes the original 3D polygon to every owner. Rebuilding it
-        // on an ideal torus iso curve discards its retained parameters and changes Delaunay ties.
-        return TorusEdgePolygons.resolveCornerEdgePoints(edge, surface, settings)
-    }
-
-    /**
      * Resolves the ordered toroidal B-spline trim-edge replay from the face-local pcurve walk.
      *
      * Toroidal corner traces keep this shared edge on a non-uniform retained parameter chain and
