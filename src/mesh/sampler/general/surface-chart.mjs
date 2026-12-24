@@ -134,8 +134,25 @@ export class SurfaceChart {
      * @returns {import('./types.mjs').SurfacePoint|null} Middle of the line when it needs a node, otherwise null.
      */
     findMissingNode(from, to, { deflection, drift, angle, minimumSize }) {
+        /**
+         * Interpolates between both ends.
+         * @param {'uv'|'position'} key Coordinates to interpolate.
+         * @param {number} share Place on the line, from 0 at its start to 1 at its end.
+         * @returns {number[]} Coordinates.
+         */
         const interpolate = (key, share) => from[key].map((value, axis) => value + share * (to[key][axis] - value))
+        /**
+         * Evaluates the surface below a place on the line.
+         * @param {number} share Place on the line.
+         * @returns {import('./types.mjs').SurfacePoint} Point of the surface.
+         */
         const probe = (share) => this.locate(interpolate('uv', share))
+        /**
+         * Compares a point of the surface with the chord.
+         * @param {import('./types.mjs').SurfacePoint} point Point of the surface.
+         * @param {number} share Its place on the line.
+         * @returns {number[]} Vector from the chord to the point.
+         */
         const measureOffset = ({ position }, share) => {
             const chordPoint = interpolate('position', share)
             return position.map((value, axis) => value - chordPoint[axis])

@@ -29,10 +29,11 @@ export class ParameterLoops {
                 return null
             }
             const samples = ParameterLoops.#sampleWire(bound, surface, chart, settings)
-            const loop = samples.length >= 3 ? ParameterLoops.#unroll(samples, chart) : null
-            if (!loop || !ParameterLoops.#followsSurface(loop, chart, settings.faceChordTolerance)) {
+            const unrolled = samples.length >= 3 ? ParameterLoops.#unroll(samples, chart) : null
+            if (!unrolled || !ParameterLoops.#followsSurface(unrolled, chart, settings.faceChordTolerance)) {
                 return null
             }
+            const loop = ParameterLoops.#joinCrossedEnds(unrolled, chart.periods)
             // A bound runs with the material on its left when seen against the face normal. The parameter
             // plane is seen against the surface normal.
             const materialOnLeft = (bound.sameSense !== false) === (face.sameSense !== false)
@@ -197,6 +198,47 @@ export class ParameterLoops {
     }
 
     /**
+     * Keeps a single node at each vertex beside which the loop crosses itself. Curves end near their common vertex, not exactly on it.
+     * In the parameter plane, one of them can then run through the other one before both reach their ends.
+     * @param {import('./types.mjs').ParameterLoop} loop Unrolled wire with one node for each end of an edge.
+     * @param {(number|null)[]} periods Periods of the surface in U and V.
+     * @returns {import('./types.mjs').ParameterLoop} The given loop, or a new one without the second node of such vertices.
+     */
+    static #joinCrossedEnds(loop, periods) {
+        const { nodes, turns } = loop
+        /**
+         * Reads the parameters of a node.
+         * @param {number} index Position in the loop, which can lie one round before or behind it.
+         * @returns {number[]} Parameters in the period in which the loop reaches the node.
+         */
+        const locate = (index) => {
+            const round = Math.floor(index / nodes.length)
+            const { uv } = nodes[index - round * nodes.length]
+            return uv.map((value, axis) => value + round * turns[axis] * (periods[axis] ?? 0))
+        }
+        const kept = nodes.filter((node, index) => {
+            if (node.pole || !PlanarGeometry.pointsEqual(node.position, nodes.at(index - 1).position)) {
+                return true
+            }
+            const [before, end, start, after] = [-2, -1, 0, 1].map((step) => locate(index + step))
+            return !ParameterLoops.#areApart(before, end, start, after) || !ParameterLoops.#areApart(start, after, before, end)
+        })
+        return kept.length === nodes.length ? loop : { nodes: kept, turns }
+    }
+
+    /**
+     * Tests whether two points lie on different sides of a line.
+     * @param {number[]} from Start of the line.
+     * @param {number[]} to End of the line.
+     * @param {number[]} first Point to test.
+     * @param {number[]} second Point to test.
+     * @returns {boolean} False when one of the points lies on the line.
+     */
+    static #areApart(from, to, first, second) {
+        return PlanarGeometry.signedTriangleArea2D(from, to, first) * PlanarGeometry.signedTriangleArea2D(from, to, second) < 0
+    }
+
+    /**
      * Tests whether the sides of a loop run along the wire on the surface as well. When a surface comes close to itself, a node can
      * get the parameters of the wrong part.
      * @param {import('./types.mjs').ParameterLoop} loop Unrolled wire.
@@ -272,6 +314,7 @@ const MAXIMUM_CELL_COUNT = 20000
 const RELATIVE_POINT_TOLERANCE = 1e-3
 const DIRECTION_SAMPLES = 32
 const REVERSED_WIRE_GAIN = 0.9
+const RELATIVE_LENGTH_TOLERANCE = 0.02
 
 /**
  * Tests whether the mesh of a face covers exactly the part of the surface between the wires that bound the face.
@@ -349,8 +392,7 @@ export class BoundaryCheck {
         // The integrals of symmetrical wires can vanish. Then they do not tell the direction.
         const isUndecided = Math.max(forwardGap, backwardGap) <= MAXIMUM_GAP
         return {
-            endsAtWires:
-                (isExact || this.#hasWiresAsBorder(sample)) && this.#isOnMaterialSide(sample, isUndecided ? null : isForward),
+            endsAtWires: (isExact || this.#hasWiresAsBorder(sample)) && this.#isOnMaterialSide(sample, isUndecided ? null : isForward),
             hasReversedWire: !isExact && this.#isReversalBetter(isForward ? forward : backward, isForward ? 1 : -1),
             gap
         }
@@ -520,18 +562,22 @@ export class BoundaryCheck {
     /**
      * Compares the course of the open mesh sides with that of the wires.
      * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
-     * @returns {boolean} Whether each open side runs along a wire and each wire along open sides.
+     * @returns {boolean} Whether each open side runs along a wire and each wire along open sides, with the same length in total.
      */
     #hasWiresAsBorder(sample) {
-        // Two polygons of one curve are at most two deflections apart. The lower limit bounds the work for tiny deflections.
-        const size = Math.max(2 * this.#deflection, this.#perimeter / MAXIMUM_CELL_COUNT)
         const border = this.#removeOpposites(BoundaryCheck.#listMeshSides(sample))
-        const length = border.reduce((sum, [start, end]) => sum + BoundaryCheck.#distance(start, end), 0)
-        if (length > 2 * this.#perimeter) {
+        const wires = this.#removeOpposites(this.#listWireSides())
+        const [length, wireLength] = [border, wires].map((sides) =>
+            sides.reduce((sum, [start, end]) => sum + BoundaryCheck.#distance(start, end), 0)
+        )
+        // The polygons of a circle with six and with seven nodes differ by 1.5 percent. A mesh that leaves out whole triangles around a
+        // hole can stay close to the wire, but its border is longer.
+        if (Math.abs(length - wireLength) > RELATIVE_LENGTH_TOLERANCE * wireLength) {
             return false
         }
-        const meshCells = this.#collectCells(border, size)
-        const wireCells = this.#collectCells(this.#removeOpposites(this.#listWireSides()), size)
+        // Two polygons of one curve are at most two deflections apart. The lower limit bounds the work for tiny deflections.
+        const size = Math.max(2 * this.#deflection, this.#perimeter / MAXIMUM_CELL_COUNT)
+        const [meshCells, wireCells] = [border, wires].map((sides) => this.#collectCells(sides, size))
         return BoundaryCheck.#areCovered(meshCells, wireCells) && BoundaryCheck.#areCovered(wireCells, meshCells)
     }
 

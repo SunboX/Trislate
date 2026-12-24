@@ -68,6 +68,20 @@ test('holes that are spread evenly over a closed surface are not filled instead 
     }
 })
 
+test('a coarse mesh follows a hole instead of leaving out whole triangles', async () => {
+    for (const support of ['revolved line', 'cone', 'revolved spline', 'spline cone']) {
+        for (const linearDeflection of [0.3, 0.1]) {
+            const { bytes, border } = WireCombinations.build(support, 'band with a seam and a hole')
+            const result = await ReadStepFile(bytes, { linearDeflectionType: 'absolute_value', linearDeflection, angularDeflection: 0.5 })
+            const mesh = MeshMeasures.ofResult(result)
+            assert.ok(
+                Math.abs(mesh.border - border) < 0.02 * border,
+                `${support}, ${linearDeflection}: ${mesh.border} instead of ${border}`
+            )
+        }
+    }
+})
+
 for (const support of WireCombinations.listClosed()) {
     test(`a slot can wind around a closed surface several times: ${support}`, async () => {
         await assertFace(WireCombinations.wind(support), 'Face beside the slot')
