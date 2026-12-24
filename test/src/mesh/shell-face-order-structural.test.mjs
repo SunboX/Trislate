@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { collectShellFaceGroups } from '../../../src/brep/topology/shells.mjs'
+import { createRandom } from '../helpers/repeatable-random.mjs'
 
 test('reference split-shell traversal marks neighbors when pushed and follows stored edge order', () => {
     const first = createFace(70, [[1, true], [2, true]])
@@ -83,6 +84,88 @@ test('generated healed edge identities remain distinct despite coincident endpoi
     }
     assert.deepEqual(faceIds(collectShellFaceGroups([first, second])), [[10], [20]])
 })
+
+test('misdirected faces of a closed shell turn to the side of the first face, in any order of the faces', () => {
+    const random = createRandom(7)
+    for (const [columns, rows] of [
+        [3, 3],
+        [8, 5],
+        [60, 40]
+    ]) {
+        const misdirected = new Set()
+        const faces = shuffle(
+            createNet(columns, rows).map(({ id, edges }) => {
+                const isTurned = random() < 0.4
+                if (isTurned) {
+                    misdirected.add(id)
+                }
+                return createFace(id, isTurned ? edges.map(([edge, sameSense]) => [edge, !sameSense]).toReversed() : edges)
+            }),
+            random
+        )
+        const groups = collectShellFaceGroups(faces)
+        assert.equal(groups.length, 1)
+        assert.deepEqual(new Set(faceIds(groups)[0]), new Set(faces.map((face) => face.id)))
+        const turned = new Set(groups[0].filter((face) => face.sameSense === false).map((face) => face.id))
+        const isFirstMisdirected = misdirected.has(faces[0].id)
+        for (const { id } of faces) {
+            assert.equal(turned.has(id), misdirected.has(id) !== isFirstMisdirected, `face ${id} of ${columns} by ${rows}`)
+        }
+    }
+})
+
+test('a shell keeps the walk in which its faces follow their neighbors', () => {
+    // The faces form a row. One that has no neighbor among the placed faces waits for the next round.
+    const strip = Array.from({ length: 6 }, (_, index) =>
+        createFace(index + 1, [
+            [index, false],
+            [index + 1, index !== 3]
+        ])
+    )
+    const order = [1, 5, 4, 6, 3, 2].map((id) => strip[id - 1])
+    assert.deepEqual(faceIds(collectShellFaceGroups(order)), [[1, 2, 3, 4, 5, 6]])
+    assert.deepEqual(
+        collectShellFaceGroups(order)[0].map((face) => face.sameSense),
+        [true, true, true, true, false, false]
+    )
+})
+
+/**
+ * Lists the faces of a closed net whose rows and columns end where they start.
+ * @param {number} columns Faces around the net.
+ * @param {number} rows Faces across the net.
+ * @returns {{id: number, edges: [number, boolean][]}[]} Faces that use each edge once in both directions.
+ */
+function createNet(columns, rows) {
+    return Array.from({ length: columns * rows }, (_, index) => {
+        const [column, row] = [index % columns, Math.floor(index / columns)]
+        const [right, above] = [((column + 1) % columns) + row * columns, column + ((row + 1) % rows) * columns]
+        const upright = columns * rows
+        return {
+            id: index + 1,
+            edges: [
+                [index, true],
+                [upright + right, true],
+                [above, false],
+                [upright + index, false]
+            ]
+        }
+    })
+}
+
+/**
+ * Brings a list into a random order.
+ * @template T
+ * @param {T[]} values List, which stays as it is.
+ * @param {() => number} random Source of numbers between 0 and 1.
+ * @returns {T[]} Same entries.
+ */
+function shuffle(values, random) {
+    return values
+        .map((value) => ({ value, place: random() }))
+        .toSorted((first, second) => first.place - second.place)
+        .map(({ value }) => value)
+}
 
 /**
  * Creates a topology-only face with explicit reference edge identity and orientation.

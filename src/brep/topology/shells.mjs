@@ -101,17 +101,20 @@ export function resolvePeriodicShellEdgeOrientations(face) {
  * @returns {{changed: boolean, failed: boolean, reversedRecords: Set<object>}} Successful reversals and failure status.
  */
 function inspectShellOrientation(records, multiConnectedEdges = new Set()) {
-    const pending = records.slice()
+    // The walk takes one face after the other out of the line, mostly the first one. Successors spare moving all the others.
+    const following = Int32Array.from(records, (_, index) => index + 1)
     const processed = new Map()
     const reversedRecords = new Set()
     let changed = false
     let faceCount = 1
+    let first = 0
+    let previous = -1
     let index = 0
-    while (index < pending.length) {
+    while (index < records.length) {
         const temporary = new Map()
         let good = 0
         let bad = 0
-        for (const edge of pending[index].edges) {
+        for (const edge of records[index].edges) {
             if (multiConnectedEdges.has(edge.key)) {
                 continue
             }
@@ -139,28 +142,30 @@ function inspectShellOrientation(records, multiConnectedEdges = new Set()) {
             }
         }
         if (records.length > 1 && globalThis.process?.env?.TRACE_CAD_SHELL_ORIENTATION === '1') {
-            console.error('TRACE_SHELL_REPAIR', JSON.stringify({ faceId: pending[index].face?.id, good, bad }))
+            console.error('TRACE_SHELL_REPAIR', JSON.stringify({ faceId: records[index].face?.id, good, bad }))
         }
         if (good && bad) {
             return { changed, failed: true, reversedRecords }
         }
-        if (!good && !bad && temporary.size === 0) {
-            index += 1
-            continue
-        }
-        if (good || bad || faceCount === 1) {
+        if (!good && !bad && (temporary.size === 0 || faceCount > 1)) {
+            previous = index
+            index = following[index]
+        } else {
             for (const [key, pair] of temporary) {
                 processed.set(key, bad ? [!pair[0], !pair[1]] : pair)
             }
             changed ||= bad > 0
             if (bad > 0) {
-                reversedRecords.add(pending[index])
+                reversedRecords.add(records[index])
             }
-            pending.splice(index, 1)
+            if (previous < 0) {
+                first = following[index]
+            } else {
+                following[previous] = following[index]
+            }
             faceCount += 1
-            index = 0
-        } else {
-            index += 1
+            previous = -1
+            index = first
         }
     }
     return { changed, failed: false, reversedRecords }
