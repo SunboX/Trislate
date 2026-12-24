@@ -56,11 +56,13 @@ export function sampleLineCurveOnSurfaceEdgePoints(edge, curve, surface, setting
     const pcurve =
         options.pcurve ??
         AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(edge, surface, settings, [edge.start, edge.end])[0]?.pcurve
-    if (!pcurve?.domain || !pcurve.domain.every(Number.isFinite)) {
+    // A file can supply one curve for a whole border whose edges use parts of it.
+    const domain = pcurve?.edgeDomain ?? pcurve?.domain
+    if (!domain?.every(Number.isFinite)) {
         return [edge.start, edge.end]
     }
     const edgeSettings = EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings)
-    const parameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(pcurve.domain, curve, surface, edgeSettings, {
+    const parameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(domain, curve, surface, edgeSettings, {
         evaluation: {
             pcurve,
             /**

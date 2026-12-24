@@ -2,6 +2,7 @@ import { CylinderStoredPcurve } from '../../cylinder/edge-pcurves.mjs'
 import { TransferredEdgeRange, resolveStepNonperiodicConicWorkingRange } from '../../../../brep/transfer/edge-ranges.mjs'
 import { PcurveEvaluation } from './curve-on-surface-evaluation.mjs'
 import { BsplineRailSampling } from './sampling-core.mjs'
+import { buildRetainedPcurveEvaluation } from '../../pcurves/owner-pcurves.mjs'
 import { buildStoredPcurveEvaluation } from '../../pcurves/stored/boundary.mjs'
 import { buildPlanarBsplinePcurve } from '../../../../brep/planar/geometry/pcurves.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
@@ -406,6 +407,9 @@ export function retainsSuppliedOwnerPcurve(edge, surface, settings) {
  * pcurve is subsequently normalized as a line. A rejected line check continues through dense
  * approximation and caches the final stored pcurve endpoints instead.
  *
+ * A supplied curve can be longer than its edge. Its own ends then lie outside the edge, so the curve is evaluated
+ * at the ends of the interval that the edge uses.
+ *
  * @param {object|null|undefined} pcurve Stored pcurve descriptor.
  * @returns {number[][]|null} Source-start and source-end UVs.
  * @private
@@ -423,6 +427,11 @@ export function resolveStoredPcurveEndpointUvs(pcurve) {
 
     if (pcurve?.projectionEndpointUvs?.length === 2) {
         return pcurve.projectionEndpointUvs.map((uv) => WorkingUv.clone(uv))
+    }
+
+    if (pcurve?.edgeDomain) {
+        const { evaluateUv } = buildRetainedPcurveEvaluation(pcurve)
+        return pcurve.edgeDomain.map((parameter) => evaluateUv(parameter).slice(0, 2))
     }
 
     const controlPoints = pcurve?.controlPoints

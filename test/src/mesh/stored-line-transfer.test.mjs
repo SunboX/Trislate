@@ -120,6 +120,45 @@ function writeSuppliedEdge(file, surface, curve, flat, ends) {
     return file.edge(file.add(`SURFACE_CURVE('',${curve},(${pcurve}),.PCURVE_S1.)`), ...ends)
 }
 
+/**
+ * Writes a face between two heights of a ruled spline surface that is 10 mm high.
+ * @param {number[][]} profile Two or four control points of the outline at the height 0.
+ * @param {number[]} heights Lower and upper end of the face.
+ * @param {boolean[]} supplied Whether the first and the last straight edge have a parameter curve, which covers the full height.
+ * @returns {Uint8Array} STEP bytes.
+ */
+function writeRuledFace(profile, heights, supplied) {
+    const file = new GeneratedStepFaces()
+    const degree = profile.length - 1
+    /**
+     * Lifts the outline.
+     * @param {number} height Z of all control points.
+     * @returns {number[][]} Control points of a horizontal section.
+     */
+    const section = (height) => profile.map(([x, y]) => [x, y, height])
+    const [bottom, top] = [section(0), section(10)]
+    const rows = bottom.map((point, index) => `(${file.point(point)},${file.point(top[index])})`)
+    const ends = `(${degree + 1},${degree + 1}),(2,2),(0.,1.),(0.,10.)`
+    const surface = file.add(`B_SPLINE_SURFACE_WITH_KNOTS('',${degree},1,(${rows.join()}),.UNSPECIFIED.,.F.,.F.,.F.,${ends},.UNSPECIFIED.)`)
+    const [first, last] = heights.map((height) => {
+        const poles = section(height)
+        return degree === 1 ? file.line(...poles) : file.edge(file.cubic(poles), poles[0], poles[degree])
+    })
+    const [left, right] = supplied.map((isSupplied, u) => {
+        const origin = bottom[u * degree]
+        const vertices = heights.map((height) => [origin[0], origin[1], height])
+        if (!isSupplied) {
+            return file.line(...vertices)
+        }
+        const curve = file.add(`LINE('',${file.point(origin)},${file.add(`VECTOR('',${file.direction([0, 0, 1])},1.)`)})`)
+        const poles = [0, 10].map((v) => file.point([u, v])).join()
+        const flat = file.add(`B_SPLINE_CURVE_WITH_KNOTS('',1,(${poles}),.UNSPECIFIED.,.F.,.F.,(2,2),(0.,10.),.UNSPECIFIED.)`)
+        return writeSuppliedEdge(file, surface, curve, flat, vertices)
+    })
+    file.face(surface, [[first, right, ...GeneratedStepFaces.reverse([last]), ...GeneratedStepFaces.reverse([left])]])
+    return file.bytes()
+}
+
 const suppliedCurves = {
     line: () => line([0, 0.5], [1, 0]),
     'reversed line': () => line([1, 0.5], [-1, 0]),
@@ -231,6 +270,48 @@ test('a supplied line is aligned again after a change of the edge, its support o
         })
     }
 })
+
+for (const [name, profile] of Object.entries({
+    'flat spline surface': [
+        [0, 0],
+        [1, 0]
+    ],
+    'ruled spline surface': [
+        [0, 0],
+        [1, 1.2],
+        [2, 1.4],
+        [3, 0]
+    ]
+})) {
+    test(`a straight edge of a ${name} keeps its ends when its supplied curve is longer`, async () => {
+        for (const heights of [
+            [0, 10],
+            [0, 1],
+            [4, 5],
+            [4, 9.5],
+            [9, 10],
+            [2, 2.05]
+        ]) {
+            let expected = null
+            for (const supplied of [
+                [false, false],
+                [true, false],
+                [false, true],
+                [true, true]
+            ]) {
+                const result = await ReadFile('step', writeRuledFace(profile, heights, supplied))
+                const label = `${heights} ${supplied}`
+                assert.equal(result.success, true, label)
+                const positions = result.meshes[0].attributes.position.array
+                const levels = Array.from(positions).filter((_, index) => index % 3 === 2)
+                assert.deepEqual([Math.min(...levels), Math.max(...levels)], heights, label)
+                const { area } = MeshMeasures.ofResult(result)
+                expected ??= area
+                assert.ok(Math.abs(area - expected) < 1e-3 * expected, `${label}: ${area} instead of ${expected}`)
+            }
+        }
+    })
+}
 
 test('a face shorter than the precision of its file is imported when a supplied curve has no length', async () => {
     const size = 0.9
