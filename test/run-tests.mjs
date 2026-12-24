@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const testRoot = path.join(repoRoot, 'test')
+const sourceRoot = path.join(repoRoot, 'src')
+const referenceBuildModule = path.join(repoRoot, 'tools/lib/reference-build.mjs')
 
 /**
  * Recursively collects test files under a directory in stable lexical order.
@@ -32,6 +34,27 @@ function collectTestFiles(directory) {
 }
 
 /**
+ * Checks whether a module loads the reference builds, directly or through its imports.
+ * The builds are not in the repository, and `src/` never uses them.
+ *
+ * @param {string} file Absolute module path.
+ * @param {Set<string>} [visited] Modules checked so far, which ends import cycles.
+ * @returns {boolean} True if the module depends on the reference builds.
+ */
+function usesReferenceBuild(file, visited = new Set()) {
+    if (file === referenceBuildModule) {
+        return true
+    }
+    if (visited.has(file) || file.startsWith(sourceRoot + path.sep) || !existsSync(file)) {
+        return false
+    }
+
+    visited.add(file)
+    const imports = readFileSync(file, 'utf8').matchAll(/\b(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)
+    return [...imports].some(([, specifier]) => usesReferenceBuild(path.resolve(path.dirname(file), specifier), visited))
+}
+
+/**
  * Filters the consolidated test tree by the requested suite selector.
  *
  * @param {string} suite Requested suite selector.
@@ -43,6 +66,8 @@ function getSuiteFiles(suite) {
             return collectTestFiles(testRoot)
         case 'src':
             return collectTestFiles(path.join(testRoot, 'src'))
+        case 'standalone':
+            return collectTestFiles(testRoot).filter((file) => !usesReferenceBuild(file))
         default:
             throw new Error(`Unknown test suite "${suite}"`)
     }

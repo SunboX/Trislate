@@ -24,6 +24,7 @@
 - Install dependencies: `npm install`
 - Run the full consolidated suite: `npm test`
 - Run `src` tests: `npm run test:src`
+- Run the test files that need no reference builds, as GitHub does before it publishes a release: `node test/run-tests.mjs standalone`
 - Limit parallel test files with `CAD_TEST_CONCURRENCY`.
 - Rebuild the generated galleries after changing their definitions with `npm run generate:step-scenes` or `npm run generate:vrml-scenes`.
 - Regenerate the model corpus manifest after changes to generated files with `npm run generate:model-manifest`
