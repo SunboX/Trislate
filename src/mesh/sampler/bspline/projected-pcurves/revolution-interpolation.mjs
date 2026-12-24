@@ -15,7 +15,7 @@ import { PcurveProjectionWalk } from './interpolation-band-matrix.mjs'
 import { ProjectionGeometry } from './derivative-state.mjs'
 import { PeriodicUv } from '../../periodic/wire-domain.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
-import { resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
+import { StepMeshingScope, resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { registerProjectionSurface } from '../../../../brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
 
 /** Projects degenerate curves and collects corresponding surface singularities. */
@@ -478,7 +478,7 @@ export class RevolutionPcurveInterpolation {
             return []
         }
 
-        const workingUnitScale = Math.max(Math.abs(LengthUnitUtils.workingUnitScale(Number(options?.lengthUnitScale) || 1)), 1e-12)
+        const workingUnitScale = RevolutionPcurveInterpolation.#resolveScale(options)
         const workingCurve = RevolutionPcurveInterpolation.#scaleRevolutionProjectionCurve(curve, workingUnitScale)
         const workingSurface = RevolutionPcurveInterpolation.buildWorkingSurfaceOfRevolution(surface, workingUnitScale)
         const sampleCount = ProjectionCurveSamples.resolveOrderedSampleCount(curve)
@@ -539,16 +539,9 @@ export class RevolutionPcurveInterpolation {
             seedUv = nextSeedUv
         }
 
-        if (['bspline_curve', 'circle'].includes(surface.basisCurve?.type)) {
-            const { basisCurve } = workingSurface
-            const vPeriodic = ProjectionGeometry.resolveMeridianPeriod(basisCurve) !== null
-            const boundedSurface = {
-                ...workingSurface,
-                uDomain: [0, Math.PI * 2],
-                vDomain: basisCurve.domain ?? [0, Math.PI * 2],
-                uPeriodic: true,
-                vPeriodic
-            }
+        const boundedSurface = RevolutionPcurveInterpolation.#limitToMeridian(workingSurface)
+        if (boundedSurface) {
+            const { basisCurve, vPeriodic } = boundedSurface
             DegeneratePcurveSamples.projectSamples(boundedSurface, workingCurve, samples, workingOptions)
             correctProjectedCurveExtremities(boundedSurface, workingCurve, samples, workingOptions, (point, seed) =>
                 PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, seed, workingOptions)
@@ -581,6 +574,52 @@ export class RevolutionPcurveInterpolation {
             parameter: sample.parameter,
             uv: unwrappedUvs[sampleIndex]
         }))
+    }
+
+    /**
+     * Limits a revolved surface to one turn and to the length of its meridian.
+     * @param {object} workingSurface Revolved surface in working units.
+     * @returns {object|null} Surface with its natural domains, or null for a meridian whose ends are not corrected.
+     */
+    static #limitToMeridian(workingSurface) {
+        const { basisCurve } = workingSurface
+        if (!['bspline_curve', 'circle'].includes(basisCurve?.type)) {
+            return null
+        }
+        const vPeriodic = ProjectionGeometry.resolveMeridianPeriod(basisCurve) !== null
+        const vDomain = basisCurve.domain ?? [0, Math.PI * 2]
+        return { ...workingSurface, uDomain: [0, Math.PI * 2], vDomain, uPeriodic: true, vPeriodic }
+    }
+
+    /**
+     * Tells whether a projection can depend on the tolerances of the vertices. They limit the correction of an end at a pole, where a
+     * parallel of the surface shrinks to a point on the axis.
+     * @param {object} surface Revolved surface in source units.
+     * @param {{lengthUnitScale?: number}} options Projection options.
+     * @returns {boolean} False if the surface has no pole. True also for a descriptor that callers can still change.
+     */
+    static dependsOnVertexTolerances(surface, options) {
+        const state = StepMeshingScope.getUnobservedGeometryState(surface)
+        if (!state) {
+            return true
+        }
+        const scale = RevolutionPcurveInterpolation.#resolveScale(options)
+        if (state.revolutionPoles?.scale !== scale) {
+            const workingSurface = RevolutionPcurveInterpolation.buildWorkingSurfaceOfRevolution(surface, scale)
+            const bounded = RevolutionPcurveInterpolation.#limitToMeridian(workingSurface)
+            const poles = bounded ? DegeneratePcurveSamples.collectProjectedSurfaceSingularities(bounded, 1e-7) : []
+            state.revolutionPoles = { scale, count: poles.length }
+        }
+        return state.revolutionPoles.count > 0
+    }
+
+    /**
+     * Resolves the size of a source unit.
+     * @param {{lengthUnitScale?: number}} options Projection options.
+     * @returns {number} Positive number of working units for each source unit.
+     */
+    static #resolveScale(options) {
+        return Math.max(Math.abs(LengthUnitUtils.workingUnitScale(Number(options?.lengthUnitScale) || 1)), 1e-12)
     }
 
     /**

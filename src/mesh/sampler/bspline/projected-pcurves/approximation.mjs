@@ -35,19 +35,21 @@ export class PcurveApproximation {
          */
         const generate = () => PcurveApproximation.#buildProjectedPcurveInEvaluationScope(curve, surface, options, sourceCurve)
         if ((surface?.type === 'linear_extrusion' || surface?.type === 'surface_of_revolution') && !PcurveCache.isProjectionTracing()) {
-            // Tolerances, shared edges and the mesh of a swept face ask for the same projection. It reads nothing else from the options.
-            const { lengthUnitScale, reverseProjectionWalk, endpointProjectionSeeds, previousProjectionGap } = options
-            const modelPrecision =
-                surface.type === 'surface_of_revolution' ? (options.repairPrecision ?? options.modelPrecision) : options.modelPrecision
-            const inputs = { lengthUnitScale, modelPrecision, reverseProjectionWalk, endpointProjectionSeeds, previousProjectionGap }
-            return PcurveCache.resolvePcurve(
-                curve,
-                surface,
-                options,
-                generate,
-                options.computedProjectionEndpointTolerances ?? null,
-                inputs
-            )
+            // Tolerances, shared edges and the mesh of a swept face ask for the same projection, partly without its defaults. It reads
+            // nothing else from the options.
+            const isRevolved = surface.type === 'surface_of_revolution'
+            const seeds = options.endpointProjectionSeeds
+            const inputs = {
+                lengthUnitScale: Number(options.lengthUnitScale) || 1,
+                modelPrecision: isRevolved ? (options.repairPrecision ?? options.modelPrecision) : options.modelPrecision,
+                reverseProjectionWalk: options.reverseProjectionWalk === true,
+                endpointProjectionSeeds: seeds?.[0] || seeds?.[1] ? seeds : null,
+                previousProjectionGap: options.previousProjectionGap
+            }
+            // Only the pole of a revolved surface relates an end to the tolerance of its vertex.
+            const isTolerant = isRevolved && RevolutionPcurveInterpolation.dependsOnVertexTolerances(surface, options)
+            const tolerances = isTolerant ? (options.computedProjectionEndpointTolerances ?? null) : null
+            return PcurveCache.resolvePcurve(curve, surface, options, generate, tolerances, inputs)
         }
         return PcurveCache.resolveBsplinePcurve(
             curve,

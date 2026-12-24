@@ -84,6 +84,8 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                     (cached) => point.reduce((sum, value, axis) => sum + (value - cached.point[axis]) ** 2, 0) < projectionPrecision ** 2
                 )?.uv ?? null
         )
+        // The projection starts at the end of the curve when only this end continues the preceding edge.
+        const reverseCache = isReversedContinuation(endpointCache[0]?.point, curvePoints)
         const polygon = replay?.edgePolygons[allocationIndex]
         const positions = polygon
             ? polygon.map((node) => replay.frontierLoop[node].position)
@@ -98,24 +100,15 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                 ? { ...source, basisCurve: { ...source.basisCurve, direction: workingSurface.basisCurve.direction } }
                 : source
             const projected = replay
-                ? BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(
-                      edge,
-                      projectionSurface,
-                      settings,
-                      {
-                          parameterOrder: 'curve',
-                          endpointProjectionSeeds: endpointSeeds,
-                          ...(retainsPhysicalPolygon
-                              ? {
-                                    retainedSamples: positions.map((position, index) => ({
-                                        position,
-                                        parameter: retainedParameters[index]
-                                    }))
-                                }
-                              : {})
-                      }
-                  )
-                : projectRevolutionEdgeEndpoints(edge, source, settings, transfer, endpointSeeds)
+                ? BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgeSamples(edge, projectionSurface, settings, {
+                      parameterOrder: 'curve',
+                      endpointProjectionSeeds: endpointSeeds,
+                      reverseProjectionWalk: reverseCache,
+                      ...(retainsPhysicalPolygon
+                          ? { retainedSamples: positions.map((position, index) => ({ position, parameter: retainedParameters[index] })) }
+                          : {})
+                  })
+                : projectRevolutionEdgeEndpoints(edge, source, settings, transfer, endpointSeeds, reverseCache)
             // A provisional projected loop has no physical curve parameters. The solver
             // tessellates its 3D edge before evaluating pcurves, so use that canonical
             // walk when rebuilding the complete allocation rather than its fallback polygon.
@@ -304,11 +297,6 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
         // endpoints. Older vertices require fresh projection.
         const canonicalSamples = edge.curveMatchesEdgeOrientation === false ? samples.toReversed() : samples
         const endpointValues = projectedEndpoints ?? [canonicalSamples[0].uv, canonicalSamples.at(-1).uv]
-        const reverseCache =
-            endpointCache[0] &&
-            Math.hypot(...curvePoints[1].map((value, axis) => value - endpointCache[0].point[axis])) < 1e-7 &&
-            Math.hypot(...curvePoints[0].map((value, axis) => value - endpointCache[0].point[axis])) >
-                Math.hypot(...curvePoints[1].map((value, axis) => value - endpointCache[0].point[axis]))
         endpointCache = curvePoints.map((point, index) => ({ point, uv: endpointValues[index].slice() }))
         if (!reverseCache) {
             endpointCache.reverse()
@@ -347,17 +335,35 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
 }
 
 /**
+ * Tests whether an edge continues the preceding projection at the end of its curve, not at its start.
+ * @param {number[]|undefined} previous Point where the preceding projection ended, or undefined for the first edge.
+ * @param {number[][]} curvePoints First and last point of the curve in working units.
+ * @returns {boolean} Whether the curve is walked from its end.
+ */
+function isReversedContinuation(previous, curvePoints) {
+    if (!previous) {
+        return false
+    }
+    const [first, last] = curvePoints.map((point) => Math.hypot(...point.map((value, axis) => value - previous[axis])))
+    return last < 1e-7 && first > last
+}
+
+/**
  * Materializes the stored B-spline projection without requesting mesh amplification.
  * @param {object} edge Topological edge occurrence, including its retained orientation and curve with `curve`.
  * @param {object} surface Support surface descriptor for this operation.
  * @param {object} settings Meshing settings for the current face or occurrence with `lengthUnitScale`.
  * @param {object} transfer Input transfer supplying `value3d`.
- * @param {unknown} endpointProjectionSeeds Endpoint projection seeds used by the operation.
+ * @param {(number[]|null)[]} endpointProjectionSeeds Projections of the preceding edge at the first and the last point of the curve.
+ * @param {boolean} reverseProjectionWalk Whether the projection starts at the end of the curve.
  * @returns {{ parameter: number, position: unknown, pcurve: unknown, uv: unknown }[]} Revolution edge endpoints.
  */
-function projectRevolutionEdgeEndpoints(edge, surface, settings, transfer, endpointProjectionSeeds) {
+function projectRevolutionEdgeEndpoints(edge, surface, settings, transfer, endpointProjectionSeeds, reverseProjectionWalk) {
     const curve = AnalyticGeometry.describeCurve(edge.curve)
-    const { evaluation, domain } = projectBsplineEdgePcurve(edge, curve, surface, settings, { endpointProjectionSeeds })
+    const { evaluation, domain } = projectBsplineEdgePcurve(edge, curve, surface, settings, {
+        endpointProjectionSeeds,
+        reverseProjectionWalk
+    })
     if (!evaluation?.pcurve || !domain?.every(Number.isFinite)) {
         return []
     }

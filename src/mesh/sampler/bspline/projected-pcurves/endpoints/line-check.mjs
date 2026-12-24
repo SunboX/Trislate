@@ -236,6 +236,7 @@ export class RevolutionBoundaryIso {
             }
         }
         for (const candidate of candidates) {
+            const box = candidate.curve.type === 'bspline_curve' ? RevolutionBoundaryIso.#buildPoleBox(candidate.curve) : null
             const boundary = candidate.domain.map((parameter) => RevolutionBoundaryIso.#evaluate(candidate.curve, parameter))
             const middle = RevolutionBoundaryIso.#evaluate(candidate.curve, (candidate.domain[0] + candidate.domain[1]) / 2)
             if (RevolutionBoundaryIso.#squareDistance(boundary[0], boundary[1]) <= RevolutionBoundaryIso.#SQUARE_COINCIDENCE_TOLERANCE && RevolutionBoundaryIso.#squareDistance(boundary[0], middle) <= RevolutionBoundaryIso.#SQUARE_COINCIDENCE_TOLERANCE) {
@@ -249,6 +250,11 @@ export class RevolutionBoundaryIso {
                         occupied[index] = true
                         return { parameter: candidate.domain[index], distance }
                     }
+                }
+                // The curve stays inside the box of its poles, so a point outside the enlarged box misses it by more than the
+                // tolerance below. Most trim ends lie inside the face, and the search for their closest point is expensive.
+                if (box && point.some((value, axis) => value < box.min[axis] || value > box.max[axis])) {
+                    return null
                 }
                 const projection =
                     candidate.curve.type === 'bspline_curve'
@@ -285,6 +291,32 @@ export class RevolutionBoundaryIso {
             }
         }
         return pair ?? nearest
+    }
+
+    /**
+     * Encloses a meridian by its poles. The box is enlarged by twice the coincidence tolerance and by the rounding of its
+     * coordinates, so a point outside it is farther than the coincidence tolerance from the curve.
+     * @param {{controlPoints: number[][], weights?: number[]|null}} curve Rotated meridian in working units.
+     * @returns {{min: number[], max: number[]}|null} Box, or null when the poles do not enclose the curve.
+     */
+    static #buildPoleBox(curve) {
+        if (curve.weights?.some((weight) => !(weight > 0 && weight < Infinity))) {
+            return null
+        }
+        const min = [Infinity, Infinity, Infinity]
+        const max = [-Infinity, -Infinity, -Infinity]
+        for (const pole of curve.controlPoints) {
+            for (let axis = 0; axis < 3; axis += 1) {
+                min[axis] = Math.min(min[axis], pole[axis])
+                max[axis] = Math.max(max[axis], pole[axis])
+            }
+        }
+        for (let axis = 0; axis < 3; axis += 1) {
+            const gap = 2e-7 + 1e-12 * Math.max(Math.abs(min[axis]), Math.abs(max[axis]))
+            min[axis] -= gap
+            max[axis] += gap
+        }
+        return { min, max }
     }
 
     /**

@@ -403,3 +403,20 @@ test('stored projection endpoint seeds retain their transferred UV coordinates t
         assert.deepEqual(WorkingUv.read(BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(next, settings)[0], scale), working)
     }
 })
+
+test('a wire with thousands of projected edges is prepared without nested calls', () => {
+    const count = 12_000
+    const edges = Array.from({ length: count }, (unused, index) => {
+        const [start, middle, end] = [0, 0.5, 1].map((share) => [1, 0, index + share])
+        return { id: index + 1, curve: createBsplineCurveEntity([start, middle, end]), curveMatchesEdgeOrientation: true, start, end }
+    })
+    const surface = { type: 'cylinder', origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0], zAxis: [0, 0, 1], radius: 1 }
+    const owner = { faceId: count + 1, surface, faceBoundEdges: [edges], boundEdges: edges }
+    const settings = {
+        lengthUnitScale: 1,
+        modelPrecision: 1e-7,
+        edgeOwnerSamplingInputs: new Map(edges.map(({ id }) => [id, [owner]]))
+    }
+    const seeds = BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(edges.at(-1), settings, surface)
+    assert.deepEqual(seeds, [[0, count - 1], null])
+})

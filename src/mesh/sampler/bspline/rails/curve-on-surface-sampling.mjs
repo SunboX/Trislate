@@ -10,6 +10,7 @@ import { WorkingPoint, WorkingUv } from '../../geometry/working-point.mjs'
 import { RailCurveDerivatives } from './curve-derivative-state.mjs'
 import { TangentialDeflection } from './tangential-deflection.mjs'
 import { PcurveEvaluation } from './curve-on-surface-evaluation.mjs'
+import { projectBsplineEdgePcurve } from './rail-pcurves.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { PeriodicUv } from '../../periodic/wire-domain.mjs'
 import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
@@ -582,6 +583,8 @@ export class PcurveRailSampling {
                     continue
                 }
             }
+            // A swept face keeps one projection of each edge, which continues the preceding edge of its wire.
+            const isSwept = owner.edge && ['linear_extrusion', 'surface_of_revolution'].includes(ownerSurface.type)
             inputs.push({
                 surface: ownerSurface,
                 retained: Boolean(retained),
@@ -589,15 +592,17 @@ export class PcurveRailSampling {
                     retained ??
                     (owner?.edge === edge && currentEvaluation
                         ? currentEvaluation
-                        : // The debug id is merged into the settings copies the owner evaluation builds anyway.
-                          PcurveEvaluation.resolveOwnerEvaluation(
-                              owner?.edge ?? edge,
-                              curve,
-                              ownerSurface,
-                              resolveFaceRepairSettings(owner, settings),
-                              undefined,
-                              { debugEdgeId: edge?.id ?? null }
-                          ))
+                        : isSwept && curve.type === 'bspline_curve'
+                          ? projectBsplineEdgePcurve(owner.edge, curve, ownerSurface, resolveFaceRepairSettings(owner, settings)).evaluation
+                          : // The debug id is merged into the settings copies the owner evaluation builds anyway.
+                            PcurveEvaluation.resolveOwnerEvaluation(
+                                owner?.edge ?? edge,
+                                curve,
+                                ownerSurface,
+                                resolveFaceRepairSettings(owner, settings),
+                                undefined,
+                                { debugEdgeId: edge?.id ?? null }
+                            ))
             })
         }
 

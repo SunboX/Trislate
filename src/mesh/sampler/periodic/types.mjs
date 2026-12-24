@@ -17,6 +17,13 @@
  * @property {(number[]|null)[]|null} endpointUvs Endpoint UVs of the last projection, replaced as a whole and never edited.
  * @property {boolean} preparing Whether the predecessor projection of this occurrence is still running.
  * @property {boolean} replaced Whether the occurrence received another continuation.
+ * @property {boolean} reverse Whether the projection starts at the end of the source curve.
+ * @property {({state: ProjectorContinuation, endpointIndex: number}|null)[]} endpointSeedSources Endpoints of the preceding edge that the
+ *     first and the last point of the curve continue, or null for an end that starts anew.
+ * @property {object|null} edge Oriented edge occurrence that owns the state.
+ * @property {object|null} surface Face-local projection surface.
+ * @property {{point: number[], state: ProjectorContinuation, endpointIndex: number}[]} [previousProjectionCache] Both endpoints of the
+ *     preceding edge in the order of its walk.
  */
 
 /**

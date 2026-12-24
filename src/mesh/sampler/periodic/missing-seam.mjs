@@ -14,6 +14,7 @@ import { AnalyticPcurveInterpolation } from '../bspline/projected-pcurves/analyt
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
+import { projectBsplineEdgePcurve } from '../bspline/rails/rail-pcurves.mjs'
 import { CylinderEndpointPcurve } from '../cylinder/edge-pcurves.mjs'
 import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
@@ -736,7 +737,11 @@ export class PeriodicSeam {
             }
         }
         if (curve?.type === 'bspline_curve') {
-            const pcurve = edge.pcurve ? AnalyticGeometry.describeCurve(edge.pcurve) : PcurveApproximation.build(curve, surface, options)
+            const pcurve = edge.pcurve
+                ? AnalyticGeometry.describeCurve(edge.pcurve)
+                : surface.type === 'linear_extrusion'
+                  ? projectBsplineEdgePcurve(edge, curve, surface, options).evaluation?.pcurve
+                  : PcurveApproximation.build(curve, surface, options)
             const domain = TransferredEdgeRange.resolveEdgeParameterRange(edge, 'curve') ?? curve.domain
             if (pcurve?.type === 'bspline_curve' && domain?.every(Number.isFinite)) {
                 // Wire validation sums the stored pcurve endpoints, including a full winding

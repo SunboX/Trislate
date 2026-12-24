@@ -227,6 +227,27 @@ export class StoredPcurveOwner {
     }
 
     /**
+     * Creates the projection state of one edge occurrence.
+     * @param {boolean} reverse Whether the projection starts at the end of the source curve.
+     * @param {(object|null)[]} [endpointSeedSources] Projections of the preceding edge that both ends continue.
+     * @param {object|null} [edge=null] Oriented edge occurrence owned by the state.
+     * @param {object|null} [surface=null] Face-local projection surface.
+     * @returns {import('../../periodic/types.mjs').ProjectorContinuation} State without projected endpoints.
+     * @internal
+     */
+    static createWalkState(reverse, endpointSeedSources = [null, null], edge = null, surface = null) {
+        return {
+            reverse,
+            endpointSeedSources,
+            endpointUvs: null,
+            edge,
+            surface,
+            preparing: false,
+            replaced: false
+        }
+    }
+
+    /**
      * Finds the face-owner record containing one exact oriented-edge occurrence.
      *
      * @param {object} edge Oriented edge descriptor.

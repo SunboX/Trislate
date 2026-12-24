@@ -7,7 +7,9 @@ import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descripto
 import { BsplineRevolution } from '../../../src/brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
 import { BsplineCurve } from '../../../src/brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { withExtremaWorkspaceCache } from '../../../src/brep/surfaces/bspline/extrema/extrema-workspace-cache.mjs'
+import { StepEdgeParameters } from '../../../src/brep/transfer/edge-parameter.mjs'
 import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
+import { RevolutionBoundaryIso } from '../../../src/mesh/sampler/bspline/projected-pcurves/endpoints/line-check.mjs'
 import { RevolutionPcurveInterpolation } from '../../../src/mesh/sampler/bspline/projected-pcurves/revolution-interpolation.mjs'
 import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
 import { REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
@@ -85,4 +87,35 @@ test('private revolution extrema return the reference point projection across ax
             }
         })
     }
+})
+
+test('only ends beside the meridian at the seam are searched along it', (context) => {
+    const { mock } = context.mock.method(StepEdgeParameters, 'projectGeometricBsplineCurve')
+    withRevolution([0, 0.6, 0.8], (source, surface) => {
+        /**
+         * Finds the parameters of two points of the surface.
+         * @param {number} u Angle of both points.
+         * @param {number} [distance=0] Distance from the meridian at this angle.
+         * @returns {(number[]|null)[]} Parameters of the points that lie on the seam.
+         */
+        const find = (u, distance = 0) => {
+            const points = [0.7, 1.3].map((v) => {
+                const [point, beside] = [u, u + 1e-6].map((angle) => BsplineRevolution.evaluateParametricPosition(surface, [angle, v]))
+                const direction = beside.map((value, axis) => value - point[axis])
+                return point.map((value, axis) => value + (distance * direction[axis]) / Math.hypot(...direction))
+            })
+            return RevolutionBoundaryIso.resolveRevolutionBoundaryIsoEndpointUvs(surface, points)
+        }
+        for (const distance of [0, 5e-8, -5e-8]) {
+            const uvs = find(0, distance)
+            uvs.forEach((uv, index) => assert.ok(uv && Math.abs(uv[1] - [0.7, 1.3][index]) < 1e-3, `${distance}: ${uv}`))
+        }
+        assert.deepEqual(find(0, 5e-7), [null, null])
+        assert.ok(mock.callCount() > 0)
+        mock.resetCalls()
+        for (const u of [0.8, 2.5, 5]) {
+            assert.deepEqual(find(u), [null, null])
+        }
+        assert.equal(mock.callCount(), 0)
+    })
 })

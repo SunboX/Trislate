@@ -610,7 +610,7 @@ export class BsplineRailSampling {
 
         const owner = StoredPcurveOwner.findProjectionOwner(edge, ownerMap, surface)
         if (!owner) {
-            const state = BsplineRailSampling.#createStoredPcurveProjectionWalkState(false)
+            const state = StoredPcurveOwner.createWalkState(false)
             states.set(edge, state)
             RepeatedWire.visitContinuation(state)
             return state
@@ -636,28 +636,6 @@ export class BsplineRailSampling {
     }
 
     /**
-     * Creates one mutable per-edge pcurve projection state.
-     *
-     * @param {boolean} reverse Whether the solver walks the source curve in reverse.
-     * @param {(object|null)[]} [endpointSeedSources] Previous-cache endpoint sources.
-     * @param {object|null} [edge=null] Oriented edge occurrence owned by the state.
-     * @param {object|null} [surface=null] Face-local projection surface.
-     * @returns {{reverse: boolean, endpointSeedSources: (object|null)[], endpointUvs: (number[]|null)[]|null, edge: object|null, surface: object|null, preparing: boolean, replaced: boolean}} Projection state.
-     * @private
-     */
-    static #createStoredPcurveProjectionWalkState(reverse, endpointSeedSources = [null, null], edge = null, surface = null) {
-        return {
-            reverse,
-            endpointSeedSources,
-            endpointUvs: null,
-            edge,
-            surface,
-            preparing: false,
-            replaced: false
-        }
-    }
-
-    /**
      * Materializes one predecessor's generated-pcurve endpoints before a dependent edge is sampled.
      *
      * The solver creates missing pcurves during the face-wire healing pass, before meshing asks shared edge
@@ -665,26 +643,56 @@ export class BsplineRailSampling {
      * so lazily preparing the predecessor graph here preserves the wire order independently of
      * later face sampling order.
      *
-     * @param {{endpointUvs?: (number[]|null)[]|null, endpointSeedSources?: (object|null)[], edge?: object|null, surface?: object|null, reverse?: boolean, preparing?: boolean}|null|undefined} state Projection state to prepare.
+     * Each edge continues only the edge before it, so the unprepared predecessors form a chain. They are projected from the
+     * oldest one on: the depth of the calls does not grow with the length of the wire.
+     *
+     * @param {import('../../periodic/types.mjs').ProjectorContinuation|null|undefined} state Projection state to prepare.
      * @param {object} settings Meshing settings.
      * @returns {void}
      * @private
      */
     static #prepareStoredPcurveProjectionWalkState(state, settings) {
-        if (
-            state?.endpointUvs ||
-            state?.preparing === true ||
-            !['bspline_surface', 'cylinder', 'cone', 'linear_extrusion'].includes(state?.surface?.type) ||
-            !state?.edge
-        ) {
+        const open = []
+        for (let next = state; BsplineRailSampling.#awaitsProjection(next); next = next.endpointSeedSources?.find(Boolean)?.state) {
+            next.preparing = true
+            open.push(next)
+        }
+        if (!open.length) {
             RepeatedWire.readContinuation(state)
             return
         }
+        for (const next of open.toReversed()) {
+            BsplineRailSampling.#projectWalkState(next, settings)
+        }
+    }
 
+    /**
+     * Tests whether the endpoints of an edge have to be projected before its successor can continue them.
+     * @param {import('../../periodic/types.mjs').ProjectorContinuation|null|undefined} state Projection state of the edge.
+     * @returns {boolean} Whether the state is neither projected nor in progress and lies on a support with stored projections.
+     * @private
+     */
+    static #awaitsProjection(state) {
+        return Boolean(
+            state?.edge &&
+            !state.endpointUvs &&
+            !state.preparing &&
+            ['bspline_surface', 'cylinder', 'cone', 'linear_extrusion', 'surface_of_revolution'].includes(state.surface?.type)
+        )
+    }
+
+    /**
+     * Projects the endpoints of one edge, whose predecessor is already projected.
+     * @param {import('../../periodic/types.mjs').ProjectorContinuation} state Projection state that receives the endpoint UVs.
+     * @param {object} settings Meshing settings.
+     * @returns {void}
+     * @private
+     */
+    static #projectWalkState(state, settings) {
         const enclosing = RepeatedWire.beginPreparation(state)
         try {
             const endpointProjectionSeeds = (state.endpointSeedSources ?? [null, null]).map((source) => {
-                BsplineRailSampling.#prepareStoredPcurveProjectionWalkState(source?.state, settings)
+                RepeatedWire.readContinuation(source?.state)
                 const sourceUv = source?.state?.endpointUvs?.[source.endpointIndex]
                 return Array.isArray(sourceUv) ? WorkingUv.clone(sourceUv) : null
             })
@@ -823,7 +831,8 @@ export class BsplineRailSampling {
                 return
             }
 
-            if (!['line', 'circle', 'ellipse'].includes(curve?.type)) {
+            // The wire context of a revolution projects its lines and circles itself.
+            if (!['line', 'circle', 'ellipse'].includes(curve?.type) || projectionSurface.type === 'surface_of_revolution') {
                 return
             }
 
@@ -899,15 +908,7 @@ export class BsplineRailSampling {
             for (const candidate of boundEdges) {
                 RepeatedWire.replaceContinuation(states.get(candidate))
                 if (candidate?.pcurve && retainsSuppliedOwnerPcurve(candidate, owner?.surface, settings)) {
-                    states.set(
-                        candidate,
-                        BsplineRailSampling.#createStoredPcurveProjectionWalkState(
-                            false,
-                            [null, null],
-                            candidate,
-                            owner?.surface ?? null
-                        )
-                    )
+                    states.set(candidate, StoredPcurveOwner.createWalkState(false, [null, null], candidate, owner?.surface ?? null))
                     continue
                 }
 
@@ -918,15 +919,7 @@ export class BsplineRailSampling {
 
                 const endpoints = resolveStoredPcurveCurveEndpoints(candidate, settings, owner?.surface)
                 if (!endpoints) {
-                    states.set(
-                        candidate,
-                        BsplineRailSampling.#createStoredPcurveProjectionWalkState(
-                            false,
-                            [null, null],
-                            candidate,
-                            owner?.surface ?? null
-                        )
-                    )
+                    states.set(candidate, StoredPcurveOwner.createWalkState(false, [null, null], candidate, owner?.surface ?? null))
                     continue
                 }
 
@@ -963,12 +956,7 @@ export class BsplineRailSampling {
                         })
                     )
                 }
-                const state = BsplineRailSampling.#createStoredPcurveProjectionWalkState(
-                    reverse,
-                    endpointSeedSources,
-                    candidate,
-                    owner?.surface ?? null
-                )
+                const state = StoredPcurveOwner.createWalkState(reverse, endpointSeedSources, candidate, owner?.surface ?? null)
                 state.previousProjectionCache = cachedProjectionEndpoints.slice()
                 states.set(candidate, state)
                 projectedStateByEdgeId.set(candidate.id, state)
