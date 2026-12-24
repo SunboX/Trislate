@@ -532,8 +532,7 @@ export function resolveAnalyticExtrusionPcurveBounds(face, surface, options = {}
     const settings = {
         ...options,
         lengthUnitScale: scale,
-        edgeOwnerSamplingInputs:
-            options.edgeOwnerSamplingInputs ?? EdgePointAccess.buildEdgeOwnerSamplingInputs(options.pcurveBoundingFaces ?? [face])
+        edgeOwnerSamplingInputs: options.edgeOwnerSamplingInputs ?? EdgePointAccess.resolveEdgeOwners(options.pcurveBoundingFaces ?? [face])
     }
     // UV bounding box expansion visits physical edge occurrences, including both seam pcurves
     // and any copied rail intervals, after shell assembly dispatches the wire.
@@ -638,7 +637,7 @@ export function resolvePeriodicBsplineExtrusionPcurveBounds(face, surface, optio
     const settings = resolveFaceRepairSettings(face, {
         ...options,
         lengthUnitScale: scale,
-        edgeOwnerSamplingInputs: options.edgeOwnerSamplingInputs ?? EdgePointAccess.buildEdgeOwnerSamplingInputs(options.pcurveBoundingFaces ?? [face])
+        edgeOwnerSamplingInputs: options.edgeOwnerSamplingInputs ?? EdgePointAccess.resolveEdgeOwners(options.pcurveBoundingFaces ?? [face])
     })
     const period = basis.domain[1] - basis.domain[0]
     const minimum = [Infinity, Infinity]

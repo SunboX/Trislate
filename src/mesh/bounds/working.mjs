@@ -420,7 +420,7 @@ export class WorkingSurfaceBounds {
             unplaced: new WeakMap()
         })
         try {
-            return callback()
+            return EdgePointAccess.withSharedEdgeOwners(options.pcurveBoundingFaces, callback)
         } finally {
             WorkingSurfaceBounds.#activeWorkingBoundsCaches.delete(options)
         }
@@ -716,7 +716,7 @@ export class WorkingSurfaceBounds {
             // Resolving a missing seam can change shared edges between two open periodic wires.
             // Each owner uses the replacements available at its own transfer.
             if (face.bounds.length > 1 && !owners.inputs) {
-                owners.inputs = EdgePointAccess.buildEdgeOwnerSamplingInputs(owners.faces)
+                owners.inputs = EdgePointAccess.resolveEdgeOwners(owners.faces)
             }
             const periodic = resolveCylinderFacePcurveBoundingUvs(face, surface, {
                 ...options,

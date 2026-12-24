@@ -9,6 +9,9 @@ import { BsplineSurfaceWire } from '../../../src/mesh/sampler/ruled-surfaces/bou
 import { buildMeshingSettings } from '../helpers/meshing-settings.mjs'
 import { StepUnits } from '../../../src/assembly/semantic-builder/units.mjs'
 import { transferParametricEdge } from '../../../src/brep/transfer/parametric-edge-transfer.mjs'
+import { BsplineWireTolerances } from '../../../src/mesh/sampler/bspline/wires/tolerances.mjs'
+import { ReadStepFile } from '../../../src/index.mjs'
+import { buildMultiFaceFixture } from '../helpers/multi-face-bspline-fixture.mjs'
 
 /**
  * Builds two adjacent B-spline faces sharing a trimmed edge, with meshing settings whose
@@ -132,4 +135,25 @@ test('a prepared wire records the sampling budget of the settings that sampled i
     assert.ok(
         resampled.chains.reduce((sum, chain) => sum + chain.length, 0) >= prepared.chains.reduce((sum, chain) => sum + chain.length, 0)
     )
+})
+
+test('each change of a healed tolerance is published once, however many separate faces the model has', async (t) => {
+    const { edgeToleranceById } = BsplineWireTolerances.createWireToleranceState([], { lengthUnitScale: 1 })
+    const { mock } = t.mock.method(Object.getPrototypeOf(edgeToleranceById), 'changedSince')
+    const count = 12
+    const result = await ReadStepFile(buildMultiFaceFixture(count), null)
+    assert.equal(result.success, true)
+    assert.equal(result.meshes.length, count)
+
+    // The faces share no edge, so their wires are healed and published one after the other with a common state.
+    const listed = new Map()
+    for (const call of mock.calls) {
+        listed.set(call.this, (listed.get(call.this) ?? []).concat(call.result))
+    }
+    const common = [...listed].filter(([tolerances]) => tolerances.size === count * 4)
+    assert.equal(common.length, 2, 'one state for the edges and one for the vertices')
+    for (const [tolerances, identities] of common) {
+        assert.equal(identities.length, tolerances.changeCount)
+        assert.deepEqual([...new Set(identities)], [...tolerances.keys()])
+    }
 })

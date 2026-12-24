@@ -505,6 +505,8 @@ export class BsplinePcurveBounds {
 
     static #contexts = new WeakMap()
     static #singleFaceScopes = new WeakMap()
+    /** @type {WeakMap<object[], Set<object>>} Faces of every model scope, for a fast membership test. */
+    static #facesOfScope = new WeakMap()
     static #privateEndpointChains = BsplinePcurveBounds.#transferEndpointChains.bind(null)
 
     static {
@@ -636,12 +638,19 @@ export class BsplinePcurveBounds {
     /**
      * Resolves a stable bounding scope even for a standalone face query.
      * @param {object} face Transferred face or face occurrence being processed.
-     * @param {object} options Optional overrides for this operation with `pcurveBoundingFaces`.
-     * @returns {unknown} Value produced by the current scope.
+     * @param {{pcurveBoundingFaces?: object[]}} options Faces of the whole model. The list does not change while bounds are computed.
+     * @returns {object[]} All faces of the model when the face belongs to them, otherwise a list of this face alone.
      */
     static #resolveScope(face, options) {
-        if (options.pcurveBoundingFaces?.includes(face)) {
-            return options.pcurveBoundingFaces
+        const faces = options.pcurveBoundingFaces
+        if (faces) {
+            let members = BsplinePcurveBounds.#facesOfScope.get(faces)
+            if (!members) {
+                BsplinePcurveBounds.#facesOfScope.set(faces, (members = new Set(faces)))
+            }
+            if (members.has(face)) {
+                return faces
+            }
         }
         let scope = BsplinePcurveBounds.#singleFaceScopes.get(face)
         if (!scope) {

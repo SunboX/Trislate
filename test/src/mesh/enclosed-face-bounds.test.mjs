@@ -5,6 +5,7 @@ import { WorkingSurfaceBounds } from '../../../src/mesh/bounds/working.mjs'
 import { PcurveApproximation } from '../../../src/mesh/sampler/bspline/projected-pcurves/approximation.mjs'
 import { BsplineFaceBounds, SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingBox } from '../../../src/mesh/sampler/ruled-surfaces/face-bounds.mjs'
+import { EdgePointAccess } from '../../../src/mesh/sampler/sampling/overrides/edge-point-access.mjs'
 import { buildConicalTransferFixture } from '../helpers/conical-transfer-fixture.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { PlacedFaces } from '../helpers/placed-faces.mjs'
@@ -206,4 +207,39 @@ test('the box of a revolved face with spline edges is not searched with projecti
         assert.equal(resolveTrimmedRuledAnalyticFaceBoundingBox(face, surface, { modelPrecision: 1e-7, lengthUnitScale: 1 }), null)
         assert.equal(projections.mock.callCount(), 0, support)
     }
+})
+
+test('the bodies of a model find the owners of their edges in one common table', (t) => {
+    const file = new GeneratedStepFaces()
+    const random = createRandom(5)
+    const kinds = ['cap', 'extruded circle']
+    for (let index = 0; index < 12; index += 1) {
+        new PlacedFaces(file, [20 * index, 0, 0], turnAxes(random)).add(kinds[index % kinds.length], 2, random)
+    }
+    const faces = transferFaces(file.bytes()).map(({ face }) => face)
+    const options = { pcurveBoundingFaces: faces, workingLengthScale: 1, modelPrecision: 1e-7 }
+    const { mock } = t.mock.method(EdgePointAccess, 'buildEdgeOwnerSamplingInputs')
+    /**
+     * Bounds every face as a body of its own.
+     * @returns {{min: number[], max: number[]}[]} One box for each face.
+     */
+    const resolveBodies = () => faces.map((face) => WorkingSurfaceBounds.resolveBounds([face], 1, undefined, options))
+    /**
+     * Counts the tables of the whole model since the last count.
+     * @returns {number} Number of tables.
+     */
+    const countTables = () => {
+        const { length } = mock.calls.filter((call) => call.arguments[0] === faces)
+        mock.resetCalls()
+        return length
+    }
+    const single = resolveBodies()
+    assert.ok(single.every(Boolean))
+    assert.equal(countTables(), 12)
+    assert.deepEqual(WorkingSurfaceBounds.withBoundsCache(options, resolveBodies), single)
+    assert.equal(countTables(), 1)
+
+    // The table is only valid as long as nobody changes the wires, which is no longer certain after the calculation.
+    WorkingSurfaceBounds.withBoundsCache(options, resolveBodies)
+    assert.equal(countTables(), 1)
 })

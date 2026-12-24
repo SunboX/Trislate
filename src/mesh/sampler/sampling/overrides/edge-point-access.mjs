@@ -34,6 +34,9 @@ function isPolygonForward(polygon, edge) {
 
 /** Resolves owner-specific edge points and their retained overrides. */
 export class EdgePointAccess {
+    /** @type {WeakMap<object[], Map<number, object[]>|null>} Edge owners of the models that a running calculation only reads. */
+    static #sharedOwners = new WeakMap()
+
     /**
      * Orients one shared edge polygon into the current topological edge direction.
      *
@@ -197,6 +200,42 @@ export class EdgePointAccess {
             }
         }
 
+        return owners
+    }
+
+    /**
+     * Runs a calculation that leaves the wires of a model unchanged. All its parts then share one table of edge owners, which
+     * otherwise every face and every body would build from the whole model.
+     * @template T
+     * @param {object[]|undefined} faces All faces of the model as the parts pass them to `resolveEdgeOwners`, or undefined
+     *     when there is nothing to share.
+     * @param {function(): T} callback Synchronous calculation.
+     * @returns {T} Result of the calculation.
+     */
+    static withSharedEdgeOwners(faces, callback) {
+        if (!faces || EdgePointAccess.#sharedOwners.has(faces)) {
+            return callback()
+        }
+        EdgePointAccess.#sharedOwners.set(faces, null)
+        try {
+            return callback()
+        } finally {
+            EdgePointAccess.#sharedOwners.delete(faces)
+        }
+    }
+
+    /**
+     * Looks up the owners of all edges of a list of faces. Within `withSharedEdgeOwners` the table is built when the first part
+     * of the calculation needs it.
+     * @param {object[]} faces Topology faces.
+     * @returns {Map<number, object[]>} Result of `buildEdgeOwnerSamplingInputs`, shared by all callers of the calculation.
+     */
+    static resolveEdgeOwners(faces) {
+        const shared = EdgePointAccess.#sharedOwners
+        const owners = shared.get(faces) ?? EdgePointAccess.buildEdgeOwnerSamplingInputs(faces)
+        if (shared.has(faces)) {
+            shared.set(faces, owners)
+        }
         return owners
     }
 

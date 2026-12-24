@@ -469,6 +469,8 @@ export class SharedBsplineWireHealing {
                     revision: context.revision,
                     generation: generation && WireHealingTolerances.observeFaceTolerancePublication(owners, settings),
                     scale: context.tolerances.scale,
+                    edgeChanges: context.tolerances.edgeToleranceById.changeCount,
+                    vertexChanges: context.tolerances.vertexToleranceById.changeCount,
                     incidences,
                     edges: settings.edgeToleranceById,
                     vertices: settings.vertexToleranceById
@@ -595,22 +597,23 @@ export class SharedBsplineWireHealing {
      * @param {Map<number, object[]>} owners Shared topology owner records.
      * @param {object} state Completed transfer/healing tolerance state.
      * @param {object} settings Meshing tolerance maps shared by the occurrence.
-     * @param {object|null} previous Physical publication whose shape, scale and tolerance inputs still match.
+     * @param {{edgeChanges: number, vertexChanges: number, incidences: object|null}|null} previous Physical publication whose shape,
+     *     scale and tolerance inputs still match, with the number of healing changes that it contains.
      * @returns {object|null} Reverse topological incidences for the current publication.
      */
     static #publishHealedMeshingTolerances(owners, state, settings, previous) {
-        const raisedEdges = previous ? [] : null
-        const raisedVertices = previous ? [] : null
-        // The state maps accumulate every component healed in this context, so each publication
-        // visits all of them. Map.prototype.forEach visits the same entries in the same insertion
-        // order as for...of without allocating an [id, tolerance] entry array per visit. Only the
-        // meshing maps are written, so the visited state map never changes during its traversal.
-        if (settings.edgeToleranceById instanceof Map) {
-            SharedBsplineWireHealing.#raiseMeshingTolerances(settings.edgeToleranceById, state.edgeToleranceById, raisedEdges)
-        }
-        if (settings.vertexToleranceById instanceof Map) {
-            SharedBsplineWireHealing.#raiseMeshingTolerances(settings.vertexToleranceById, state.vertexToleranceById, raisedVertices)
-        }
+        // The state accumulates every component healed in this context. The meshing maps already contain
+        // everything that preceded an unchanged publication, so only the later changes have to be compared.
+        const raisedEdges = SharedBsplineWireHealing.#raiseMeshingTolerances(
+            settings.edgeToleranceById,
+            state.edgeToleranceById,
+            previous?.edgeChanges ?? 0
+        )
+        const raisedVertices = SharedBsplineWireHealing.#raiseMeshingTolerances(
+            settings.vertexToleranceById,
+            state.vertexToleranceById,
+            previous?.vertexChanges ?? 0
+        )
         // Maximum face tolerance depends only on this physical face and
         // its incident edge and vertex tolerances. A disjoint completed component may
         // have advanced the wire revision without raising any value on this model.
@@ -662,18 +665,16 @@ export class SharedBsplineWireHealing {
     }
 
     /**
-     * Raises every meshing tolerance below its completed healing value, in the state map's insertion order.
-     * @param {Map<number, number>} target Meshing edge or vertex tolerance map receiving the raised values.
-     * @param {Map<number, number>} source Completed healing state map of the same kind; read only.
-     * @param {number[]|null} raised Receives each raised identity in visit order, or null when the caller needs no record.
-     * @returns {void} Mutates `target` and `raised`.
+     * Raises the meshing tolerances that are below their completed healing values, in the order in which healing changed them.
+     * @param {Map<number, number>|undefined} target Meshing edge or vertex tolerance map receiving the raised values.
+     * @param {object} source Completed healing tolerances of the same kind (`HealingTolerances`), only read.
+     * @param {number} published Number of changes in `source` that `target` already contains.
+     * @returns {number[]} Identities of the raised tolerances.
      */
-    static #raiseMeshingTolerances(target, source, raised) {
-        source.forEach((tolerance, id) => {
-            if (SharedBsplineWireHealing.#increaseMeshingTolerance(target, id, tolerance)) {
-                raised?.push(id)
-            }
-        })
+    static #raiseMeshingTolerances(target, source, published) {
+        return target instanceof Map
+            ? source.changedSince(published).filter((id) => SharedBsplineWireHealing.#increaseMeshingTolerance(target, id, source.get(id)))
+            : []
     }
 
     /**

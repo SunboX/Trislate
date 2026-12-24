@@ -168,6 +168,42 @@ const VALIDATED_PCURVE_TYPES = new Set(['line', 'bspline_curve'])
 /** Surface point evaluation options for vertex tolerance check; the evaluator only reads `clampUv`. */
 const UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
 
+/**
+ * Tolerances of the edges or the vertices of a shape while its wires are healed. The map notes every identity whose tolerance
+ * changes. The meshing maps receive the tolerances after each healed component, and only the changes since the last time count.
+ */
+class HealingTolerances extends Map {
+    /** @type {number[]} Identities in the order of their changes, once for every change. */
+    #changes = []
+
+    /**
+     * @returns {number} Number of changes until now, for a later call of `changedSince`.
+     */
+    get changeCount() {
+        return this.#changes.length
+    }
+
+    /**
+     * Stores a tolerance and notes its identity.
+     * @param {number} id Edge or vertex identity.
+     * @param {number} tolerance Tolerance in source units.
+     * @returns {this} This map.
+     */
+    set(id, tolerance) {
+        this.#changes.push(id)
+        return super.set(id, tolerance)
+    }
+
+    /**
+     * Lists the identities that changed after an earlier point in time.
+     * @param {number} count Value of `changeCount` at that time, or zero for all identities.
+     * @returns {number[]} Changed identities in the order of their changes. An identity can occur several times.
+     */
+    changedSince(count) {
+        return this.#changes.slice(count)
+    }
+}
+
 /** Accumulates B-spline wire and vertex tolerance changes during replay. */
 export class BsplineWireTolerances {
     /** @type {WeakMap<object, {first: number, last: number, scale: number, points: Float64Array|null}>} */
@@ -181,11 +217,12 @@ export class BsplineWireTolerances {
      * @param {object[]} owners Connected B-spline owners in transfer order.
      * @param {object} settings Transfer units and precision.
      * @param {object|null} [existing=null] Earlier owners' shared topological tolerances.
-     * @returns {object} Source-unit edge and vertex tolerance maps for healing.
+     * @returns {{edgeToleranceById: HealingTolerances, vertexToleranceById: HealingTolerances, scale: number}} Source-unit edge and
+     *     vertex tolerances for healing.
      */
     static createWireToleranceState(owners, settings, existing = null) {
         const scale = Math.max(Number(settings.lengthUnitScale) || 1, 1e-12)
-        const state = existing ?? { edgeToleranceById: new Map(), vertexToleranceById: new Map(), scale }
+        const state = existing ?? { edgeToleranceById: new HealingTolerances(), vertexToleranceById: new HealingTolerances(), scale }
         const base = 1e-7 / scale
         for (const owner of owners) {
             for (const edges of owner.faceBoundEdges) {

@@ -234,7 +234,7 @@ export class SphericalFaceBounds {
         if (!bound.edges.every((edge) => edge.curveType === 'CIRCLE')) {
             return null
         }
-        const owners = settings.edgeOwnerSamplingInputs ?? EdgePointAccess.buildEdgeOwnerSamplingInputs(settings.pcurveBoundingFaces ?? [face])
+        const owners = settings.edgeOwnerSamplingInputs ?? EdgePointAccess.resolveEdgeOwners(settings.pcurveBoundingFaces ?? [face])
         const owner = owners.get(bound.edges[0].id)?.find((candidate) => candidate.faceId === face.id)
         const transfer = owner && SphericalCircleOwnerCuts.resolveOwnerTransfer(owner, { ...settings, edgeOwnerSamplingInputs: owners })
         if (!transfer) {
