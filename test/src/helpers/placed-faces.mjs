@@ -23,7 +23,7 @@ export class PlacedFaces {
      * @returns {string[]} Names of the kinds.
      */
     static kinds() {
-        return ['disk', 'cylinder', 'cone', 'cap', 'torus', 'patch']
+        return ['disk', 'cylinder', 'cone', 'cap', 'torus', 'patch', 'spline revolution', 'circle revolution', 'extruded circle']
     }
 
     /**
@@ -40,6 +40,10 @@ export class PlacedFaces {
             this.#file.face(this.#file.plane(this.#placement()), [[this.#circle(size, 0)]])
         } else if (kind === 'cylinder') {
             this.#band(`CYLINDRICAL_SURFACE('',${this.#placement()},${size})`, [size, low], [size, high])
+        } else if (kind === 'extruded circle') {
+            const circle = this.#file.add(`CIRCLE('',${this.#placement()},${size})`)
+            const vector = this.#file.add(`VECTOR('',${this.#file.direction(this.#axes[2])},1.)`)
+            this.#band(`SURFACE_OF_LINEAR_EXTRUSION('',${circle},${vector})`, [size, low], [size, high])
         } else if (kind === 'cone') {
             const angle = 0.2 + 0.6 * random()
             const [first, last] = [low, high].map((height) => [2 * size + height * Math.tan(angle), height])
@@ -55,9 +59,58 @@ export class PlacedFaces {
             const minor = size * (0.2 + 0.4 * random())
             const [first, last] = [-2 * random(), 2 * random()].map((angle) => [size + minor * Math.cos(angle), minor * Math.sin(angle)])
             this.#band(`TOROIDAL_SURFACE('',${this.#placement()},${size},${minor})`, first, last)
-        } else {
+        } else if (kind === 'patch') {
             this.#patch(size, random)
+        } else {
+            this.#revolution(size, random, kind === 'circle revolution')
         }
+    }
+
+    /**
+     * Writes a part of a turn around the axis between two parallels and two meridians.
+     * @param {number} size Mean radius.
+     * @param {() => number} random Source of numbers for the angle and the shape of the meridian.
+     * @param {boolean} isCircular Whether the meridian is an arc. It is a cubic spline otherwise.
+     * @returns {void}
+     */
+    #revolution(size, random, isCircular) {
+        const angle = 0.5 + 2.5 * random()
+        const [first, last] = [-1.4 * random(), 0.2 + 1.2 * random()]
+        const poles = isCircular
+            ? [first, last].map((parameter) => [size * (1.5 + 0.5 * Math.cos(parameter)), 0.5 * size * Math.sin(parameter)])
+            : [0.5, 2, 2, 0.5].map((bulge, index) => [size * (0.5 + bulge * random()), size * (index - 1.5)])
+        /**
+         * Turns a point of the meridian around the axis.
+         * @param {number[]} point Radius and height.
+         * @param {number} turn Angle in radians.
+         * @returns {number[]} Position in the file.
+         */
+        const place = ([radius, height], turn) => this.#point(radius * Math.cos(turn), radius * Math.sin(turn), height)
+        /**
+         * Writes the meridian at an angle.
+         * @param {number} turn Angle in radians.
+         * @returns {string} Curve reference.
+         */
+        const curve = (turn) => {
+            if (!isCircular) {
+                return this.#file.cubic(poles.map((pole) => place(pole, turn)))
+            }
+            const [reference, side] = [
+                this.#direction(Math.cos(turn), Math.sin(turn), 0),
+                this.#direction(Math.sin(turn), -Math.cos(turn), 0)
+            ]
+            return this.#file.add(`CIRCLE('',${this.#file.placement(place([1.5 * size, 0], turn), side, reference)},${0.5 * size})`)
+        }
+        const [bottom, top] = [poles[0], poles.at(-1)].map(([radius, height]) =>
+            this.#file.arc(this.#point(0, 0, height), radius, place([radius, height], 0), place([radius, height], angle), {
+                axis: this.#axes[2],
+                reference: this.#axes[0]
+            })
+        )
+        const [left, right] = [0, angle].map((turn) => this.#file.edge(curve(turn), place(poles[0], turn), place(poles.at(-1), turn)))
+        const axis = this.#file.add(`AXIS1_PLACEMENT('',${this.#file.point(this.#origin)},${this.#file.direction(this.#axes[2])})`)
+        const surface = this.#file.add(`SURFACE_OF_REVOLUTION('',${curve(0)},${axis})`)
+        this.#file.face(surface, [[bottom, right, ...GeneratedStepFaces.reverse([top]), ...GeneratedStepFaces.reverse([left])]])
     }
 
     /**
@@ -128,6 +181,17 @@ export class PlacedFaces {
      * @returns {number[]} Position in the file.
      */
     #point(x, y, z) {
-        return this.#origin.map((value, axis) => value + x * this.#axes[0][axis] + y * this.#axes[1][axis] + z * this.#axes[2][axis])
+        return this.#direction(x, y, z).map((value, axis) => this.#origin[axis] + value)
+    }
+
+    /**
+     * Turns a direction.
+     * @param {number} x Local X.
+     * @param {number} y Local Y.
+     * @param {number} z Local Z.
+     * @returns {number[]} Direction in the file.
+     */
+    #direction(x, y, z) {
+        return [0, 1, 2].map((axis) => x * this.#axes[0][axis] + y * this.#axes[1][axis] + z * this.#axes[2][axis])
     }
 }

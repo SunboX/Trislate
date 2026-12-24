@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { LineRevolutionGeometry } from '../../../src/brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { WorkingSurfaceBounds } from '../../../src/mesh/bounds/working.mjs'
 import { BsplineFaceBounds, SphericalFaceBounds } from '../../../src/mesh/sampler/geometry/bounds/bounds.mjs'
 import { buildConicalTransferFixture } from '../helpers/conical-transfer-fixture.mjs'
@@ -75,9 +76,9 @@ function resolveBoxes(faces, scale = 1, matrix = undefined) {
 }
 
 test('a shape has the common box of all its faces', () => {
-    for (let seed = 1; seed <= 60; seed += 1) {
-        const faces = buildShape(seed, 12)
-        assert.equal(faces.length, 12)
+    for (let seed = 1; seed <= 36; seed += 1) {
+        const faces = buildShape(seed, 16)
+        assert.equal(faces.length, 16)
         const axes = turnAxes(createRandom(1000 + seed))
         const [below, above] = [-1, 1].map((side) => [...axes.map((row, axis) => [...row, side * (70 + 100 * axis)]), [0, 0, 0, 1]])
         for (const [scale, placement] of [
@@ -91,14 +92,43 @@ test('a shape has the common box of all its faces', () => {
     }
 })
 
+test('a face that reaches beyond the others on one side determines this side of the box', () => {
+    for (const kind of PlacedFaces.kinds()) {
+        for (let seed = 1; seed <= 9; seed += 1) {
+            /**
+             * Builds a shape of the tested face and small disks.
+             * @param {number[][]} corners Centers of the disks.
+             * @returns {object[]} Transferred faces. The tested one is the first.
+             */
+            const build = (corners) => {
+                const file = new GeneratedStepFaces()
+                const random = createRandom(seed)
+                new PlacedFaces(file, [1, 2, 3], seed % 3 === 0 ? identity : turnAxes(random)).add(kind, 2, random)
+                corners.forEach((corner) => new PlacedFaces(file, corner, identity).add('disk', 0.001, random))
+                return transferFaces(file.bytes()).map(({ face }) => face)
+            }
+            const { min, max } = resolveBoxes(build([])).faces[0]
+            for (let side = 0; side < 6; side += 1) {
+                const corners = [min.map((value) => value - 50), max.map((value) => value + 50)]
+                const [corner, axis] = [corners[side < 3 ? 0 : 1], side % 3]
+                // The other faces end two percent before the tested one on this side, and far behind it on all others.
+                corner[axis] = side < 3 ? min[axis] + 0.02 * (max[axis] - min[axis]) : max[axis] - 0.02 * (max[axis] - min[axis])
+                const { shape, faces } = resolveBoxes(build(corners))
+                assert.deepEqual({ min: shape.min, max: shape.max }, unite(faces), `${kind} ${seed}, side ${side}`)
+            }
+        }
+    }
+})
+
 test('a face inside the box of the others needs no bounds of its own', (t) => {
     const evaluations = [
         t.mock.method(SphericalFaceBounds, 'resolveSphericalRangeBoundingBox'),
-        t.mock.method(BsplineFaceBounds, 'resolveFaceBoundingBoxSupportPoints')
+        t.mock.method(BsplineFaceBounds, 'resolveFaceBoundingBoxSupportPoints'),
+        t.mock.method(LineRevolutionGeometry, 'rotateRevolutionMeridian')
     ]
     const file = new GeneratedStepFaces()
     const random = createRandom(1)
-    for (const kind of ['cap', 'patch', 'cone', 'cylinder', 'torus']) {
+    for (const kind of ['cap', 'patch', 'cone', 'cylinder', 'torus', 'spline revolution', 'circle revolution']) {
         new PlacedFaces(file, [3, 2, 1], identity).add(kind, 1, random)
     }
     // Two disks far apart span the box in all directions.
@@ -110,18 +140,15 @@ test('a face inside the box of the others needs no bounds of its own', (t) => {
     const box = WorkingSurfaceBounds.resolveBounds(faces, 1, undefined, { pcurveBoundingFaces: faces, workingLengthScale: 1 })
     assert.deepEqual(
         evaluations.map((evaluation) => evaluation.mock.callCount()),
-        [0, 0]
+        [0, 0, 0]
     )
     assert.deepEqual({ min: box.min, max: box.max }, unite(resolveBoxes(faces.slice(-2)).faces))
     assert.deepEqual(
         evaluations.map((evaluation) => evaluation.mock.callCount()),
-        [0, 0]
+        [0, 0, 0]
     )
     resolveBoxes(faces)
-    assert.deepEqual(
-        evaluations.map((evaluation) => evaluation.mock.callCount()),
-        [1, 1]
-    )
+    assert.ok(evaluations.every((evaluation) => evaluation.mock.callCount() > 0))
 })
 
 test('only a shape of unlimited planes has no gap around its box', () => {

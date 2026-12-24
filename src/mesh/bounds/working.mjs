@@ -166,12 +166,12 @@ function resolveWorkingPlanarBounds(face, scale, matrix, options = {}) {
  *
  * The exact bounds of a curved face follow from its repaired pcurves. Wherever these run, a sphere or torus face stays on
  * its complete surface, a cylinder or cone face between the heights of its edges, and a B-spline face in the hull of its
- * control points, whose weights are positive. Only the faces that reach the outside of a shape determine its box.
+ * control points, whose weights are positive. A face on a surface of revolution stays between the circles that the control
+ * points of its meridian describe. Only the faces that reach the outside of a shape determine its box.
  */
 class FaceEnclosure {
     // The bounds of a torus follow the tangents of its circles at intervals of 45 degrees.
     static #TORUS_TANGENT_FACTOR = 1 / Math.cos(Math.PI / 8)
-    static #RULED_SURFACES = new Set(['cylinder', 'cone'])
     static #CLOSED_SURFACES = new Set(['sphere', 'torus', 'bspline_surface'])
 
     /**
@@ -233,9 +233,9 @@ class FaceEnclosure {
         if (face.unboundedFace || face.computedNaturalBoundary || face.storedTriangulation || surface.sourceSurfaceOfRevolution) {
             return null
         }
-        const heights = FaceEnclosure.#RULED_SURFACES.has(surface.type) ? FaceEnclosure.#resolveHeights(face, surface) : null
+        const circles = FaceEnclosure.#resolveCircles(face, surface)
         // The two sheets of a spindle torus have bounds of their own.
-        if ((!heights && !FaceEnclosure.#CLOSED_SURFACES.has(surface.type)) || surface.majorRadius < surface.minorRadius) {
+        if ((!circles && !FaceEnclosure.#CLOSED_SURFACES.has(surface.type)) || surface.majorRadius < surface.minorRadius) {
             return null
         }
         const reach = [0, 0, 0, 0, 0, 0]
@@ -252,9 +252,6 @@ class FaceEnclosure {
                         highest = Math.max(highest, value)
                     }
                 }
-                // A projected trim can leave the domain of the surface within its precision. The exact bounds then follow
-                // the continuation of the surface. A tenth of the size of the face exceeds any such step by far.
-                margin = Math.max(margin, 0.1 * (highest - lowest))
             } else {
                 const center = Vector3.dot(row, surface.origin)
                 const cosine = Vector3.dot(row, surface.zAxis)
@@ -269,17 +266,74 @@ class FaceEnclosure {
                     lowest = center - extent
                     highest = center + extent
                 } else {
-                    for (const height of heights) {
-                        const radius = Math.abs(surface.radius + (surface.type === 'cone' ? height * Math.tan(surface.semiAngle) : 0))
+                    for (const [height, radius] of circles) {
                         lowest = Math.min(lowest, center + height * cosine - radius * sine)
                         highest = Math.max(highest, center + height * cosine + radius * sine)
                     }
                 }
             }
+            if (surface.type === 'bspline_surface' || surface.type === 'surface_of_revolution') {
+                // A projected trim can leave the domain of the surface within its precision. The exact bounds then follow
+                // the continuation of the surface. A tenth of the size of the face exceeds any such step by far.
+                margin = Math.max(margin, 0.1 * (highest - lowest))
+            }
             reach[axis] = highest * scale + row[3]
             reach[axis + 3] = -lowest * scale - row[3]
         }
         return margin > 0 ? reach.map((value) => value + margin * scale) : reach
+    }
+
+    /**
+     * Tests whether the exact bounds of a face on a surface of revolution are supported. They need a single wire and project its edges.
+     * @param {object} face Transferred face.
+     * @returns {boolean} Whether the face has exactly one wire with edges and none of them has a stored pcurve.
+     */
+    static hasProjectedWire(face) {
+        const edges = face.bounds.length === 1 ? face.bounds[0].edges : null
+        return Boolean(edges?.length) && !edges.some((edge) => edge.pcurve)
+    }
+
+    /**
+     * Encloses a face around an axis between circles. The face lies in the convex hull of these circles.
+     * @param {object} face Transferred face.
+     * @param {object} surface Support in source units.
+     * @returns {number[][]|null} Height above the origin of the support and radius of each circle, or null for a surface without an
+     *     axis and for a face whose extent does not follow from its support.
+     */
+    static #resolveCircles(face, surface) {
+        if (surface.type === 'surface_of_revolution') {
+            return FaceEnclosure.hasProjectedWire(face) ? FaceEnclosure.#resolveMeridianCircles(surface) : null
+        }
+        if (surface.type !== 'cylinder' && surface.type !== 'cone') {
+            return null
+        }
+        const slope = surface.type === 'cone' ? Math.tan(surface.semiAngle) : 0
+        return FaceEnclosure.#resolveHeights(face, surface)?.map((height) => [height, Math.abs(surface.radius + height * slope)]) ?? null
+    }
+
+    /**
+     * Turns points around the axis of a surface of revolution, whose convex hull contains the meridian.
+     * @param {{basisCurve: object, origin: number[], zAxis: number[]}} surface Surface of revolution in source units.
+     * @returns {number[][]|null} Height above the origin and radius of the circle of each point, or null for an unlimited meridian.
+     */
+    static #resolveMeridianCircles({ basisCurve, origin, zAxis }) {
+        let points = null
+        if (basisCurve.type === 'bspline_curve') {
+            points = basisCurve.controlPoints
+        } else if (basisCurve.type === 'circle') {
+            // The corners of the square around a circle enclose it.
+            const { origin: center, xAxis, yAxis, radius } = basisCurve
+            points = [1, -1].flatMap((x) =>
+                [1, -1].map((y) => center.map((value, axis) => value + radius * (x * xAxis[axis] + y * yAxis[axis])))
+            )
+        }
+        if (!points) {
+            return null
+        }
+        return points.map((point) => {
+            const offset = Vector3.subtract(point, origin)
+            return [Vector3.dot(offset, zAxis), Math.hypot(...Vector3.cross(offset, zAxis))]
+        })
     }
 
     /**
@@ -761,7 +815,7 @@ export class WorkingSurfaceBounds {
      * @returns {number[][][]|null} 33 rows of rotated meridian points in U order, or null for unsupported stored trims.
      */
     static #evaluateWorkingRevolutionGrid(face, surface, scale, options) {
-        if (face.bounds.length !== 1 || !face.bounds[0].edges?.length || face.bounds[0].edges.some((edge) => edge.pcurve)) {
+        if (!FaceEnclosure.hasProjectedWire(face)) {
             return null
         }
         const copy = { ...face, bounds: face.bounds.map((bound) => ({ ...bound, edges: bound.edges.map((edge) => ({ ...edge })) })) }
