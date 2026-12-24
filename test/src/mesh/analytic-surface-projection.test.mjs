@@ -1,8 +1,12 @@
 import { AnalyticGeometry } from '../../../src/brep/surfaces/analytic/core.mjs'
+import { AnalyticSurfaceSample } from '../../../src/brep/surfaces/analytic/evaluation/surface-sample.mjs'
+import { CurveGeometry } from '../../../src/brep/surfaces/analytic/vector-utils.mjs'
 import { BsplineSurfaceProjection } from '../../../src/brep/surfaces/bspline/projection/surface-projection.mjs'
+import { createRandom } from '../helpers/repeatable-random.mjs'
+import { transferFaces } from '../helpers/transferred-faces.mjs'
+import { WireCombinations } from '../helpers/wire-combinations.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-
 
 /**
  * Creates one quadratic multi-span surface for exact Newton projection locks.
@@ -243,4 +247,24 @@ test('reference B-spline continuation returns the global projection directly aft
     assert.equal(traces.length, 1)
     assert.ok(Math.abs(result.uv[0] - 0.8) <= 1e-9)
     assert.ok(Math.abs(result.uv[1] - 0.5) <= 1e-9)
+})
+
+test('a point on a surface of revolution leads back to itself without a repeated search of the profile', (t) => {
+    const searches = t.mock.method(CurveGeometry, 'findClosestParameter')
+    const random = createRandom(19)
+    for (const support of ['revolved circle', 'revolved spline']) {
+        const [{ surface }] = transferFaces(WireCombinations.build(support, 'patch').bytes)
+        const [first, last] = CurveGeometry.domain(surface.basisCurve)
+        for (let round = 0; round < 60; round += 1) {
+            const uv = [2 * Math.PI * random(), first + (last - first) * random()]
+            const point = AnalyticSurfaceSample.revolution(surface, ...uv).position
+            searches.mock.resetCalls()
+            const projected = AnalyticGeometry.projectToSurface(surface, point)
+            const found = AnalyticSurfaceSample.revolution(surface, ...projected).position
+            assert.ok(Math.hypot(...found.map((value, axis) => value - point[axis])) < 1e-7, `${support} ${uv}: ${projected}`)
+            const profilePoints = searches.mock.calls.map(({ arguments: [, profilePoint] }) => profilePoint.join())
+            assert.ok(profilePoints.length > 0)
+            assert.equal(new Set(profilePoints).size, profilePoints.length, `${support} ${uv}`)
+        }
+    }
 })

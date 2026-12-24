@@ -798,24 +798,36 @@ export class AnalyticGeometry {
             return lineParameters
         }
         const seedAngles = [0, AnalyticGeometry.pointAngleOnFrame(surface, point), Math.PI / 2, Math.PI, -Math.PI / 2]
-        const candidates = seedAngles.map((seedAngle) => {
-            let u = seedAngle
-            let v = 0
+        // The seeds soon meet at the same angles. An angle always leads to the same profile point, so it is searched only once.
+        /** @type {Map<number, {u: number, v: number}>} */
+        const steps = new Map()
+        const candidates = []
+        for (const seedAngle of seedAngles) {
+            let step = { u: seedAngle, v: 0 }
             for (let iteration = 0; iteration < 6; iteration += 1) {
-                const unrotatedPoint = AnalyticGeometry.#rotatePointAroundAxis(surface, point, -u)
-                v = CurveGeometry.findClosestParameter(surface.basisCurve, unrotatedPoint)
-                const basePoint = CurveGeometry.evaluatePoint(surface.basisCurve, v)
-                u = AnalyticGeometry.#signedRevolutionAngle(surface, basePoint, point)
+                const { u } = step
+                step = steps.get(u)
+                if (!step) {
+                    const unrotatedPoint = AnalyticGeometry.#rotatePointAroundAxis(surface, point, -u)
+                    const v = CurveGeometry.findClosestParameter(surface.basisCurve, unrotatedPoint)
+                    const basePoint = CurveGeometry.evaluatePoint(surface.basisCurve, v)
+                    step = { u: AnalyticGeometry.#signedRevolutionAngle(surface, basePoint, point), v }
+                    steps.set(u, step)
+                }
             }
 
-            const normalizedU = AnalyticGeometry.normalizePeriodicAngle(u)
+            const { v } = step
+            const normalizedU = AnalyticGeometry.normalizePeriodicAngle(step.u)
+            if (candidates.some((candidate) => candidate.u === normalizedU && candidate.v === v)) {
+                continue
+            }
             const evaluatedPoint = AnalyticSurfaceSample.revolution(surface, normalizedU, v).position
-            return {
+            candidates.push({
                 u: normalizedU,
                 v,
                 residual: GeometryMath.vectorLength(Vector3.subtract(evaluatedPoint, point))
-            }
-        })
+            })
+        }
         const scale = Math.max(GeometryMath.vectorLength(Vector3.subtract(point, surface.origin)), 1)
         const equivalentResidualTolerance = scale * 256 * Number.EPSILON
         candidates.sort((left, right) => {

@@ -1,6 +1,7 @@
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 
 const GRID_CELLS = 2 ** 25
+const CORNERS_PER_CELL = 4
 
 /**
  * Triangulates a polygon with holes by ear clipping.
@@ -72,11 +73,16 @@ export class PolygonTriangulation {
      * @returns {{polygon: number[], separate: number[][]}} Outer polygon with the holes that touch it, and the remaining holes.
      */
     #joinTouchingWires(outer, holes) {
+        const sharedPoints = this.#findSharedPoints([outer, ...holes])
         let polygon = outer
         const separate = []
         const pending = holes.toReversed()
         while (pending.length > 0) {
             const hole = pending.pop()
+            if (!hole.some((node) => sharedPoints.has(this.#key(node)))) {
+                separate.push(hole)
+                continue
+            }
             const joined = this.#joinAtVertex(polygon, hole)
             if (joined) {
                 polygon = joined
@@ -95,15 +101,45 @@ export class PolygonTriangulation {
     }
 
     /**
+     * Finds the places at which different wires meet.
+     * @param {number[][]} wires Node indexes of all wires.
+     * @returns {Set<number>} Keys of the points that belong to several wires.
+     */
+    #findSharedPoints(wires) {
+        const owners = new Map()
+        const shared = new Set()
+        for (const wire of wires) {
+            for (const node of wire) {
+                const key = this.#key(node)
+                if ((owners.get(key) ?? wire) !== wire) {
+                    shared.add(key)
+                }
+                owners.set(key, wire)
+            }
+        }
+        return shared
+    }
+
+    /**
+     * Returns a number that identifies the grid point of a node.
+     * @param {number} node Node index.
+     * @returns {number} Key that only nodes at the same place share.
+     */
+    #key(node) {
+        const [x, y] = this.#points[node]
+        return x * 2 * GRID_CELLS + y
+    }
+
+    /**
      * Inserts a hole into another wire at a vertex that both share.
      * @param {number[]} wire Outer polygon or other hole.
      * @param {number[]} hole Hole to insert.
      * @returns {number[]|null} Combined wire, or null when the wires do not touch.
      */
     #joinAtVertex(wire, hole) {
-        const positions = new Map(hole.map((node, position) => [this.#points[node].join(), position]))
+        const positions = new Map(hole.map((node, position) => [this.#key(node), position]))
         for (const [index, node] of wire.entries()) {
-            const position = positions.get(this.#points[node].join())
+            const position = positions.get(this.#key(node))
             if (position !== undefined && this.#opensTowards(wire, index, hole[(position + 1) % hole.length])) {
                 return [...wire.slice(0, index + 1), ...hole.slice(position + 1), ...hole.slice(0, position + 1), ...wire.slice(index + 1)]
             }
@@ -182,6 +218,7 @@ export class PolygonTriangulation {
         const count = polygon.length
         const next = Array.from({ length: count }, (unused, index) => (index + 1) % count)
         const previous = Array.from({ length: count }, (unused, index) => (index + count - 1) % count)
+        const corners = new CornerGrid(polygon.map((node) => this.#points[node]))
         const triangles = []
         let corner = 0
         let checked = 0
@@ -189,8 +226,9 @@ export class PolygonTriangulation {
         let level = 0
         for (let remaining = count; remaining > 2; ) {
             const [before, after] = [previous[corner], next[corner]]
-            if (this.#isEar(polygon, before, corner, after, next, level)) {
+            if (corners.isEar(before, corner, after, level)) {
                 triangles.push([polygon[before], polygon[corner], polygon[after]])
+                corners.remove(corner)
                 next[before] = after
                 previous[after] = before
                 remaining -= 1
@@ -208,37 +246,6 @@ export class PolygonTriangulation {
             }
         }
         return triangles.filter(([first, second, third]) => first !== second && second !== third && third !== first)
-    }
-
-    /**
-     * Tests whether a corner can be cut off.
-     * @param {number[]} polygon Node indexes.
-     * @param {number} before Position of the previous corner.
-     * @param {number} corner Position of the tested corner.
-     * @param {number} after Position of the following corner.
-     * @param {number[]} next Following position of every remaining corner.
-     * @param {number} level 0 for a clear corner, 1 when other nodes can lie on its border, 2 for a corner without area, 3 for any corner.
-     * @returns {boolean} Whether the triangle lies inside the remaining polygon.
-     */
-    #isEar(polygon, before, corner, after, next, level) {
-        const triangle = [before, corner, after].map((position) => this.#points[polygon[position]])
-        const area = PlanarGeometry.signedTriangleArea2D(...triangle)
-        if (level >= 3) {
-            return true
-        }
-        if (level === 2 ? area < 0 : area <= 0) {
-            return false
-        }
-        for (let position = next[after]; position !== before; position = next[position]) {
-            const point = this.#points[polygon[position]]
-            if (triangle.some((end) => end[0] === point[0] && end[1] === point[1])) {
-                continue
-            }
-            if (PolygonTriangulation.#isInside(point, triangle, level === 0)) {
-                return false
-            }
-        }
-        return true
     }
 
     /**
@@ -282,5 +289,112 @@ export class PolygonTriangulation {
      */
     static #compare(first, second) {
         return first[0] - second[0] || first[1] - second[1]
+    }
+}
+
+/**
+ * Holds the corners of a polygon from which ears are cut.
+ *
+ * An ear contains no other corner. Only corners near a triangle can lie in it, so a grid keeps the test short when the polygon has many.
+ */
+class CornerGrid {
+    #x
+    #y
+    /** Number of cells in each direction. */
+    #size
+    /** Position in the list of corners at which each cell begins. */
+    #starts
+    #corners
+    #isRemoved
+
+    /**
+     * Sorts the corners into cells of equal size.
+     * @param {number[][]} points Points of the corners on the integer grid, in the order of the polygon.
+     */
+    constructor(points) {
+        const count = points.length
+        this.#x = Float64Array.from(points, (point) => point[0])
+        this.#y = Float64Array.from(points, (point) => point[1])
+        this.#size = Math.ceil(Math.sqrt(count / CORNERS_PER_CELL))
+        this.#isRemoved = new Uint8Array(count)
+        const cells = Int32Array.from(points, (point) => this.#cellAt(point[1]) * this.#size + this.#cellAt(point[0]))
+        this.#starts = new Int32Array(this.#size * this.#size + 1)
+        for (const cell of cells) {
+            this.#starts[cell + 1] += 1
+        }
+        for (let cell = 1; cell < this.#starts.length; cell += 1) {
+            this.#starts[cell] += this.#starts[cell - 1]
+        }
+        const ends = this.#starts.slice()
+        this.#corners = new Int32Array(count)
+        for (let corner = 0; corner < count; corner += 1) {
+            this.#corners[ends[cells[corner]]++] = corner
+        }
+    }
+
+    /**
+     * Leaves out a corner that was cut off.
+     * @param {number} corner Position in the polygon.
+     * @returns {void}
+     */
+    remove(corner) {
+        this.#isRemoved[corner] = 1
+    }
+
+    /**
+     * Tests whether a corner can be cut off.
+     * @param {number} before Position of the previous corner.
+     * @param {number} corner Position of the tested corner.
+     * @param {number} after Position of the following corner.
+     * @param {number} level 0 for a clear corner, 1 when other nodes can lie on its border, 2 for a corner without area, 3 for any corner.
+     * @returns {boolean} Whether the triangle lies inside the remaining polygon.
+     */
+    isEar(before, corner, after, level) {
+        if (level >= 3) {
+            return true
+        }
+        const [ax, ay, bx, by, cx, cy] = [
+            this.#x[before],
+            this.#y[before],
+            this.#x[corner],
+            this.#y[corner],
+            this.#x[after],
+            this.#y[after]
+        ]
+        const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if (level === 2 ? area < 0 : area <= 0) {
+            return false
+        }
+        // All areas are whole numbers. A corner is inside when none of them is below this limit.
+        const limit = level === 0 ? 0 : 1
+        const [firstColumn, lastColumn] = [this.#cellAt(Math.min(ax, bx, cx)), this.#cellAt(Math.max(ax, bx, cx))]
+        const [firstRow, lastRow] = [this.#cellAt(Math.min(ay, by, cy)), this.#cellAt(Math.max(ay, by, cy))]
+        for (let row = firstRow; row <= lastRow; row += 1) {
+            const end = this.#starts[row * this.#size + lastColumn + 1]
+            for (let index = this.#starts[row * this.#size + firstColumn]; index < end; index += 1) {
+                const other = this.#corners[index]
+                const [x, y] = [this.#x[other], this.#y[other]]
+                if (
+                    this.#isRemoved[other] === 0 &&
+                    (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= limit &&
+                    (cx - bx) * (y - by) - (cy - by) * (x - bx) >= limit &&
+                    (ax - cx) * (y - cy) - (ay - cy) * (x - cx) >= limit &&
+                    // Several corners can lie at the same place where the polygon touches itself.
+                    !((x === ax && y === ay) || (x === bx && y === by) || (x === cx && y === cy))
+                ) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Finds the row or column of a coordinate.
+     * @param {number} value Coordinate on the integer grid.
+     * @returns {number} Index from 0 to the last cell.
+     */
+    #cellAt(value) {
+        return Math.min(Math.floor((value * this.#size) / GRID_CELLS), this.#size - 1)
     }
 }

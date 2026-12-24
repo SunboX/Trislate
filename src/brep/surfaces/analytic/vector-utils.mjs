@@ -3,6 +3,7 @@ import { Hyperbola, Parabola } from './conics.mjs'
 import { BsplineCurve } from '../bspline/curves/curve-and-descriptors.mjs'
 import { AnalyticGeometry } from './core.mjs'
 import { Vector3 } from '../../placement/vector3-utils.mjs'
+import { StepMeshingScope } from '../../transfer/step-meshing-scope.mjs'
 
 /**
  * Evaluates the position terms for elementary analytic surfaces.
@@ -519,19 +520,9 @@ export class CurveGeometry {
      * @private
      */
     static #findClosestBsplineParameter(curve, point, extrusionVector) {
-        const [start, end] = CurveGeometry.domain(curve)
-        const knots = [...new Set([start, ...curve.knotVector.filter((knot) => knot > start && knot < end), end])]
-        const samplesPerSpan = Math.max(2, curve.degree + 1)
-        const parameters = []
-        for (let span = 0; span < knots.length - 1; span += 1) {
-            for (let index = 0; index < samplesPerSpan; index += 1) {
-                parameters.push(GeometryMath.lerp(knots[span], knots[span + 1], index / samplesPerSpan))
-            }
-        }
-        parameters.push(end)
-        const distances = parameters.map((parameter) =>
-            CurveGeometry.projectionDistanceSquared(CurveGeometry.evaluatePoint(curve, parameter), point, extrusionVector)
-        )
+        const [start] = CurveGeometry.domain(curve)
+        const { parameters, points } = CurveGeometry.#sampleSpans(curve)
+        const distances = points.map((sample) => CurveGeometry.projectionDistanceSquared(sample, point, extrusionVector))
         let bestParameter = start
         let bestDistance = distances[0]
         for (let index = 0; index < parameters.length; index += 1) {
@@ -554,6 +545,34 @@ export class CurveGeometry {
             }
         }
         return bestParameter
+    }
+
+    /**
+     * Samples every knot span of a B-spline curve. All searches on one curve start from the same points, so an import keeps them while
+     * no other code can edit the curve.
+     * @param {object} curve B-spline curve descriptor.
+     * @returns {{parameters: number[], points: number[][]}} Degree + 1 samples per span and the end of the curve.
+     */
+    static #sampleSpans(curve) {
+        const state = StepMeshingScope.getUnobservedGeometryState(curve)
+        if (state?.spanSamples) {
+            return state.spanSamples
+        }
+        const [start, end] = CurveGeometry.domain(curve)
+        const knots = [...new Set([start, ...curve.knotVector.filter((knot) => knot > start && knot < end), end])]
+        const samplesPerSpan = Math.max(2, curve.degree + 1)
+        const parameters = []
+        for (let span = 0; span < knots.length - 1; span += 1) {
+            for (let index = 0; index < samplesPerSpan; index += 1) {
+                parameters.push(GeometryMath.lerp(knots[span], knots[span + 1], index / samplesPerSpan))
+            }
+        }
+        parameters.push(end)
+        const samples = { parameters, points: parameters.map((parameter) => CurveGeometry.evaluatePoint(curve, parameter)) }
+        if (state) {
+            state.spanSamples = samples
+        }
+        return samples
     }
 
     /**

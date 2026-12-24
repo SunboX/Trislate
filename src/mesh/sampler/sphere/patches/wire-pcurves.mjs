@@ -1,5 +1,6 @@
 import { InverseTrigonometry } from '../../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { EdgeSampleChainUtils } from '../../sampling/edge-sample-parameters.mjs'
 import { buildSurfaceFrontierChains, allocateSurfaceFrontier } from '../../triangulation/mutable-triangle-edge-index.mjs'
@@ -248,11 +249,17 @@ export class SphericalWirePcurves {
             return null
         }
 
+        const bounds = owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses?.[index] }))
         const face = { sameSense: owner.faceSameSense }
+        // The projector remembers the ends of the preceding curve and reads them again where the next curve touches them.
+        // A wire away from the preceding one therefore starts like the first wire of the face.
+        let first = boundIndex
+        while (first > 0 && !SphericalWirePcurves.#startsApart(face, bounds[first - 1], bounds[first], settings)) {
+            first -= 1
+        }
         const projection = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
-        for (let index = 0; index <= boundIndex; index += 1) {
-            const bound = { edges: owner.faceBoundEdges[index], sameSense: owner.faceBoundSameSenses?.[index] }
-            const chains = SphericalWirePcurves.buildWirePcurves(face, bound, owner.surface, projection)
+        for (let index = first; index <= boundIndex; index += 1) {
+            const chains = SphericalWirePcurves.buildWirePcurves(face, bounds[index], owner.surface, projection)
             if (!chains) {
                 return null
             }
@@ -261,6 +268,33 @@ export class SphericalWirePcurves {
             }
         }
         return null
+    }
+
+    /**
+     * Tests whether the first projected curve of a wire stays away from the last one of the preceding wire.
+     * @param {{sameSense?: boolean}} face Orientation of the owning face.
+     * @param {{edges: object[], sameSense?: boolean}} previous Preceding wire of the face.
+     * @param {{edges: object[], sameSense?: boolean}} bound Wire to test.
+     * @param {object} settings Transfer precision of the owning face.
+     * @returns {boolean} Whether no end of the preceding curve lies on the circle of the first edge. False for other curves.
+     */
+    static #startsApart(face, previous, bound, settings) {
+        const [last, next] = [previous, bound].map(({ edges, sameSense }, index) => {
+            const isReversed = (face.sameSense !== false) !== (sameSense !== false)
+            return edges.at(isReversed === (index === 0) ? 0 : -1)
+        })
+        const circle = AnalyticGeometry.describeCurve(next?.curve)
+        if (!last || circle?.type !== 'circle') {
+            return false
+        }
+        // The ends of a curve differ from the vertices of its edge by no more than the precision of the file.
+        const margin = Math.max(100 * (Number(settings.repairPrecision ?? settings.modelPrecision) || 0), 1e-3 * circle.radius)
+        return [last.start, last.end].every((point) => {
+            const offset = Vector3.subtract(point, circle.origin)
+            const height = Vector3.dot(offset, circle.zAxis)
+            const radius = Math.sqrt(Math.max(Vector3.dot(offset, offset) - height * height, 0))
+            return Math.hypot(radius - circle.radius, height) > margin
+        })
     }
 
     /**
