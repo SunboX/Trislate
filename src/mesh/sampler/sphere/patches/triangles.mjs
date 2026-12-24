@@ -17,7 +17,9 @@ import { DelaunayTriangles } from '../../bspline/polygons/triangle-cleanup.mjs'
 import { createUvNodeRegistry, allocateSurfaceFrontier } from '../../triangulation/mutable-triangle-edge-index.mjs'
 import { resolveNaturalBoundIntervals } from '../../geometry/bounds/natural-bound-intervals.mjs'
 import { wireArea } from '../../planar/loops/wire-area.mjs'
-import { SphericalMixedCorners } from './wire-pcurves.mjs'
+import { SphericalWireHealing } from './wire-pcurves.mjs'
+import { SphericalCircleProjection } from './boundaries/circle-transfer.mjs'
+import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
 import { BsplineRangeScale } from '../../bspline/refinement/range-scale.mjs'
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { createMeshClassifier } from '../../triangulation/frontier.mjs'
@@ -130,8 +132,9 @@ export function sampleSphericalNaturalBoundary(face, surface, settings, boundary
     }))
     const hasDegenerated = boundary.retainedPhysicalChains.length !== chains.length || face.bounds[0].edges.some((edge) => edge.degenerated) ||
         face.bounds[0].publishedWireSurfaceType === 'plane'
-    const ids = face.bounds[0].edges.map((e) => e.id),
-        hasSeam = ids.some((id, index) => id && ids.indexOf(id) !== index)
+    // The parts of a divided edge share its identity. Only a seam occurs twice in the wire.
+    const ids = [...new Set(face.bounds[0].edges.map((edge) => edge.parentCircleOccurrence ?? edge))].map((edge) => edge.id)
+    const hasSeam = ids.some((id, index) => id && ids.indexOf(id) !== index)
     if (hasDegenerated || hasSeam || wireArea({ face, analyticEdges }) >= 0) {
         return null
     }
@@ -320,7 +323,7 @@ export class SphericalTriangles {
         if (surface?.type !== 'sphere' || face?.bounds?.length !== 1 || edges.length < 2 || edges.some((edge) => edge.curveType !== 'CIRCLE')) {
             return PlanarGeometry.createEmptySample()
         }
-        const projectedLoop = SphericalMixedCorners.sampleTriangularBoundaryLoop(face, surface, settings)
+        const projectedLoop = SphericalTriangles.#sampleProjectedLoop(face, surface, settings)
         const naturalBoundarySample = sampleSphericalNaturalBoundary(face, surface, settings, projectedLoop)
         if (naturalBoundarySample) {
             return naturalBoundarySample
@@ -402,6 +405,68 @@ export class SphericalTriangles {
             workingUnitPositions: resolveSphericalTriangulationPoints(surface, computedBoundary, retained, settings),
             retainedBoundaryVertexCount: computedBoundary.length
         }
+    }
+
+    /**
+     * Samples the projected wire of a face between circles.
+     *
+     * Every circle gets the points that its curve on the surface requires. Two neighbors that reach a pole on different meridians
+     * keep both of their end points, and an edge at the pole joins them.
+     * @param {object} face Face with a single wire of circles.
+     * @param {object} surface Spherical surface descriptor.
+     * @param {object} settings Meshing settings.
+     * @returns {{position: number[], uv: number[]}[]} Oriented loop with its projected and physical chains, or an empty loop for a curve
+     *     that is no circle.
+     */
+    static #sampleProjectedLoop(face, surface, settings) {
+        const { edges } = face.bounds[0]
+        const isReversed = (face.sameSense !== false) !== (face.bounds[0].sameSense !== false)
+        const projectionSettings = { ...settings, sphericalProjectionContext: { endpoints: [], evaluators: new WeakMap() } }
+        const chains = []
+        // STEP transfer generates pcurves in the translated wire's traversal order.
+        // Pcurve construction's endpoint cache affects subsequent periodic projections.
+        const projectionOrder = edges.map((unused, index) => index)
+        if (isReversed) {
+            projectionOrder.reverse()
+        }
+        for (const edgeIndex of projectionOrder) {
+            const edge = edges[edgeIndex]
+            const circle = AnalyticGeometry.describeCurve(edge.curve)
+            if (circle?.type !== 'circle') {
+                return []
+            }
+            chains[edgeIndex] = SphericalCircleProjection.sampleProjectedCircleEdgeSamples(edge, circle, surface, projectionSettings)
+        }
+        // Topology repair visits the wire on the forward face. Its traversal determines
+        // the sequence of whole-pcurve translations; opposite translations still
+        // leave observable rounding in the stored B-spline poles.
+        const forwardChains = isReversed ? chains.toReversed().map((chain) => chain.toReversed()) : chains
+        SphericalProjectionContext.alignSphericalPcurveWire(forwardChains, surface, settings)
+        const healedChains = SphericalWireHealing.healWire(chains, face, surface, settings)
+        /**
+         * Tests whether two neighbors of the loop are one point. Both branches of a pole remain.
+         * @param {{position: number[], uv: number[]}} first Sample.
+         * @param {{position: number[], uv: number[]}} second Sample behind the first one.
+         * @returns {boolean} Whether the loop needs only one of them.
+         */
+        const isSamePoint = (first, second) =>
+            PlanarGeometry.pointsEqual(first.position, second.position) &&
+            !SphericalWireHealing.shouldInsertDegeneratedEdge(surface, first, second, settings)
+        const samples = []
+        for (const sample of healedChains.flat()) {
+            if (!samples.length || !isSamePoint(samples.at(-1), sample)) {
+                samples.push(sample)
+            }
+        }
+        if (samples.length > 1 && isSamePoint(samples.at(-1), samples[0])) {
+            samples.pop()
+        }
+        const boundary = PlanarGeometry.orientLoopSamples(samples, 1)
+        boundary.projectedChains = chains
+        boundary.retainedPhysicalChains = healedChains
+        boundary.computedFrontierChains = healedChains.computedFrontierChains
+        boundary.computedRangeUvs = healedChains.flatMap((chain) => chain.map((sample) => sample.uv.slice()))
+        return boundary
     }
 
     /**

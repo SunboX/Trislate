@@ -303,8 +303,8 @@ export function intersectMonotonePcurveWithLine(pcurve, domain, line, options = 
             return null
         }
     }
-    // The intersection solver treats each C1 interval separately,
-    // retaining the original complete adaptor and its natural bounds.
+    // The intersection solver treats each C1 interval separately, retaining the original complete adaptor and its natural bounds.
+    // A knot at an end of the range divides nothing, also when it lies beside the end by a rounding error.
     const multiplicities = new Map()
     for (const knot of pcurve.knotVector) {
         multiplicities.set(knot, (multiplicities.get(knot) ?? 0) + 1)
@@ -312,7 +312,7 @@ export function intersectMonotonePcurveWithLine(pcurve, domain, line, options = 
     const knots = [...multiplicities.keys()]
     const boundaries = [
         domain[0],
-        ...knots.filter((knot) => knot > domain[0] && knot < domain[1] && multiplicities.get(knot) >= pcurve.degree),
+        ...knots.filter((knot) => knot > domain[0] + 1e-9 && knot < domain[1] - 1e-9 && multiplicities.get(knot) >= pcurve.degree),
         domain[1]
     ]
     const adaptor = options.adaptor ?? createPlanarBsplineAdaptor(pcurve, options.adaptorBounds ?? pcurve.domain)

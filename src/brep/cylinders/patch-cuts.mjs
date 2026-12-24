@@ -199,7 +199,9 @@ function materializeCylinderRoots(face, surface, settings, groups, roots, surfac
 export function publishCylindricalShellReplacements(sourceFaces, repaired, plans, scale) {
     const edgeReplacements = new Map()
     const vertexReplacements = new Map()
-    for (const plan of plans.values()) {
+    const places = new Map(sourceFaces.map((face, index) => [face, index]))
+    for (const [divider, plan] of plans) {
+        const faceIndex = places.get(divider)
         for (const [id, vertex] of plan.vertexReplacements) {
             vertexReplacements.set(id, vertex)
         }
@@ -210,7 +212,7 @@ export function publishCylindricalShellReplacements(sourceFaces, repaired, plans
             const pieces = children.map((chain) =>
                 materializeCylinderEdge({ ...chain, reversed: false }, plan.surface, plan.settings)
             )
-            edgeReplacements.set(id, { physicalWire: true, forward: true, pieces })
+            edgeReplacements.set(id, { physicalWire: true, forward: true, pieces, faceIndex })
         }
     }
     return repaired.flatMap((face, index) => {
@@ -218,7 +220,7 @@ export function publishCylindricalShellReplacements(sourceFaces, repaired, plans
         if (plan) {
             return materializeCylinderRoots(face, plan.surface, plan.settings, plan.groups, plan.roots, plan.surfaceBounds)
         }
-        const replacement = applySharedReplacements(face, edgeReplacements)
+        const replacement = applySharedReplacements(face, edgeReplacements, index)
         if (!vertexReplacements.size) {
             return [replacement]
         }

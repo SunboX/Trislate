@@ -27,7 +27,7 @@ import { collectTriangulationNodes } from '../../triangulation/frontier.mjs'
 import { LengthUnitUtils } from '../../../settings/length-unit-utils.mjs'
 import { buildRetainedPcurveEvaluation } from '../../pcurves/owner-pcurves.mjs'
 import { buildComposedCylinderRangeScale, buildComposedConeRangeScale } from './bspline-surface-wire.mjs'
-import { resolvePeriodicGridLineCutParameters, buildPeriodicBsplineChains } from '../../periodic/seam-cuts.mjs'
+import { findSeamVertex, resolvePeriodicGridLineCutParameters, buildPeriodicBsplineChains } from '../../periodic/seam-cuts.mjs'
 import { amplifyComposedConeSeams, buildComposedConeInteriorUvs } from '../../cone/seam-insertion.mjs'
 import { resolveWireFaceDeflectionSettings } from '../../sampling/edge-settings.mjs'
 import { adjustPeriodicParameterRange } from '../../../../brep/curves/curve-transfer.mjs'
@@ -409,21 +409,33 @@ export class PeriodicRuledFrontier {
                 // Topology replacement's first cutting owner creates one topological vertex for
                 // every physical split. Later pcurve translations cannot reevaluate it.
                 const sharedEndpoints = sharedCircles?.computedSplitSampleChains?.flatMap((samples) => [samples[0], samples.at(-1)]) ?? []
-                const sharedCuts = sharedEndpoints.map((sample) => sample.parameter)
-                const cuts = [
-                    domain[0],
-                    ...resolvePeriodicGridLineCutParameters(pc, domain, seam, compositionPeriod),
-                    ...sharedCuts.filter(
-                        (parameter) => parameter > domain[0] + PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE && parameter < domain[1] - PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE
-                    ),
-                    domain[1]
-                ]
-                cuts.sort((a, b) => a - b)
-                for (let index = cuts.length - 1; index > 0; index -= 1) {
-                    if (cuts[index] - cuts[index - 1] < PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE) {
-                        cuts.splice(index, 1)
+                let inner = resolvePeriodicGridLineCutParameters(pc, domain, seam, compositionPeriod)
+                if (sharedEndpoints.length) {
+                    // A part behind the closing point of the circle states its ends in the natural turn.
+                    const vertices = new Map(
+                        sharedEndpoints.map(({ parameter, position }) => [
+                            parameter + PeriodicReplacementRange.measureTurns(curve, parameter, domain),
+                            position
+                        ])
+                    )
+                    // The first face on the circle creates the vertex. All others keep its parameter.
+                    inner = inner.filter(
+                        (parameter) =>
+                            findSeamVertex(curve, vertices, parameter, AnalyticGeometry.evaluateCirclePoint(curve, parameter), settings) ===
+                            null
+                    )
+                    inner.push(...vertices.keys())
+                }
+                const cuts = [domain[0]]
+                for (const parameter of inner.sort((a, b) => a - b)) {
+                    if (
+                        parameter - cuts.at(-1) > PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE &&
+                        domain[1] - parameter > PeriodicRuledFrontier.#PARAMETRIC_COINCIDENCE_TOLERANCE
+                    ) {
+                        cuts.push(parameter)
                     }
                 }
+                cuts.push(domain[1])
                 const intervals = cuts.slice(1).map((last, i) => [cuts[i], last])
                 if (chain.reversed) {
                     intervals.reverse()

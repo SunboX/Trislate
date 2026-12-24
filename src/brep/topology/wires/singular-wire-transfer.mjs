@@ -14,6 +14,7 @@ import { CircularCurveParameters } from '../../curves/curve-projection.mjs'
 import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { CircularRailSampling } from '../../../mesh/sampler/bands/circular-rail-parameters.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
+import { PeriodicReplacementRange } from '../../../mesh/sampler/periodic/seam-edge-sampling.mjs'
 import { NaturalRange } from '../../../mesh/sampler/geometry/bounds/natural-bound-intervals.mjs'
 
 /**
@@ -289,12 +290,13 @@ export function splitSphericalSingularEdges(faces, options = {}) {
         if (surface?.type !== 'sphere') {
             continue
         }
+        // Surface singularity detection uses sphere point evaluation at
+        // the natural UV boundary, including cos(pi/2)'s residue.
+        const workingSurface = { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale }
+        const poles = [1, -1].map((sign) => AnalyticGeometry.evaluateSurface(workingSurface, [0, (sign * Math.PI) / 2]).position)
         for (const edge of face.bounds.flatMap((bound) => bound.edges)) {
-            if (replacements.has(edge.id)) {
-                continue
-            }
             const curve = AnalyticGeometry.describeCurve(edge.curve)
-            if (curve?.type !== 'circle') {
+            if (curve?.type !== 'circle' || replacements.get(edge.id)?.owners.has(face)) {
                 continue
             }
             const workingCurve = { ...curve, origin: curve.origin.map((value) => value * scale), radius: curve.radius * scale }
@@ -302,13 +304,7 @@ export function splitSphericalSingularEdges(faces, options = {}) {
             const first = Math.min(range.startParameter, range.endParameter)
             const last = Math.max(range.startParameter, range.endParameter)
             const cuts = []
-            for (const sign of [1, -1]) {
-                // Surface singularity detection uses sphere point evaluation at
-                // the natural UV boundary, including cos(pi/2)'s residue.
-                const pole = AnalyticGeometry.evaluateSurface(
-                    { ...surface, origin: surface.origin.map((value) => value * scale), radius: surface.radius * scale },
-                    [0, (sign * Math.PI) / 2]
-                ).position
+            for (const pole of poles) {
                 const parameter = CircularCurveParameters.projectPointParameterInRange(workingCurve, pole, first, last)
                 if (parameter === null || parameter - first <= 1e-9 || last - parameter <= 1e-9) {
                     continue
@@ -317,46 +313,60 @@ export function splitSphericalSingularEdges(faces, options = {}) {
                 if (Math.sqrt(point.reduce((sum, value, axis) => sum + (value - pole[axis]) ** 2, 0)) >= 1e-7) {
                     continue
                 }
-                cuts.push({ parameter, point, vertexId: identity-- })
+                cuts.push({ parameter, point })
             }
-            cuts.sort((a, b) => a.parameter - b.parameter)
             if (!cuts.length) {
                 continue
             }
-            const forward = edge.curveMatchesEdgeOrientation !== false
-            const endpoints = [
-                { parameter: first, position: forward ? edge.start : edge.end, vertexId: forward ? edge.startVertexId : edge.endVertexId },
-                ...cuts.map((cut) => ({
-                    ...cut,
-                    position: WorkingPoint.retain(
-                        cut.point.map((value) => value / scale),
-                        cut.point,
-                        scale
-                    )
-                })),
-                { parameter: last, position: forward ? edge.end : edge.start, vertexId: forward ? edge.endVertexId : edge.startVertexId }
-            ]
-            const children = endpoints.slice(1).map((end, index) => {
-                const start = endpoints[index]
-                return {
-                    id: identity--,
-                    transferredParameterRange: [start.parameter, end.parameter],
-                    start: start.position,
-                    end: end.position,
-                    startVertexId: start.vertexId,
-                    endVertexId: end.vertexId,
-                    storedWorkingVertices: {
-                        scale,
-                        points: [start, end].filter((endpoint) => endpoint.point).map((endpoint) => [endpoint.position, endpoint.point])
-                    }
+            // Two balls with different axes can share a circle. Each of them divides it at its own poles.
+            const replacement = replacements.get(edge.id) ?? { edge, first, last, cuts: [], owners: new Set(), loopIds: new Set() }
+            for (const cut of cuts) {
+                if (replacement.cuts.every(({ parameter }) => Math.abs(parameter - cut.parameter) > 1e-9)) {
+                    replacement.cuts.push(cut)
                 }
-            })
-            replacements.set(edge.id, {
-                children,
-                owner: face,
-                loopIds: new Set(face.bounds.filter((bound) => bound.edges.includes(edge)).map((bound) => bound.sourceLoopId))
-            })
+            }
+            replacement.owners.add(face)
+            for (const bound of face.bounds) {
+                if (bound.edges.includes(edge)) {
+                    replacement.loopIds.add(bound.sourceLoopId)
+                }
+            }
+            replacements.set(edge.id, replacement)
         }
+    }
+    for (const replacement of replacements.values()) {
+        const { edge, first, last } = replacement
+        const cuts = replacement.cuts.map((cut) => ({ ...cut, vertexId: identity-- })).sort((a, b) => a.parameter - b.parameter)
+        const forward = edge.curveMatchesEdgeOrientation !== false
+        const endpoints = [
+            { parameter: first, position: forward ? edge.start : edge.end, vertexId: forward ? edge.startVertexId : edge.endVertexId },
+            ...cuts.map((cut) => ({
+                ...cut,
+                position: WorkingPoint.retain(
+                    cut.point.map((value) => value / scale),
+                    cut.point,
+                    scale
+                )
+            })),
+            { parameter: last, position: forward ? edge.end : edge.start, vertexId: forward ? edge.endVertexId : edge.startVertexId }
+        ]
+        replacement.children = endpoints.slice(1).map((end, index) => {
+            const start = endpoints[index]
+            return {
+                id: identity--,
+                // A part behind the closing point of the circle lies in its natural turn, where every later copy of the edge puts it.
+                // Otherwise a projection made before the copy would have other parameters than the edge.
+                transferredParameterRange: PeriodicReplacementRange.placeRange([start.parameter, end.parameter], [0, 2 * Math.PI]),
+                start: start.position,
+                end: end.position,
+                startVertexId: start.vertexId,
+                endVertexId: end.vertexId,
+                storedWorkingVertices: {
+                    scale,
+                    points: [start, end].filter((endpoint) => endpoint.point).map((endpoint) => [endpoint.position, endpoint.point])
+                }
+            }
+        })
     }
     if (!replacements.size) {
         return faces
@@ -364,6 +374,7 @@ export function splitSphericalSingularEdges(faces, options = {}) {
     return faces.map((face) => ({
         ...face,
         bounds: face.bounds.map((bound) => {
+            let unordered = false
             const expanded = {
                 ...bound,
                 // STEP edge loop transfer caches the wire by source loop identity. A
@@ -382,7 +393,8 @@ export function splitSphericalSingularEdges(faces, options = {}) {
                     // Wire update uses the splitting owner's oriented ordered wire data. A
                     // different source wire receives topology replacement's stored child
                     // container; the occurrence composes directions, not order.
-                    const updatedWire = face === replacement.owner || replacement.loopIds.has(bound.sourceLoopId)
+                    const updatedWire = replacement.owners.has(face) || replacement.loopIds.has(bound.sourceLoopId)
+                    unordered ||= !forward && !updatedWire
                     return (forward || !updatedWire ? children : children.toReversed()).map((child) => ({
                         ...edge,
                         ...child,
@@ -398,8 +410,10 @@ export function splitSphericalSingularEdges(faces, options = {}) {
             }
             // Wire reordering runs after a different wire receives topology replacement children,
             // before wire orientation correction reverses its material side. Keeping the
-            // unsorted replacement order changes the first stored planar edge.
-            if (AnalyticGeometry.describeSurface(face.surface?.entity)?.type === 'plane' && bound.edges.some((edge) => replacements.has(edge.id))) {
+            // unsorted replacement order changes the first stored planar edge. On any surface, the reversed
+            // parts of a wire in that order do not meet, and vertex repair would join different corners.
+            const isPlane = AnalyticGeometry.describeSurface(face.surface?.entity)?.type === 'plane'
+            if (unordered || (isPlane && bound.edges.some((edge) => replacements.has(edge.id)))) {
                 expanded.edges = PlanarWireOrder.reorderPlanarWire(expanded.edges)
             }
             return expanded

@@ -12,7 +12,6 @@ import { PeriodicSeam } from '../../periodic/missing-seam.mjs'
 import { AnalyticPcurveInterpolation } from '../../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
 import { PeriodicCircleSeam, PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
-import { findSeamVertex } from '../../periodic/seam-cuts.mjs'
 import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
 import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurves.mjs'
 import {
@@ -32,6 +31,7 @@ import { projectBsplineEdgePcurve } from '../../bspline/rails/rail-pcurves.mjs'
 import { buildOwnerAnalyticPcurve, evaluateTrimmedPeriodicPcurveUv } from '../../pcurves/analytic-pcurves.mjs'
 import { refineConstrainedBsplinePolygonInteriorUvsByDeflection } from '../../bspline/refinement/refinement-control-loop.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../../periodic/wire-domain.mjs'
+import { resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
 
 /** Samples periodically trimmed extrusion bands with composed pcurve wires. */
 export class PeriodicExtrusionBands {
@@ -411,11 +411,9 @@ export class PeriodicExtrusionBands {
                 )
                 // Surfaces of other types divide the shared circle at their own seams.
                 const shared = curve.type === 'circle' ? PeriodicCircleSeam.resolveMissingSeamCuts(edge, curve, settings) : null
-                for (const [parameter, position] of shared?.seamVertices ?? []) {
-                    if (findSeamVertex(healedPositionByParameter, position, settings) === null) {
-                        PeriodicExtrusionBoundary.insertInteriorParameter(splitParameters, parameter, range)
-                        healedPositionByParameter.set(parameter, position)
-                    }
+                if (shared) {
+                    const lists = [splitParameters, inheritedSplitParameters]
+                    PeriodicExtrusionBoundary.adoptSharedSplits(curve, shared, healedPositionByParameter, lists, range, settings)
                 }
                 const intervalParameters = [range[0], ...splitParameters, range[1]]
                 const pcurveByInterval = prepared.pcurves.get(edge.id) ?? new Map()
@@ -750,21 +748,30 @@ export class PeriodicExtrusionBands {
                 ? { radius: ellipse.radius * scale }
                 : { majorRadius: ellipse.majorRadius * scale, minorRadius: ellipse.minorRadius * scale })
         }
+        let domain = sourceInterval.slice()
         if (pcurve && copiedSourceDomain) {
-            const copied = PeriodicReplacementRange.copyPeriodicPcurveRange(pcurve, copiedSourceDomain, [startParameter, endParameter], period)
+            const copied = PeriodicReplacementRange.copyPeriodicPcurveRange(pcurve, copiedSourceDomain, domain, period)
             pcurve = copied.pcurve
-            startParameter = copied.domain[0]
-            endParameter = copied.domain[1]
+            domain = copied.domain
         }
+        // Discretization keeps the topological vertices at both ends. Only the points between them come from the transferred curve.
+        const vertices = edge.curveMatchesEdgeOrientation === false ? [edge.end, edge.start] : [edge.start, edge.end]
+        const ends = [healedStartPosition, healedEndPosition].map((healed, index) =>
+            healed
+                ? WorkingPoint.copy(healed, healed.slice())
+                : sourceInterval[index] === sourceDomain?.[index]
+                  ? vertices[index].slice()
+                  : null
+        )
+        // Every part is an edge of its own, with its own distance between the ends of the curve and its vertices.
+        const partSettings = resolveEdgeEndpointDeflectionSettings({ start: ends[0], end: ends[1] }, ellipse, settings, domain)
         const amplified = endpointsOnly ? null : PlanarEdgeAmplification.resolveSharedEdgeAmplification(edge, settings)
         const matchingPart = amplified?.parts?.find((part) => part.start === sourceInterval[0] && part.end === sourceInterval[1])
         const fullEdge = !amplified?.parts?.length && sourceInterval[0] === sourceDomain?.[0] && sourceInterval[1] === sourceDomain?.[1]
         const parameters =
             matchingPart?.curveParameterValues ??
             (fullEdge ? amplified?.parameters : null) ??
-            (endpointsOnly
-                ? [startParameter, endParameter]
-                : PeriodicExtrusionBands.#resolveAnalyticIntervalParameters(edge, ellipse, startParameter, endParameter, settings))
+            (endpointsOnly ? domain : PeriodicExtrusionBands.#resolveAnalyticIntervalParameters(edge, ellipse, ...domain, partSettings))
         if (!pcurve || parameters.length < 2) {
             return null
         }
@@ -773,28 +780,15 @@ export class PeriodicExtrusionBands {
             parameter,
             pcurve,
             position: WorkingPoint.retain(CurveGeometry.evaluatePoint(ellipse, parameter), CurveGeometry.evaluatePoint(workingCurve, parameter), scale),
-            uv: evaluateTrimmedPeriodicPcurveUv(pcurve, parameter, [startParameter, endParameter])
+            uv: evaluateTrimmedPeriodicPcurveUv(pcurve, parameter, domain)
         }))
-        // 3D edge sampling stores topological vertices at both ends;
-        // only interior polygon nodes come from the transferred analytic curve.
-        const firstVertex = edge.curveMatchesEdgeOrientation === false ? edge.end : edge.start
-        const lastVertex = edge.curveMatchesEdgeOrientation === false ? edge.start : edge.end
-        if (sourceInterval[0] === sourceDomain?.[0]) {
-            curveSamples[0].position = firstVertex.slice()
-        }
-        if (sourceInterval[1] === sourceDomain?.[1]) {
-            curveSamples.at(-1).position = lastVertex.slice()
-        }
-        if (Array.isArray(healedStartPosition)) {
-            curveSamples[0].position = WorkingPoint.copy(healedStartPosition, healedStartPosition.slice())
-        }
-        if (Array.isArray(healedEndPosition)) {
-            curveSamples.at(-1).position = WorkingPoint.copy(healedEndPosition, healedEndPosition.slice())
+        for (const [index, sample] of [curveSamples[0], curveSamples.at(-1)].entries()) {
+            sample.position = ends[index] ?? sample.position
         }
         const piece = {
             edge,
             sourceInterval,
-            domain: [startParameter, endParameter],
+            domain,
             curveSamples,
             topologySamples: [],
             topologyForward: edge?.curveMatchesEdgeOrientation !== false

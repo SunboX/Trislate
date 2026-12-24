@@ -27,3 +27,19 @@ test('reversing parent wire order preserves nested children within each distinct
     assert.deepEqual(AnalyticPhysicalWire.orderPhysicalChildren(bound.edges, physical, false), [0, 1, 2, 3, 4, 5, 6])
     assert.deepEqual(AnalyticPhysicalWire.orderPhysicalChildren(bound.edges, physical, true), [4, 5, 6, 3, 0, 1, 2])
 })
+
+test('only the faces before the dividing one keep the curve of the whole edge for its parts', () => {
+    const whole = { sourceCurve: {} }
+    const source = { bounds: [{ edges: [{ ...edge(100), transferredOwnerPcurve: whole }] }] }
+    const replacements = new Map([[100, { physicalWire: true, forward: true, pieces: [edge(10), edge(11)], faceIndex: 3 }]])
+    for (const [faceIndex, expected] of [
+        [2, whole],
+        [4, undefined]
+    ]) {
+        const [bound] = applySharedReplacements(source, replacements, faceIndex).bounds
+        assert.deepEqual(
+            bound.edges.map((part) => part.transferredOwnerPcurve),
+            [expected, expected]
+        )
+    }
+})

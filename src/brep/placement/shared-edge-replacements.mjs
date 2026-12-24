@@ -8,23 +8,27 @@ import { resolvePeriodicAnalyticEdgeDomain } from '../../mesh/sampler/periodic/w
 /**
  * Applies shared replacements while retaining each recipient face's own pcurve and source geometry.
  * @param {object} face Transferred face or face occurrence being processed with `bounds`, `pcurveTransferBounds`.
- * @param {Map<unknown, unknown>} replacements Input replacements supplying `size`.
- * @returns {object} Value.
+ * @param {Map<number, import('./types.mjs').SharedReplacement>} replacements Parts of the divided edges by the identity of the edge.
+ * @param {number} [faceIndex=0] Place of the face in the shell.
+ * @returns {object} Face with the parts instead of the divided edges.
  */
-export function applySharedReplacements(face, replacements) {
+export function applySharedReplacements(face, replacements, faceIndex = 0) {
     if (replacements.size === 0 || !face.bounds.some((bound) => bound.edges.some((edge) => replacements.has(edge.id)))) {
         return face
     }
+    // The mesher sorts the edges of a wire by their ends in the parameter plane. A wire through a pole of a ball first needs edges between
+    // the branches of this pole, which only the neighbors on the way along the wire show.
+    const isTraversed = AnalyticGeometry.describeSurface(face.surface?.entity)?.type === 'sphere'
     return {
         ...face,
-        // STEP creates every owner's pcurve before a neighboring face applies
-        // Topology replacement cuts. A replacement trims that stored curve rather than
-        // projecting a new curve over each shortened interval.
+        // A face creates its pcurves before a later face divides its edges. A
+        // replacement trims that stored curve rather than projecting a new
+        // curve over each shortened interval.
         pcurveTransferBounds: face.pcurveTransferBounds ?? face.bounds,
         bounds: face.bounds.map((bound) => ({
             ...bound,
             ...(bound.edges.some((edge) => replacements.get(edge.id)?.physicalWire) ? { physicalWireReplacements: true } : {}),
-            edges: bound.edges.flatMap((edge) => expandSharedEdge(edge, replacements))
+            edges: bound.edges.flatMap((edge) => expandSharedEdge(edge, replacements, isTraversed, faceIndex))
         }))
     }
 }
@@ -32,10 +36,13 @@ export function applySharedReplacements(face, replacements) {
 /**
  * Applies topology replacement recursively when one replacement child was subsequently split.
  * @param {object} edge Topological edge occurrence, including its retained orientation and curve with `id`, `curveMatchesEdgeOrientation`.
- * @param {Map<unknown, unknown>} replacements Replacements used by the operation.
- * @returns {unknown} Value produced by the current operation.
+ * @param {Map<number, import('./types.mjs').SharedReplacement>} replacements Parts of the divided edges by the identity of the edge.
+ * @param {boolean} isTraversed Whether the parts follow each other in the direction of the wire. Otherwise they keep the order of the
+ *     curve.
+ * @param {number} faceIndex Place of the face in the shell.
+ * @returns {object[]} Parts of the edge, or the edge itself.
  */
-function expandSharedEdge(edge, replacements) {
+function expandSharedEdge(edge, replacements, isTraversed, faceIndex) {
     const replacement = replacements.get(edge.id)
     if (!replacement) {
         return [edge]
@@ -44,7 +51,10 @@ function expandSharedEdge(edge, replacements) {
     // Replacement lookup reverses the replacement wire's orientation.
     // Topology replacement then iterates its stored children: composition
     // reverses each occurrence without reversing the child allocation order.
-    const pieces = reversed ? replacement.pieces.map(reverseSharedEdgeOccurrence) : replacement.pieces
+    const pieces = reversed ? replacement.pieces.map(reverseSharedEdgeOccurrence) : replacement.pieces.slice()
+    if (reversed && isTraversed) {
+        pieces.reverse()
+    }
     // Topology replacement reverses a parent occurrence while preserving the forward wire of its physical children.
     // Repeated occurrences of one source edge own separate replacement groups.
     const parent = replacement.physicalWire && pieces.length > 1 ? edge.physicalParentOccurrence ?? {} : null
@@ -60,6 +70,8 @@ function expandSharedEdge(edge, replacements) {
               }
             : {}),
         ...(parent ? { physicalParentOccurrence: parent } : {}),
+        // A face behind the dividing one meets the parts before it creates its pcurves.
+        ...(replacement.faceIndex < faceIndex ? { transferredOwnerPcurve: undefined } : {}),
         id: piece.id,
         sourceEdgeId: piece.sourceEdgeId,
         sharedParameter: piece.sharedParameter,
@@ -81,7 +93,7 @@ function expandSharedEdge(edge, replacements) {
     if (!replacement.physicalWire || !occurrences.some((piece) => piece.id !== edge.id && replacements.has(piece.id))) {
         return occurrences
     }
-    return occurrences.flatMap((piece) => (piece.id === edge.id ? [piece] : expandSharedEdge(piece, replacements)))
+    return occurrences.flatMap((piece) => (piece.id === edge.id ? [piece] : expandSharedEdge(piece, replacements, isTraversed, faceIndex)))
 }
 
 /**

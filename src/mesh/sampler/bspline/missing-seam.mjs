@@ -38,7 +38,8 @@ export class BsplineSeamComposition {
      * @param {object} face Source face and oriented bounds.
      * @param {object} surface B-spline support.
      * @param {object} settings Working transfer precision and meshing budget.
-     * @param {{projectionOnly?: boolean}} [options={}] Whether only physical endpoint/pcurve geometry is required.
+     * @param {{projectionOnly?: boolean, ownCutsOnly?: boolean}} [options={}] Whether only physical endpoint/pcurve geometry is required,
+     *     and whether the caller reads only edges that no other face divides. The points of all other edges are then not shared.
      * @returns {object[]|null} Composed classifier wires, or an unsupported topology.
      */
     static compose(face, surface, settings, options = {}) {
@@ -48,7 +49,8 @@ export class BsplineSeamComposition {
         settings = {
             ...resolveFaceRepairSettings(face, settings),
             bsplineMissingSeamCompositionActive: true,
-            bsplineSeamProjectionOnly: options.projectionOnly === true
+            bsplineSeamProjectionOnly: options.projectionOnly === true,
+            bsplineSeamOwnCutsOnly: options.ownCutsOnly === true
         }
         const scale = Number(settings.lengthUnitScale) || 1
         const precision = Math.max(Number(settings.repairPrecision ?? settings.modelPrecision) || 0, 1e-7 / scale)
@@ -358,9 +360,10 @@ export class BsplineSeamComposition {
         // Face repair disables wire gap repair until after missing seam repair. Replaying
         // the raw open rails as closed wires would inflate their shared tolerances.
         const deferredLackingWires = new WeakSet(rails.map((wire) => wire.bound.edges))
-        const wireSettings = { ...settings, computedDeferredLackingWires: deferredLackingWires }
+        // The seam does not divide the other wires. Their edges have the points that all faces share.
+        const wireSettings = { ...settings, bsplineMissingSeamCompositionActive: false, computedDeferredLackingWires: deferredLackingWires }
         const additional = otherWires.map(({ bound, chains, reversed }, index) => {
-            if (options.projectionOnly) {
+            if (options.projectionOnly || options.ownCutsOnly) {
                 return { healedEdgeSampleChains: chains.map((samples) => ({ samples })) }
             }
             return BsplineSurfaceWire.sampleWireReplay(bound, surface, wireSettings, {
@@ -583,17 +586,12 @@ export class BsplineSeamComposition {
                 scale
             )
         }
-        const division = settings.bsplineSeamProjectionOnly
-            ? null
-            : readSharedDivision(
-                  rail.edge,
-                  curve,
-                  { faceId: rail.faceId, surface },
-                  { ...settings, bsplineMissingSeamCompositionActive: false }
-              )
+        const readsOwnCuts = settings.bsplineSeamProjectionOnly || settings.bsplineSeamOwnCutsOnly
+        const sharedSettings = { ...settings, bsplineMissingSeamCompositionActive: false }
+        const division = readsOwnCuts ? null : readSharedDivision(rail.edge, curve, { faceId: rail.faceId, surface }, sharedSettings)
         const reusedVertices = new Map()
         const seamRoots = events.map(({ parameter }) => {
-            const shared = division ? findSeamVertex(division.seamVertices, locateVertex(parameter), settings) : null
+            const shared = division ? findSeamVertex(curve, division.seamVertices, parameter, locateVertex(parameter), settings) : null
             if (shared === null) {
                 return parameter
             }

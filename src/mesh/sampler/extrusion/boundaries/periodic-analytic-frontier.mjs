@@ -4,6 +4,7 @@ import { CylinderBoundaryPcurves } from '../../cylinder/boundary-pcurves.mjs'
 import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
 import { evaluateTrimmedPeriodicPcurveUv } from '../../pcurves/analytic-pcurves.mjs'
 import { EdgeSampleChainUtils } from '../../sampling/edge-sample-parameters.mjs'
+import { findSeamVertex } from '../../periodic/seam-cuts.mjs'
 
 /** Resolves and triangulates the boundaries of periodically trimmed extrusions. */
 export class PeriodicExtrusionBoundary {
@@ -38,6 +39,44 @@ export class PeriodicExtrusionBoundary {
         }
         parameters.push(parameter)
         parameters.sort((first, second) => first - second)
+    }
+
+    /**
+     * Takes over the vertices at which the seams of all faces divide a circle. The first face there creates a vertex. All others keep it
+     * together with its parameter.
+     * @param {object} circle Shared circle.
+     * @param {{seamVertices: Map<number, number[]>}} shared Divided circle with its vertices by their parameters.
+     * @param {Map<number, number[]>} positions Vertices of this band by the parameters of its splits. The shared ones join or replace them.
+     * @param {(number[] & {computedIntersections: {parameter: number}[]})[]} lists Sorted splits with their intersections, first those of
+     *     all faces, then those of the faces before this one. They change.
+     * @param {number[]} range Source interval.
+     * @param {{repairPrecision?: number, modelPrecision?: number, lengthUnitScale?: number}} settings Unit and precision of the face.
+     * @returns {void}
+     */
+    static adoptSharedSplits(circle, { seamVertices }, positions, lists, range, settings) {
+        for (const [own, position] of [...positions]) {
+            const parameter = findSeamVertex(circle, seamVertices, own, position, settings)
+            if (parameter === null) {
+                continue
+            }
+            positions.delete(own)
+            for (const parameters of lists) {
+                const index = parameters.indexOf(own)
+                if (index !== -1) {
+                    parameters.splice(index, 1)
+                    PeriodicExtrusionBoundary.insertInteriorParameter(parameters, parameter, range)
+                }
+                for (const intersection of parameters.computedIntersections) {
+                    if (intersection.parameter === own) {
+                        intersection.parameter = parameter
+                    }
+                }
+            }
+        }
+        for (const [parameter, position] of seamVertices) {
+            PeriodicExtrusionBoundary.insertInteriorParameter(lists[0], parameter, range)
+            positions.set(parameter, position)
+        }
     }
 
     /**

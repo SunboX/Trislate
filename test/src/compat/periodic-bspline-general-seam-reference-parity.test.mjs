@@ -34,3 +34,25 @@ for (const parameterOffset of [0.37, -2.2]) {
         }
     }
 }
+
+for (const railQuarterTurns of [
+    [0, 1],
+    [2, 0],
+    [1, 3],
+    [3, 2]
+]) {
+    // The seam of the surface divides both circles. The part behind the closing point keeps its own curve on the surface.
+    test(`a spline band between circles that begin ${railQuarterTurns.join(' and ')} quarter turns beside its seam matches the reference`, async () => {
+        const reference = await referencePromise
+        for (const parameterOffset of [0, -2.2]) {
+            for (const uvSwapped of [false, true]) {
+                for (const reverseBounds of [false, true]) {
+                    const choice = { scale: 0.7, railQuarterTurns, parameterOffset, uvSwapped, reverseBounds }
+                    const bytes = buildPeriodicBsplineCircleBandFixture(choice)
+                    const expected = reference.ReadStepFile(bytes, null)
+                    assert.deepEqual(await ReadStepFile(bytes, null), expected, JSON.stringify(choice))
+                }
+            }
+        }
+    })
+}

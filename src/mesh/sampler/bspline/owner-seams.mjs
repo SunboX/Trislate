@@ -639,7 +639,7 @@ const replacementsByOwners = new WeakMap()
  */
 export function resolveBsplineSharedSeamCuts(edge, settings) {
     const owners = settings.edgeOwnerSamplingInputs
-    if (settings.bsplineMissingSeamCompositionActive || !(edge?.id > 0) || !owners) {
+    if (settings.bsplineMissingSeamCompositionActive || !edge?.id || !owners) {
         return null
     }
     const candidates = (owners.get(edge.id) ?? []).filter(
@@ -704,7 +704,7 @@ function placePartOnEdge(part, edge, range) {
  *     than those of the edge.
  */
 export function listBsplinePartStarts(owner, edgeId, settings) {
-    if (settings.bsplineMissingSeamCompositionActive || !(edgeId > 0) || !(owner.faceBoundCount >= 2)) {
+    if (settings.bsplineMissingSeamCompositionActive || !edgeId || !(owner.faceBoundCount >= 2)) {
         return []
     }
     const children = composeOwnerWires(owner, settings, true).get(edgeId) ?? []
@@ -744,10 +744,13 @@ function composeOwnerWires(owner, settings, projectionOnly) {
             bounds: owner.faceBoundEdges.map((edges, index) => ({ edges, sameSense: owner.faceBoundSameSenses[index] }))
         }
         // The seam connects the two borders of the band to the first wire. Holes beside the seam keep their edges.
-        const [band] = BsplineSeamComposition.compose(face, owner.surface, settings, { projectionOnly }) ?? []
+        // An edge that another face divides gets its points from both faces. Asking for them here would never end when two closed faces
+        // divide different arcs of a common ring, because each of them would wait for the other.
+        const [band] = BsplineSeamComposition.compose(face, owner.surface, settings, { projectionOnly, ownCutsOnly: true }) ?? []
         const replacements = new Map()
         for (const [index, child] of (band?.edges ?? []).entries()) {
-            if (!(child.id > 0)) {
+            // The seam has no number. The parts of an edge that a pole of a sphere divides have a negative one.
+            if (!child.id) {
                 continue
             }
             const samples = band.healedEdgeSampleChains[index].samples.slice().sort((a, b) => a.parameter - b.parameter)

@@ -818,8 +818,15 @@ export class SphericalCircleOwnerCuts {
      */
     static resolveOwnerCuts(owner, edgeId, domain, settings, preparedOwners = null) {
         const transfer = SphericalCircleOwnerCuts.#collectOwnerTransfer(owner, settings, false, edgeId, preparedOwners)
-        const cuts = transfer?.edges.get(edgeId).cuts ?? []
-        return cuts.filter((cut) => cut.parameter > domain[0] + 1e-9 && cut.parameter < domain[1] - 1e-9)
+        const cuts = []
+        for (const { parameter: found, position } of transfer?.edges.get(edgeId).cuts ?? []) {
+            // The seams of earlier faces have divided the circle. A part behind its closing point lies in the natural turn of the circle.
+            const parameter = found + PeriodicReplacementRange.measureTurns({ type: 'circle' }, found, domain)
+            if (parameter > domain[0] + 1e-9 && parameter < domain[1] - 1e-9) {
+                cuts.push({ parameter, position })
+            }
+        }
+        return cuts
     }
 
     /**
@@ -878,7 +885,7 @@ export class SphericalCircleOwnerCuts {
                     const curve = AnalyticGeometry.describeCurve(edge.curve)
                     later = SphericalCircleTransfer.resolveLaterSphericalCircleReplacements(edge, curve, owner.faceId, settings)
                 }
-                const physical = resolveSphericalCircleIntervals(chain, seamRange[0], surface, settings, later)
+                const physical = resolveSphericalCircleIntervals(chain, edge, seamRange[0], surface, settings, later)
                 record.pieces.push(...physical.pieces)
                 for (const { parameter } of physical.intersections) {
                     record.cuts.push({ parameter, position: physical.positions.get(parameter) })

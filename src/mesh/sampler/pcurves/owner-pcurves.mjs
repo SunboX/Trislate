@@ -8,7 +8,7 @@ import { CylinderWirePcurveContext } from '../cylinder/wire-pcurve-context.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
 import { ValidatedCylinderFace } from '../cylinder/validated-face.mjs'
-import { hasCallbackSetting, EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
+import { hasCallbackSetting, EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-settings.mjs'
 import { SphericalWirePcurves } from '../sphere/patches/wire-pcurves.mjs'
 import { SphericalCircleOwnerCuts } from '../sphere/patches/boundaries/periodic-seams.mjs'
 import { StoredPcurveOwner } from '../bspline/rails/rail-pcurves.mjs'
@@ -21,6 +21,7 @@ import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
 import { CircularRailSampling } from '../bands/circular-rail-parameters.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../periodic/wire-domain.mjs'
+import { PeriodicReplacementRange } from '../periodic/seam-edge-sampling.mjs'
 
 /**
  * Proves that the pcurve of a circular edge on a coaxial cylinder or cone cannot add stations to the edge.
@@ -476,13 +477,13 @@ export class CircularOwnerSplits {
      * @param {object} edge Oriented circular edge.
      * @param {object} settings Meshing settings with owner surfaces.
      * @param {number[][]} points Initial circular edge samples in edge order.
+     * @param {object|null} [pcurve=null] Curve that the only face on the edge keeps for this part of it, if it lies on a spline surface.
      * @returns {number[][]} Samples including the owner-induced parameter midpoints.
      */
-    static refineCircularEdgeSamplesByOwnerSurfaces(edge, settings, points) {
+    static refineCircularEdgeSamplesByOwnerSurfaces(edge, settings, points, pcurve = null) {
         // Replacement children and mesh repair polygons reached this caller after
-        // Edge discretization; their independent owner passes have already run. Edges whose
-        // ranges or parameters differ bypass pcurve deflection refinement.
-        if (points.computedSplitSampleChains || edge?.sharedParameter === false || edge?.matchingDomain === false) {
+        // Edge discretization; their independent owner passes have already run.
+        if (points.computedSplitSampleChains) {
             return points
         }
         const splitOwners = CircularOwnerSplits.#circularPcurveOwners(edge, settings)
@@ -527,7 +528,7 @@ export class CircularOwnerSplits {
         if (omitsClosingPoint) {
             parameters.push(parameters[0] + (reversed ? -1 : 1) * Math.PI * 2)
         }
-        const refined = CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, settings, parameters, splitOwners)
+        const refined = CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, settings, parameters, splitOwners, { pcurve })
         if (refined.length === parameters.length) {
             return points
         }
@@ -549,9 +550,6 @@ export class CircularOwnerSplits {
      * @returns {object[][]} Physical polygons after every owning pcurve has refined its original node prefix.
      */
     static refinePhysicalCirclePolygons(edge, circle, settings, children) {
-        if (edge.sharedParameter === false || edge.matchingDomain === false) {
-            return children
-        }
         const owners = CircularOwnerSplits.#circularPcurveOwners(edge, settings)
         if (!owners.length) {
             return children
@@ -569,7 +567,17 @@ export class CircularOwnerSplits {
         }
         return children.map((chain) => {
             const parameters = chain.map((sample) => sample.parameter)
-            const updated = CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, settings, parameters, owners, parameters.length, null, piecesByOwner)
+            const ends = [parameters[0], parameters.at(-1)]
+            const childSettings = resolveEdgeEndpointDeflectionSettings(
+                { start: chain[0].position, end: chain.at(-1).position },
+                circle,
+                settings,
+                ends
+            )
+            const updated = CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, childSettings, parameters, owners, {
+                nodeCount: parameters.length,
+                piecesByOwner
+            })
             if (updated.length === parameters.length) {
                 return chain
             }
@@ -622,7 +630,10 @@ export class CircularOwnerSplits {
         if (!owner) {
             return null
         }
-        return CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, settings, parameters, owners, parameters.length, { owner, evaluateUv })
+        return CircularOwnerSplits.#splitCircularOwnerParameters(edge, circle, settings, parameters, owners, {
+            nodeCount: parameters.length,
+            sphere: { owner, evaluateUv }
+        })
     }
 
     /**
@@ -682,18 +693,69 @@ export class CircularOwnerSplits {
     }
 
     /**
-     * Applies each owner's segment subdivision pass to the evolving edge discretization.
-     * @param {object} edge Topological edge occurrence, including its retained orientation and curve with `id`.
-     * @param {object} circle Input circle supplying `radius`, `origin`.
-     * @param {object} settings Meshing settings for the current face or occurrence with `linearDeflection`, `lengthUnitScale`.
-     * @param {number[]} parameters Parameters used by the operation.
-     * @param {unknown} splitOwners Split owners used by the operation.
-     * @param {null} [originalNodeCount=null] Original node count used by the operation.
-     * @param {null} [sphere=null] Input sphere supplying `owner`, `evaluateUv`.
-     * @param {null} [piecesByOwner=null] Pieces by owner used by the operation.
-     * @returns {number[]} Value produced by the current operation.
+     * Finds the whole turns between the stations of a part and the curve that an owner keeps for the edge.
+     * Topology repair stores a part behind the closing point of the circle in the natural turn of the circle, and the part of an edge can
+     * keep the curve of the whole edge.
+     * @param {object} circle Circle below the edge.
+     * @param {number[]} parameters Stations of the part.
+     * @param {number[]} domain Parameters between which the curve of the owner runs.
+     * @returns {number} Distance to the same places on this curve.
      */
-    static #splitCircularOwnerParameters(edge, circle, settings, parameters, splitOwners, originalNodeCount = null, sphere = null, piecesByOwner = null) {
+    static #measureOwnerTurns(circle, parameters, domain) {
+        return PeriodicReplacementRange.measureTurns(circle, 0.5 * (parameters[0] + parameters.at(-1)), domain)
+    }
+
+    /**
+     * Divides stations that lie some whole turns beside the curve of an owner.
+     * @param {number[]} parameters Stations of the edge or of one of its parts.
+     * @param {number} turns Distance to the same places on the curve of the owner.
+     * @param {(placed: number[]) => number[]} divide Adds the stations that the owner needs on its curve.
+     * @returns {number[]} The given stations and the new ones between them.
+     */
+    static #divideInTurn(parameters, turns, divide) {
+        if (turns === 0) {
+            return divide(parameters)
+        }
+        const places = new Map(parameters.map((parameter) => [parameter + turns, parameter]))
+        return divide([...places.keys()]).map((parameter) => places.get(parameter) ?? parameter - turns)
+    }
+
+    /**
+     * Projects the whole edge of an owner onto its spline surface.
+     * @param {{edge: object, surface: object}} owner Face on the edge.
+     * @param {object} settings Meshing settings of this face.
+     * @returns {object|undefined} Curve in the parameters of the surface, if there is one.
+     */
+    static #projectOntoSpline({ edge, surface }, settings) {
+        const samples = AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(
+            edge,
+            surface,
+            settings,
+            [edge.start, edge.end],
+            {
+                endpointProjectionSeeds: BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(edge, settings, surface),
+                reverseProjectionWalk: BsplineRailSampling.shouldReverseStoredPcurveProjectionWalk(edge, settings, surface)
+            }
+        )
+        return samples[0]?.pcurve
+    }
+
+    /**
+     * Applies each owner's segment subdivision pass to the evolving edge discretization.
+     * @param {object} edge Edge occurrence, or a part of one, with its physical `id`.
+     * @param {object} circle Supporting circle in document coordinates.
+     * @param {object} settings Meshing settings with the deflection of the edge and the transfer scale.
+     * @param {number[]} parameters Stations of the 3D curve in either direction.
+     * @param {object[]} splitOwners Faces whose curves can need further stations, in the order in which mesh generation visits them.
+     * @param {object} [known={}] What the caller already knows about the edge.
+     * @param {number} [known.nodeCount] Number of stations before any owner added one. By default, it follows from the arc.
+     * @param {{owner: object, evaluateUv: Function}} [known.sphere] Ball that has already projected this part itself.
+     * @param {Map<object, object[]>} [known.piecesByOwner] Parts of the circle on the balls that divide it.
+     * @param {object|null} [known.pcurve] Curve that the only face on the edge keeps for this part of it.
+     * @returns {number[]} The given stations and those that the owners need between them.
+     */
+    static #splitCircularOwnerParameters(edge, circle, settings, parameters, splitOwners, known = {}) {
+        const { nodeCount, sphere, piecesByOwner } = known
         // Some callers already supply meshing's halved precise curve deflection. The shared
         // split helper expects the edge deflection and halves it once itself.
         const splitSettings = EdgeSamplingSettings.usesPreciseCurveMeshingSettings(settings)
@@ -711,25 +773,23 @@ export class CircularOwnerSplits {
         }
         // The 3D curve is sampled before any owning pcurve. Later owners
         // retain its node-count prefix even when a preceding B-spline owner added nodes.
-        const initialNodeCount = originalNodeCount ??
-            (CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, Math.abs(parameters.at(-1) - parameters[0]), splitSettings) + 1)
+        const initialNodeCount =
+            nodeCount ??
+            CircularRailSampling.resolveCurveLevelCircleSegmentCount(
+                circle.radius,
+                Math.abs(parameters.at(-1) - parameters[0]),
+                splitSettings
+            ) + 1
         const lowParameter = Math.min(parameters[0], parameters.at(-1))
         const highParameter = Math.max(parameters[0], parameters.at(-1))
         for (const owner of walkedOwners) {
             const ownerSettings = resolveFaceRepairSettings(owner, settings)
+            let turns = 0
             let evaluation
             if (owner.surface.type === 'bspline_surface') {
-                const samples = AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(
-                    owner.edge,
-                    owner.surface,
-                    ownerSettings,
-                    [owner.edge.start, owner.edge.end],
-                    {
-                        endpointProjectionSeeds: BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(owner.edge, ownerSettings, owner.surface),
-                        reverseProjectionWalk: BsplineRailSampling.shouldReverseStoredPcurveProjectionWalk(owner.edge, ownerSettings, owner.surface)
-                    }
-                )
-                evaluation = buildRetainedPcurveEvaluation(samples[0]?.pcurve)
+                const pcurve = known.pcurve ?? CircularOwnerSplits.#projectOntoSpline(owner, ownerSettings)
+                evaluation = buildRetainedPcurveEvaluation(pcurve)
+                turns = evaluation ? CircularOwnerSplits.#measureOwnerTurns(circle, parameters, pcurve.domain) : 0
             } else if (['cylinder', 'cone'].includes(owner.surface.type)) {
                 const split = MeshingPcurveOwner.resolveMeshingOwnerPcurveSplitter(owner, edge.id, ownerSettings)
                 if (!split) {
@@ -738,18 +798,28 @@ export class CircularOwnerSplits {
                 const workingSettings = TangentialDeflection.workingSplitSettings(splitSettings, scale, deflection)
                 // Segment refinement evaluates only the stored 2D curve on the working surface.
                 // Its angular parameters do not require a separate scaled 3D curve.
-                refined = split(refined, circle, workingSettings, initialNodeCount)
+                const { startParameter, endParameter } = CircularRailSampling.resolveTransferredEdgeRange(owner.edge, circle, ownerSettings)
+                turns = CircularOwnerSplits.#measureOwnerTurns(circle, parameters, [startParameter, endParameter])
+                refined = CircularOwnerSplits.#divideInTurn(refined, turns, (stations) =>
+                    split(stations, circle, workingSettings, initialNodeCount)
+                )
                 continue
             } else {
                 let evaluator
                 if (piecesByOwner?.has(owner)) {
-                    const child = piecesByOwner.get(owner).find(({ domain }) => domain[0] <= lowParameter && highParameter <= domain[1])
+                    // Both ranges come from the same cuts, but a rounding error can separate them.
+                    const child = piecesByOwner
+                        .get(owner)
+                        .find(({ domain }) => domain[0] - 1e-9 <= lowParameter && highParameter <= domain[1] + 1e-9)
                     evaluator = child?.evaluator
                 } else if (owner === sphere?.owner) {
                     evaluator = sphere.evaluateUv
                 } else {
                     evaluator = SphericalWirePcurves.resolveWireOwnerPcurve(owner, ownerSettings)
-                    if (!evaluator) {
+                    if (evaluator) {
+                        turns = CircularOwnerSplits.#measureOwnerTurns(circle, parameters, evaluator.surfacePcurve.domain)
+                    } else {
+                        // This projection is made for the given stations.
                         const projectionSettings = sphere && ownerSettings.sphericalProjectionContext
                             ? { ...ownerSettings, sphericalProjectionContext: null } : ownerSettings
                         evaluator = SphericalCircleProjection.buildProjectedCircleUvEvaluator(
@@ -758,15 +828,26 @@ export class CircularOwnerSplits {
                     }
                 }
                 if (evaluator) {
-                    refined = CircularOwnerSplits.splitSphericalOwnerCircleParameters(refined, circle, owner.surface, splitSettings, evaluator, initialNodeCount)
+                    refined = CircularOwnerSplits.#divideInTurn(refined, turns, (stations) =>
+                        CircularOwnerSplits.splitSphericalOwnerCircleParameters(
+                            stations,
+                            circle,
+                            owner.surface,
+                            splitSettings,
+                            evaluator,
+                            initialNodeCount
+                        )
+                    )
                 }
                 continue
             }
             if (evaluation) {
-                refined = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(refined, circle, owner.surface, splitSettings, {
-                    evaluation,
-                    initialNodeCount
-                })
+                refined = CircularOwnerSplits.#divideInTurn(refined, turns, (stations) =>
+                    TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(stations, circle, owner.surface, splitSettings, {
+                        evaluation,
+                        initialNodeCount
+                    })
+                )
             }
         }
         return refined

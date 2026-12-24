@@ -3,7 +3,7 @@ import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { PcurveCache } from '../bspline/projected-pcurves/cache/pcurve.mjs'
 import { listBsplineParts } from '../bspline/owner-seams.mjs'
 import { PeriodicSeam } from './missing-seam.mjs'
-import { hasCallbackSetting, EdgeSamplingSettings } from '../sampling/edge-settings.mjs'
+import { hasCallbackSetting, EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-settings.mjs'
 import { EllipseSampleParameters, CircleSampleParameters } from '../sampling/edge-sample-parameters.mjs'
 import { WorkingPoint, evaluateTransferredEllipsePoint } from '../geometry/working-point.mjs'
 import { AnalyticCurveTessellation } from '../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
@@ -484,7 +484,9 @@ export class PeriodicCircleSeam {
             const start = index === 0 ? firstPoint : seamVertices.get(from)
             const end = index === parameters.length - 2 ? lastPoint : seamVertices.get(to)
             const [computedFrom, computedTo] = PeriodicReplacementRange.copyRange(first, last, from, to, period)
-            const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, computedTo - computedFrom, settings)
+            // Every part is an edge of its own, with its own distance between the ends of the curve and its vertices.
+            const partSettings = resolveEdgeEndpointDeflectionSettings({ start, end }, circle, settings, [computedFrom, computedTo])
+            const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, computedTo - computedFrom, partSettings)
             const part = AnalyticCurveTessellation.sampleCircleWithCount(
                 circle,
                 WorkingPoint.copy(start, start.slice()),
@@ -521,7 +523,9 @@ export class PeriodicCircleSeam {
      */
     static resolveMissingSeamCuts(edge, circle, settings, options = {}) {
         const { beforeFaceId = null, includeStages = false, preparedOwners = null } = options
-        if (circle?.type !== 'circle') {
+        // The composition of a spline band takes the cuts of the other faces from the shared division of the edge. Those that it could find
+        // here would lack its own, which can move the seam of a neighbor.
+        if (circle?.type !== 'circle' || settings?.bsplineMissingSeamCompositionActive) {
             return null
         }
         const stages = includeStages ? [] : null
@@ -536,12 +540,13 @@ export class PeriodicCircleSeam {
         const period = Math.PI * 2
         const cuts = []
         const seamVertices = new Map()
-        // Cuts of spline surfaces. Their curves meet the seam a little beside the exact parameter.
-        const splineVertices = new Map()
+        // Number of vertices from the faces before the current one.
+        let foreign = 0
         // Faces with a seam on the circle, also where several of them share a vertex.
         const cutters = new Set()
         /**
-         * Divides the circle at the seam of another surface. Its exact parameter replaces the one of a spline surface at the same vertex.
+         * Divides the circle at the seam of another surface. Where a seam meets a vertex of an earlier face, the circle keeps it together
+         * with its parameter. The parameter that the later face finds there can differ by a rounding error.
          * @param {object} owner Face with this seam.
          * @param {number} parameter Circle parameter of the vertex.
          * @param {number[]} position Vertex on the seam of the current owner.
@@ -552,19 +557,14 @@ export class PeriodicCircleSeam {
             if (cuts.some((cut) => Math.abs(cut - parameter) <= 1e-9)) {
                 return
             }
-            const replaced = findSeamVertex(splineVertices, position, settings)
-            if (replaced === null) {
+            if (findSeamVertex(circle, seamVertices, parameter, position, settings, foreign) === null) {
                 cuts.push(parameter)
                 seamVertices.set(parameter, position)
-                return
             }
-            cuts[cuts.indexOf(replaced)] = parameter
-            seamVertices.set(parameter, seamVertices.get(replaced))
-            seamVertices.delete(replaced)
-            splineVertices.delete(replaced)
         }
         for (let ownerIndex = 0; ownerIndex < index; ownerIndex++) {
             const owner = owners[ownerIndex]
+            foreign = seamVertices.size
             stages?.push({ faceId: owner.faceId, start: cuts.length })
             if (owner.surface?.type === 'sphere') {
                 const sphereCuts = SphericalCircleOwnerCuts.resolveOwnerCuts(owner, edge.id, [first, last], settings, preparedOwners)
@@ -591,16 +591,8 @@ export class PeriodicCircleSeam {
                 continue
             }
             if (owner.surface?.type === 'bspline_surface' || owner.surface?.type === 'linear_extrusion') {
-                const isSpline = owner.surface.type === 'bspline_surface'
                 for (const { parameter, position } of listFreeformCircleCuts(edge, circle, owner, [first, last], settings)) {
-                    const shared = findSeamVertex(seamVertices, position, settings)
-                    cutters.add(owner)
-                    if (shared === null || (!isSpline && splineVertices.has(shared))) {
-                        divide(owner, parameter, WorkingPoint.copy(position, position.slice()))
-                        if (isSpline) {
-                            splineVertices.set(parameter, position)
-                        }
-                    }
+                    divide(owner, parameter, WorkingPoint.copy(position, position.slice()))
                 }
                 continue
             }

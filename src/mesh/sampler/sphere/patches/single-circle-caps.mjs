@@ -14,7 +14,7 @@ import { SphericalCircleProjection } from './boundaries/circle-transfer.mjs'
 import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
 import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
 import { WorkingPoint } from '../../geometry/working-point.mjs'
-import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
+import { PeriodicCircleSeam, PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
 import { CylinderSplineCuts } from '../../cylinder/periodic-spline-cuts.mjs'
 import { SphericalTriangles } from './triangles.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
@@ -150,8 +150,11 @@ export class SphericalCaps {
         const reverseWire = (edge.curveMatchesEdgeOrientation === false) !== (face.sameSense === false)
         const endingParameter = reverseWire ? domain[0] : domain[1]
         const seam = SphericalPoleSeam.resolvePoleSeamAnchor(pcurve.evaluateBoundaryUv.evaluateRaw(endingParameter)[0])
-        if (CylinderSplineCuts.resolvePeriodicPcurveCutParameters(pcurve.debugBoundaryPcurve, domain, seam).length > 0) {
-            // Shell assembly splits a circular edge that crosses the selected pole seam.
+        if (
+            CylinderSplineCuts.resolvePeriodicPcurveCutParameters(pcurve.debugBoundaryPcurve, domain, seam).length > 0 ||
+            PeriodicCircleSeam.resolveMissingSeamCuts(edge, circle, settings)
+        ) {
+            // Shell assembly splits a circular edge that crosses the selected pole seam or the seam of a neighbor.
             // Reuse the physical replacement-edge replay used by multi-edge sphere wires;
             // each arc must be tessellated independently before allocating both meridians.
             return SphericalSeam.sampleSeamPatch(face, surface, settings)
@@ -317,6 +320,18 @@ export class SphericalCaps {
      * @private
      */
     static #resolveSingleCircleSphericalBoundaryParameters(face, surface, edge, circle, pcurve, settings) {
+        // Every face on the circle can need further points. All of them use the same polygon.
+        const shared = CircularOwnerSplits.refineSharedSphericalCircleParameters(
+            edge,
+            circle,
+            surface,
+            settings,
+            pcurve.parameters,
+            pcurve.evaluateBoundaryUv
+        )
+        if (shared) {
+            return shared
+        }
         const inheritedSegments = ClosedCircleEdgeSampling.resolveEdgeParameterSegments(edge, circle.radius, settings)
         const inheritedParameters = SphericalCaps.#mergeSingleCircleSphericalRetainedPointParameters(
             SphericalCaps.#mergeSingleCircleSphericalInheritedParameters(pcurve.parameters, inheritedSegments, pcurve.parameters),
@@ -344,21 +359,6 @@ export class SphericalCaps {
                     inheritedParameters: inheritedSegments.map((segment) => segment.start)
                 })
             )
-        }
-        const owners = settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []
-        if (owners.some((owner) => owner.surface?.type === 'sphere' && owner.faceId !== face.id)) {
-            // Another sphere divides the circle near its own poles. Both faces need all points of the shared polygon.
-            const shared = CircularOwnerSplits.refineSharedSphericalCircleParameters(
-                edge,
-                circle,
-                surface,
-                settings,
-                pcurve.parameters,
-                pcurve.evaluateBoundaryUv
-            )
-            if (shared) {
-                return shared
-            }
         }
         if (inheritedOwnersPrecedeSphere) {
             return sphereParameters

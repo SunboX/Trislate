@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 import { ReadStepFile } from '../../../src/api/step-importer.mjs'
+import { DrilledBlocks } from '../helpers/drilled-blocks.mjs'
 import { buildSeparateCircularCylinderFixture } from '../helpers/separate-circular-cylinder-fixture.mjs'
 import { REFERENCE_MODULE, REFERENCE_DIAGNOSTIC_MODULE } from '../../../tools/lib/reference-build.mjs'
 
@@ -146,4 +147,31 @@ test('physical circular tolerances reach their two owners and only the original 
             assert.deepEqual(await ReadStepFile(bytes, parameters), expected)
         }
     }
+})
+
+test('the parts of a ring use the curve of the whole ring only on a ball before the dividing wall', async () => {
+    const reference = await require(path.resolve(REFERENCE_MODULE))({ print() {}, printErr() {} })
+    const counts = []
+    for (const order of [
+        ['ball 0', 'wall 0'],
+        ['wall 0', 'ball 0']
+    ]) {
+        const { bytes } = DrilledBlocks.build({
+            rings: [
+                { radius: 0.8, height: 4, count: 3, start: 1.5 * Math.PI },
+                { radius: 0.8, height: 6, start: Math.PI }
+            ],
+            walls: [{ seam: Math.PI / 2 }],
+            ball: { radius: 0.88, faces: [{ pole: { ring: 6.2 } }] },
+            order
+        })
+        const [actual, expected] = [await ReadStepFile(bytes, null), reference.ReadStepFile(bytes, null)].map(({ meshes: [mesh] }) => ({
+            position: Array.from(mesh.attributes.position.array),
+            index: Array.from(mesh.index.array)
+        }))
+        assert.deepEqual(actual, expected, order.join())
+        counts.push(actual.index.length)
+    }
+    // The curves differ enough to need different points.
+    assert.notEqual(counts[0], counts[1])
 })

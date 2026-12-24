@@ -415,6 +415,7 @@ export class BsplineWireShifts {
         const { surface, settings, precision, coincidenceTolerance, reverseWire, closed, domains, periods, testsRevolutionIso } = context
         let stoppedAtSingularity = false
         let previousSingularity = null
+        let oppositeIndex = null
         let stop = entries.length - 1
         let end = entries.length === 0
         let changed = false
@@ -479,9 +480,12 @@ export class BsplineWireShifts {
                     previousSingularity = { index: current, vertex }
                 } else if (BsplineWireShifts.#squareDistance(previousSingularity.vertex, vertex) < precision * precision) {
                     previousSingularity.index = current
-                } else if (BsplineWireShifts.#shiftBetweenMeridians(entries, previousSingularity.index, current, closed, periods)) {
-                    changed = true
-                    continue
+                } else {
+                    oppositeIndex = current
+                    if (BsplineWireShifts.#shiftBetweenMeridians(entries, previousSingularity.index, current, closed, periods)) {
+                        changed = true
+                        continue
+                    }
                 }
             }
             const firstUv = first.samples.at(-1).uv
@@ -503,6 +507,14 @@ export class BsplineWireShifts {
                 BsplineWireShifts.#shiftEntry(second, shift)
                 changed = true
             }
+        }
+        // At the opposite singularity, the curves behind it could still lie in another period than those before the first one.
+        // Only the joined wire shows on which side of both singularities the face lies.
+        if (
+            oppositeIndex !== null &&
+            BsplineWireShifts.#shiftBetweenMeridians(entries, previousSingularity.index, oppositeIndex, closed, periods)
+        ) {
+            changed = true
         }
         return { changed, visitedBounds }
     }

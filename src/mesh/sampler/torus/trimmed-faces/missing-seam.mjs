@@ -10,7 +10,7 @@ import { WorkingPoint } from '../../geometry/working-point.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { RuledEdgeSampling } from '../../ruled-surfaces/boundaries/edge-point-sampling.mjs'
 import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
-import { EdgeSamplingSettings } from '../../sampling/edge-settings.mjs'
+import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../../sampling/edge-settings.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { ProjectedCurveOnSurface } from '../../bspline/projected-pcurves/approximation.mjs'
@@ -657,9 +657,10 @@ export function sampleSplitToroidalCircle(part, settings, shared) {
         const start = limits[index]
         const copied = interior.length ? PeriodicReplacementRange.copyPeriodicPcurveRange(pcurve, meshDomain, [start, end], TAU) : { domain: meshDomain, pcurve }
         const [from, to] = copied.domain
-        const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(source.curve.radius, to - from, settings)
         const startPoint = physicalEndpoint(start, source, shared)
         const endPoint = physicalEndpoint(end, source, shared)
+        const partSettings = resolveEdgeEndpointDeflectionSettings({ start: startPoint, end: endPoint }, source.curve, settings, [from, to])
+        const count = CircularRailSampling.resolveCurveLevelCircleSegmentCount(source.curve.radius, to - from, partSettings)
         const points = AnalyticCurveTessellation.sampleCircleWithCount(
             source.curve,
             WorkingPoint.copy(startPoint, startPoint.slice()),

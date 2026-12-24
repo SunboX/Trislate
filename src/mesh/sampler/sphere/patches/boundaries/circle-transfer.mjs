@@ -11,7 +11,7 @@ import { Vector3 } from '../../../../../brep/placement/vector3-utils.mjs'
 import { CircularRailSampling } from '../../../bands/circular-rail-parameters.mjs'
 import { ProjectedPcurveEvaluation } from '../../../bspline/projected-pcurves/iso-pcurve.mjs'
 import { CurveGeometry } from '../../../../../brep/surfaces/analytic/vector-utils.mjs'
-import { resolveEdgeEndpointDeflectionSettings } from '../../../sampling/edge-settings.mjs'
+import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../../../sampling/edge-settings.mjs'
 import { LengthUnitUtils } from '../../../../settings/length-unit-utils.mjs'
 import { transferCurveGeometry } from '../../../../../brep/transfer/parametric-edge-transfer.mjs'
 import { retainPcurveParameters, resolvePcurveParameterBasis } from '../../../pcurves/shared-parameters.mjs'
@@ -19,7 +19,8 @@ import { CylinderWirePcurveContext } from '../../../cylinder/wire-pcurve-context
 import { StepMeshingScope } from '../../../../../brep/transfer/step-meshing-scope.mjs'
 import { BsplineWireShifts } from '../../../bspline/wires/shifts.mjs'
 import { TransferredEdgeRange } from '../../../../../brep/transfer/edge-ranges.mjs'
-import { SphericalWireHealing } from '../wire-pcurves.mjs'
+import { RetainedOwnerPcurve } from '../../../../../brep/pcurves/retained-owner-pcurve.mjs'
+import { SphericalWireHealing, SphericalWirePcurves } from '../wire-pcurves.mjs'
 import { PeriodicCircleSeam, PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
 import { WireHealingTolerances } from '../../../wires/mesh-repair-tolerance-map.mjs'
 
@@ -257,7 +258,25 @@ export class SphericalCircleProjection {
      */
     static sampleProjectedCircleEdgeSamples(edge, circle, surface, settings) {
         const parameters = SphericalCircleProjection.resolveProjectedCircleParameters(edge, circle, surface, settings)
-        return SphericalCircleProjection.sampleProjectedCircleEdge(edge, circle, surface, parameters, settings)
+        /** @type {typeof SphericalCircleProjection.buildProjectedCircleUvEvaluator} Finds the curve of this edge on the ball. */
+        const project = (...range) =>
+            SphericalCircleProjection.#resolvePartEvaluator(edge, surface, settings) ??
+            SphericalCircleProjection.buildProjectedCircleUvEvaluator(...range)
+        return SphericalCircleProjection.sampleProjectedCircleEdge(edge, circle, surface, parameters, settings, project)
+    }
+
+    /**
+     * Reads the curve that the ball keeps for the part of an edge that a later face has divided. Each part keeps the curve of the whole
+     * edge instead of a new one between its own ends. A ball behind the dividing face projects every part itself.
+     * @param {object} edge Circular edge of the ball.
+     * @param {object} surface Ball.
+     * @param {object} settings Meshing settings with the transfer scale.
+     * @returns {Function|null} Evaluator in the parameter range of the part. Null for all other edges.
+     */
+    static #resolvePartEvaluator(edge, surface, settings) {
+        return !edge.parentCircleOccurrence && RetainedOwnerPcurve.hasChangedOwnerProjectionRange(edge)
+            ? SphericalWirePcurves.resolveEdgePcurve(edge, surface, settings)
+            : null
     }
 
     /**
@@ -275,11 +294,18 @@ export class SphericalCircleProjection {
      * @internal
      */
     static resolveProjectedCircleParameters(edge, circle, surface, settings) {
-        const amplified = SphericalEdgeAmplification.resolveSphericalEdgeAmplification(edge, settings)
-        if (amplified) {
-            return edge.curveMatchesEdgeOrientation === false ? amplified.parameters.toReversed() : amplified.parameters.slice()
-        }
         const { startParameter, endParameter } = CircularRailSampling.resolveTransferredEdgeRange(edge, circle, settings)
+        if (edge.parentCircleOccurrence) {
+            const shared = SphericalCircleTransfer.readSharedParameters(edge, circle, [startParameter, endParameter], settings)
+            if (shared) {
+                return shared
+            }
+        } else {
+            const amplified = SphericalEdgeAmplification.resolveSphericalEdgeAmplification(edge, settings)
+            if (amplified) {
+                return edge.curveMatchesEdgeOrientation === false ? amplified.parameters.toReversed() : amplified.parameters.slice()
+            }
+        }
         // Mesh deflection includes the distance from each retained curve endpoint to its vertex.
         settings = resolveEdgeEndpointDeflectionSettings(edge, circle, settings, [startParameter, endParameter])
         const baseSegmentCount = CircularRailSampling.resolveCurveLevelCircleSegmentCount(circle.radius, Math.abs(endParameter - startParameter), settings)
@@ -295,7 +321,9 @@ export class SphericalCircleProjection {
             baseParameters.reverse()
         }
 
-        const evaluateUv = SphericalCircleProjection.buildProjectedCircleUvEvaluator(circle, surface, first, last, settings)
+        const evaluateUv =
+            SphericalCircleProjection.#resolvePartEvaluator(edge, surface, settings) ??
+            SphericalCircleProjection.buildProjectedCircleUvEvaluator(circle, surface, first, last, settings)
         const sharedParameters = CircularOwnerSplits.refineSharedSphericalCircleParameters(edge, circle, surface, settings, baseParameters, evaluateUv)
         if (sharedParameters) {
             return sharedParameters
@@ -683,7 +711,7 @@ export class SphericalCircleTransfer {
      */
     static buildProjectedSphericalCircleWire(face, surface, settings, sampleEdge = null) {
         const original = face
-        face = SphericalCircleTransfer.#applyEarlierSphericalCircleReplacements(face, settings)
+        face = SphericalCircleTransfer.divideByEarlierFaces(face, settings)
         // A mesh sampler can carry deflection-dependent nodes. Only topology repair's geometric endpoint pass
         // has already observed this pole bridge, and earlier topology replacements must be applied first.
         const poleObservation = !sampleEdge && face === original ? SphericalCircleTransfer.#readSphericalPoleObservation(surface, face.bounds[0].edges) : null
@@ -752,7 +780,8 @@ export class SphericalCircleTransfer {
     static resolveLaterSphericalCircleReplacements(edge, curve, faceId, settings) {
         const owners = settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []
         const index = owners.findIndex((owner) => owner.faceId === faceId)
-        if (index < 0 || !owners.slice(index + 1).some((owner) => ['sphere', 'cylinder', 'cone', 'torus'].includes(owner.surface?.type))) {
+        // A plane has no seam. Every other face can divide the circle.
+        if (index < 0 || owners.slice(index + 1).every((owner) => owner.surface?.type === 'plane')) {
             return null
         }
         const shared = PeriodicCircleSeam.resolveMissingSeamCuts(edge.parentCircleOccurrence ?? edge, curve, settings, { includeStages: true })
@@ -761,6 +790,30 @@ export class SphericalCircleTransfer {
         }
         const stages = shared.stages.slice(index + 1).filter((stage) => stage.cuts.length)
         return stages.length ? { stages, seamVertices: shared.seamVertices } : null
+    }
+
+    /**
+     * Reads the points that all faces share on one part of a divided circle.
+     * @param {object} edge Whole edge or one of its parts.
+     * @param {object} circle Circle of the edge.
+     * @param {number[]} ends Parameters at both ends of the part, in the natural turn of the circle and in the wanted direction.
+     * @param {object} settings Shared face owners and meshing budget.
+     * @returns {number[]|null} Parameters from the first to the second end, or null when the seams of the faces leave no such part.
+     */
+    static readSharedParameters(edge, circle, ends, settings) {
+        const edgeSettings = EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings)
+        const polygon = PeriodicCircleSeam.sampleMissingSeamEdge(edge.parentCircleOccurrence ?? edge, circle, edgeSettings)
+        const isReversed = ends[1] < ends[0]
+        const domain = isReversed ? ends.toReversed() : ends
+        for (const samples of polygon?.computedSplitSampleChains ?? []) {
+            // A spline face keeps its parts at their place on the whole edge, which can be some turns beside the natural one.
+            const turns = 2 * Math.PI * Math.round((domain[0] - samples[0].parameter) / (2 * Math.PI))
+            if ([samples[0], samples.at(-1)].every(({ parameter }, index) => Math.abs(parameter + turns - domain[index]) < 1e-9)) {
+                const parameters = [domain[0], ...samples.slice(1, -1).map(({ parameter }) => parameter + turns), domain[1]]
+                return isReversed ? parameters.reverse() : parameters
+            }
+        }
+        return null
     }
 
     /**
@@ -784,12 +837,13 @@ export class SphericalCircleTransfer {
     }
 
     /**
-     * Face repair applies topology replacement before transferring this face's pcurves.
-     * @param {object} face Transferred face or face occurrence being processed with `bounds`, `id`.
-     * @param {object} settings Meshing settings for the current face or occurrence.
-     * @returns {unknown} Value produced by the current operation.
+     * Divides the circles of a face at the seams of the faces before it. Face repair applies topology replacement before transferring
+     * this face's pcurves.
+     * @param {object} face Spherical face with one wire.
+     * @param {object} settings Shared face owners and transfer precision.
+     * @returns {object} Face with the parts as edges, which name their whole edge as `parentCircleOccurrence`, or the same face.
      */
-    static #applyEarlierSphericalCircleReplacements(face, settings) {
+    static divideByEarlierFaces(face, settings) {
         const edges = face.bounds[0].edges
         let expanded = null
         for (const [index, edge] of edges.entries()) {

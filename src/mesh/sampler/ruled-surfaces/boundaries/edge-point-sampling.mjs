@@ -344,10 +344,11 @@ export class RuledEdgeSampling {
      * @param {object} surface Current surface descriptor.
      * @param {object} settings Meshing settings.
      * @param {{settings: object, owners: {preparedOwners: WeakMap}}|null} [edgeWalk=null] Circle preparation shared by this wire.
+     * @param {object|null} [pcurve=null] Curve that the current face keeps for a part of an edge on its spline surface.
      * @returns {number[][]} Retained 3D edge points.
      */
-    static sampleEdgePoints(edge, surface, settings, edgeWalk = null) {
-        const points = RuledEdgeSampling.#sampleOccurrence(edge, surface, settings, edgeWalk)
+    static sampleEdgePoints(edge, surface, settings, edgeWalk = null, pcurve = null) {
+        const points = RuledEdgeSampling.#sampleOccurrence(edge, surface, settings, edgeWalk, pcurve)
         RuledEdgeSampling.keepEdgePoints(edge, surface, settings, points)
         return points
     }
@@ -358,9 +359,10 @@ export class RuledEdgeSampling {
      * @param {object} surface Current surface descriptor.
      * @param {object} settings Meshing settings.
      * @param {{settings: object, owners: {preparedOwners: WeakMap}}|null} edgeWalk Circle preparation shared by this wire.
+     * @param {object|null} pcurve Curve that the current face keeps for a part of an edge on its spline surface.
      * @returns {number[][]} Retained 3D edge points.
      */
-    static #sampleOccurrence(edge, surface, settings, edgeWalk) {
+    static #sampleOccurrence(edge, surface, settings, edgeWalk, pcurve) {
         if (edge?.curveType === 'ELLIPSE') {
             const override = EdgePointAccess.resolveEdgePointOverride(edge, EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings))
             if (override?.length >= 2) {
@@ -380,6 +382,10 @@ export class RuledEdgeSampling {
                 return BsplineRailSampling.sampleCurveOnSurfaceBsplineEdgePoints(edge, surface, EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings))
             }
             if (curve?.type === 'circle') {
+                // The curve of a part behind the closing point of the circle has been corrected, so it needs fewer points than the
+                // projection of the whole edge. Other faces on the edge only know the projection, and all of them need the same points.
+                const isShared = settings.edgeOwnerSamplingInputs?.get(edge.id)?.length > 1
+                const ownPcurve = isShared || surface?.type !== 'bspline_surface' ? null : pcurve
                 const baseSettings = EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings)
                 // Edge validation measures the retained edge range against its topological vertices.
                 const edgeSettings = resolveEdgeEndpointDeflectionSettings(edge, curve, baseSettings, retainedRange)
@@ -390,7 +396,7 @@ export class RuledEdgeSampling {
                 const shared = override ?? PeriodicCircleSeam.sampleMissingSeamEdge(edge, curve, edgeSettings)
                 if (shared) {
                     // An earlier polygon can still lack the points for the other faces, like the one of a whole circle.
-                    const refined = CircularOwnerSplits.refineCircularEdgeSamplesByOwnerSurfaces(edge, edgeSettings, shared)
+                    const refined = CircularOwnerSplits.refineCircularEdgeSamplesByOwnerSurfaces(edge, edgeSettings, shared, ownPcurve)
                     return retainTransferredCircularPolygon(edge, refined, settings)
                 }
                 const sweep = retainedRange[1] - retainedRange[0]
@@ -406,7 +412,8 @@ export class RuledEdgeSampling {
                     retainedRange[0],
                     retainedRange[1]
                 )
-                return retainTransferredCircularPolygon(edge, CircularOwnerSplits.refineCircularEdgeSamplesByOwnerSurfaces(edge, edgeSettings, points), settings)
+                const refined = CircularOwnerSplits.refineCircularEdgeSamplesByOwnerSurfaces(edge, edgeSettings, points, ownPcurve)
+                return retainTransferredCircularPolygon(edge, refined, settings)
             }
             if (curve?.type === 'ellipse') {
                 const edgeSettings = EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings)

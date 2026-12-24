@@ -1,5 +1,6 @@
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
+import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { ProjectedPcurveEvaluation } from '../bspline/projected-pcurves/iso-pcurve.mjs'
 import { createExactDataTupleKey, NumericOrder } from '../../../runtime/data-utils.mjs'
@@ -398,20 +399,42 @@ export class SplineCutRecords {
 
 /**
  * Finds the vertex at which an edge is already divided at a place.
+ *
+ * On a surface, the curve of an edge can be an approximation. The seam then meets it beside the edge. Where the seams of two faces are
+ * closer together than such a vertex and the edge, they share the vertex. The seam of a single face can meet the edge several times in a
+ * small space, which leaves several vertices.
+ * @param {object} curve Curve of the edge.
  * @param {Map<number, number[]>} seamVertices Vertices by the curve parameter of each cut.
- * @param {number[]} position Place on the edge.
+ * @param {number} parameter Curve parameter at which the seam of a face meets the edge.
+ * @param {number[]} position Place on this seam.
  * @param {{repairPrecision?: number, modelPrecision?: number, lengthUnitScale?: number}} settings Unit and precision of the face.
- * @returns {number|null} Parameter of the cut, or null when the edge has no vertex there.
+ * @param {number} [foreign=seamVertices.size] Number of vertices at the start of the list that are not from the same face.
+ * @returns {number|null} Parameter of the nearest such cut, or null when the edge has no vertex there.
  */
-export function findSeamVertex(seamVertices, position, settings) {
+export function findSeamVertex(curve, seamVertices, parameter, position, settings, foreign = seamVertices.size) {
     const precision = Number(settings.repairPrecision ?? settings.modelPrecision) || 0
     const tolerance = Math.max(precision, 1e-7 / (Number(settings.lengthUnitScale) || 1))
-    for (const [parameter, vertex] of seamVertices) {
-        if (Math.hypot(position[0] - vertex[0], position[1] - vertex[1], position[2] - vertex[2]) <= tolerance) {
-            return parameter
+    /** @type {(first: number[], second: number[]) => number} Distance between two points. */
+    const measure = (first, second) => Math.sqrt(PlanarGeometry.squaredDistance3D(first, second))
+    /** @type {(place: number, point: number[]) => number} Distance from a point to the edge at its parameter. */
+    const measureGap = (place, point) => measure(CurveGeometry.evaluatePoint(curve, place), point)
+    let nearest = null
+    let shortest = Infinity
+    let index = 0
+    for (const [cut, vertex] of seamVertices) {
+        const distance = measure(position, vertex)
+        const isForeign = index < foreign
+        index += 1
+        if (distance >= shortest) {
+            continue
+        }
+        const gap = distance > tolerance && isForeign ? Math.max(measureGap(cut, vertex), measureGap(parameter, position)) : 0
+        if (distance <= tolerance + gap) {
+            nearest = cut
+            shortest = distance
         }
     }
-    return null
+    return nearest
 }
 
 /**
@@ -425,6 +448,24 @@ export function findSeamVertex(seamVertices, position, settings) {
 function isAtEnd(edge, position, settings) {
     const tolerance = 1e-7 / (Number(settings.lengthUnitScale) || 1)
     return [edge.start, edge.end].some((end) => PlanarGeometry.squaredDistance3D(end, position) <= tolerance * tolerance)
+}
+
+/**
+ * Tells whether a cut reuses the vertex at one end of an edge.
+ * @param {{start: number[], end: number[], parentCircleOccurrence?: object}} edge Edge, or part of an edge that earlier faces have divided.
+ * @param {object} curve Curve of the edge.
+ * @param {{parameter: number, position: number[]}} last Vertex at this end with its curve parameter.
+ * @param {{parameter: number, position: number[]}} cut Place where the seam meets the edge.
+ * @param {{repairPrecision?: number, modelPrecision?: number, lengthUnitScale?: number}} settings Unit and precision of the face.
+ * @returns {boolean} Whether both are the same vertex. The precision of the model counts only beside the cut of an earlier face.
+ */
+export function reusesEnd(edge, curve, last, cut, settings) {
+    const { start, end } = edge.parentCircleOccurrence ?? edge
+    const vertex = last.position
+    const isSourceVertex = [start, end].some((source) => PlanarGeometry.squaredDistance3D(source, vertex) === 0)
+    return isSourceVertex
+        ? isAtEnd({ start: vertex, end: vertex }, cut.position, settings)
+        : findSeamVertex(curve, new Map([[last.parameter, vertex]]), cut.parameter, cut.position, settings) !== null
 }
 
 /**
@@ -503,10 +544,11 @@ export class SplineDivision {
             if (owner.surface?.type !== 'bspline_surface') {
                 continue
             }
+            const foreign = vertices.size
             for (const { parameter: found, position } of listBsplinePartStarts(owner, edge.id, settings)) {
                 const parameter = found + PeriodicReplacementRange.measureTurns(curve, found, domain)
                 const isInside = domain[0] < parameter && parameter < domain[1] && !isAtEnd(edge, position, settings)
-                if (isInside && findSeamVertex(vertices, position, settings) === null) {
+                if (isInside && findSeamVertex(curve, vertices, parameter, position, settings, foreign) === null) {
                     vertices.set(parameter, position)
                     cuts.push({ parameter, position, faceId: owner.faceId })
                 }
@@ -644,6 +686,10 @@ export class SplineDivision {
  */
 export function resolvePeriodicMissingSeamEllipseCuts(edge, ellipse, settings) {
     const domain = resolvePeriodicAnalyticEdgeDomain(edge, ellipse, settings)
+    if (settings.bsplineMissingSeamCompositionActive) {
+        // The composition of a spline band takes the cuts of all faces from the shared division of the edge.
+        return { domain, cuts: [] }
+    }
     const cuts = SplineDivision.listCuts(edge, domain, settings)
     const extrusionOwners = (settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []).filter(
         (owner) => owner.surface?.type === 'linear_extrusion'

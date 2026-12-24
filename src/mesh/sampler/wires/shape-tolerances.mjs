@@ -815,7 +815,7 @@ const removedChildrenByOwners = new WeakMap()
  */
 export function recordComposedSmallEdgeRemoval(settings, faceId, edgeId, interval) {
     const owners = settings.edgeOwnerSamplingInputs
-    if (!(owners instanceof Map) || !(faceId > 0) || !(edgeId > 0)) {
+    if (!(owners instanceof Map) || !(faceId > 0) || !edgeId) {
         return
     }
     let removed = removedChildrenByOwners.get(owners)

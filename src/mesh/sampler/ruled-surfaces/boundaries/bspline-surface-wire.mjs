@@ -292,7 +292,8 @@ export class BsplineSurfaceWire {
                   )
                 : (linePcurve
                       ? sampleLineCurveOnSurfaceEdgePoints(edge, AnalyticGeometry.describeCurve(edge.curve), surface, settings, { pcurve: linePcurve })
-                      : (retainedSamples?.map(({ position }) => position) ?? RuledEdgeSampling.sampleEdgePoints(edge, surface, settings))
+                      : (retainedSamples?.map(({ position }) => position) ??
+                        RuledEdgeSampling.sampleEdgePoints(edge, surface, settings, null, retainedPcurve ?? null))
                   ).slice()
             // Edge discretization retains both endpoint parameters of a closed analytic edge.
             // The ordinary loop sampler omits the closing point; restore it before
