@@ -13,6 +13,7 @@ import { CircularRailSampling } from '../sampler/bands/circular-rail-parameters.
 import { resolveStepNonperiodicConicWorkingRange, resolveStepLineEdgeEndpoints } from '../../brep/transfer/edge-ranges.mjs'
 import { resolvePeriodicAnalyticEdgeDomain } from '../sampler/periodic/wire-domain.mjs'
 import { SphericalFaceBounds, BsplineFaceBounds } from '../sampler/geometry/bounds/bounds.mjs'
+import { NaturalRange } from '../sampler/geometry/bounds/natural-bound-intervals.mjs'
 import { ExtrusionParameterTransfer } from '../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
 import { BsplineCurveGrid } from '../../brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import { WorkingExtrusionGeometry } from '../sampler/extrusion/working-geometry.mjs'
@@ -852,7 +853,13 @@ export class WorkingSurfaceBounds {
             }
         }
         const working = context.workingSurface
-        const parameters = Array.from({ length: 33 }, (_, index) => range.min[1] + ((range.max[1] - range.min[1]) * index) / 32)
+        const [rangeU, rangeV] = NaturalRange.resolve(
+            [0, 1].map((axis) => [range.min[axis], range.max[axis]]),
+            [{ chains: context.aligned, isReversed: false }],
+            working,
+            (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale
+        )
+        const parameters = Array.from({ length: 33 }, (_, index) => rangeV[0] + ((rangeV[1] - rangeV[0]) * index) / 32)
         const basis = working.basisCurve
         // Evaluate the meridian in a batch before rotation. Consecutive B-spline samples in the
         // same knot span share polynomial coefficients.
@@ -873,7 +880,7 @@ export class WorkingSurfaceBounds {
         }
         const grid = []
         for (let index = 0; index < 33; index++) {
-            const u = range.min[0] + ((range.max[0] - range.min[0]) * index) / 32
+            const u = rangeU[0] + ((rangeU[1] - rangeU[0]) * index) / 32
             grid.push(LineRevolutionGeometry.rotateRevolutionMeridian(working, meridian, u))
         }
         return grid

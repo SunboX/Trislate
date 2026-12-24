@@ -114,7 +114,8 @@ function resolveSphericalTriangulationPoints(surface, frontier, retained, settin
  * @param {object} surface Spherical support.
  * @param {object} settings Working unit and mesh tolerances.
  * @param {object[]} boundary Projected circular wire with physical-chain metadata.
- * @returns {object|null} Natural-bound mesh, or null when the existing wire is an outer bound.
+ * @returns {object|null} Natural-bound mesh, which is empty when the hole leaves no free meridian, or null when the existing wire is
+ *     an outer bound.
  */
 export function sampleSphericalNaturalBoundary(face, surface, settings, boundary) {
     const chains = boundary.projectedChains
@@ -151,6 +152,10 @@ export function sampleSphericalNaturalBoundary(face, surface, settings, boundary
     )
     if (!selection) {
         return null
+    }
+    if (selection.isBlocked) {
+        // Every meridian would divide the hole. The general mesher cuts the surface from pole to pole along the hole instead.
+        return PlanarGeometry.createEmptySample()
     }
     const [[cut, rightU], [vmin, vmax]] = selection.bounds
     const shift = selection.wireShifts[0]

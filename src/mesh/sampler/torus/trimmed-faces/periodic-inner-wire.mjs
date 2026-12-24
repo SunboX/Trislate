@@ -703,7 +703,7 @@ export class TrimmedTorusPatches {
         // A straight 3D curve trim can have a curved pcurve enclosing material on a
         // revolution. Transfer that pcurve before testing the 3D curve polygon size.
         const computedRevolutionSample = TrimmedTorusPatches.#sampleBoundaryParamsRangeRevolutionPatch(face, surface, [], settings)
-        if (computedRevolutionSample.indices.length > 0) {
+        if (computedRevolutionSample.indices.length > 0 || computedRevolutionSample.replayComplete === true) {
             return computedRevolutionSample
         }
 
@@ -790,7 +790,8 @@ export class TrimmedTorusPatches {
      * @param {object} surface Analytic surface descriptor.
      * @param {{position: number[], uv: number[]}[]} boundaryLoop Projected trim frontier.
      * @param {{linearDeflection: number, minimumCurveLength?: number, angularDeflection?: number}} settings Meshing settings.
-     * @returns {{positions: number[][], normals: number[][], indices: number[]}} Ordered sampled patch.
+     * @returns {{positions: number[][], normals: number[][], indices: number[], replayComplete?: boolean}} Ordered sampled patch. An empty
+     *     complete one tells that the wire is a ring around the axis, which other samplers for a single wire cannot mesh either.
      * @private
      */
     static #sampleBoundaryParamsRangeRevolutionPatch(face, surface, boundaryLoop, settings) {
@@ -801,7 +802,7 @@ export class TrimmedTorusPatches {
         if (['circle', 'bspline_curve'].includes(surface.basisCurve?.type)) {
             const replay = AnalyticWireReplay.buildWireReplay(face.bounds[0], surface, settings, face.sameSense, { polygonsOnly: true })
             const revolvedMesh = replay && sampleRevolutionTrimFrontier(face, surface, settings, replay)
-            if (revolvedMesh?.indices.length) {
+            if (revolvedMesh?.indices.length || revolvedMesh?.replayComplete) {
                 return revolvedMesh
             }
         }

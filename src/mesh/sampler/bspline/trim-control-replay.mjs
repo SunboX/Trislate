@@ -26,6 +26,7 @@ import { EdgePointAccess } from '../sampling/overrides/edge-point-access.mjs'
 import { registerOwnedPcurveSampler } from '../pcurves/wire-pcurves.mjs'
 import { transferBsplineFaceWires } from '../../../brep/topology/wires/edge-curves.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
+import { NaturalRange } from '../geometry/bounds/natural-bound-intervals.mjs'
 import { StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
@@ -554,6 +555,7 @@ export class BsplinePcurveBounds {
                       controlPoints: surface.controlPoints.map((row) => row.map((point) => point.map((value) => value * scale)))
                   }
         const bounds = { uMin: Infinity, uMax: -Infinity, vMin: Infinity, vMax: -Infinity }
+        const wires = []
         const composedWires = BsplineSeamComposition.compose(copy, surface, context.settings, { projectionOnly: true })
         // An observer can retain and edit the underlying geometry even though the topological occurrences are copied.
         const sampleChains = StepMeshingScope.getUnobservedGeometryState(surface)
@@ -579,9 +581,24 @@ export class BsplinePcurveBounds {
                 bounds.vMin = Math.min(bounds.vMin, box.min[1])
                 bounds.vMax = Math.max(bounds.vMax, box.max[1])
             }
+            wires.push({ chains: wire.chains, isReversed: (copy.sameSense !== false) !== (bound.sameSense !== false) })
         }
         if (!Object.values(bounds).every(Number.isFinite)) {
             return null
+        }
+        if (!composedWires) {
+            // Wires that got a seam enclose the face. Other ones can leave a part of the surface without a border.
+            const precision = (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale
+            const [u, v] = NaturalRange.resolve(
+                [
+                    [bounds.uMin, bounds.uMax],
+                    [bounds.vMin, bounds.vMax]
+                ],
+                wires,
+                workingSurface,
+                Math.max(precision, 1e-7)
+            )
+            Object.assign(bounds, { uMin: u[0], uMax: u[1], vMin: v[0], vMax: v[1] })
         }
         context.bounds.set(face, bounds)
         return { ...bounds }

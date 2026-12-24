@@ -48,6 +48,15 @@ export class SurfaceChart {
         return surface.type !== 'surface_of_revolution' && SurfaceChart.#resolveLimits(surface).includes(null)
     }
 
+    /**
+     * Measures the natural range of a surface.
+     * @param {object} surface Surface descriptor.
+     * @returns {number[]} Extent in U and V, or Infinity for a parameter without limits.
+     */
+    static measureExtents(surface) {
+        return SurfaceChart.#resolveLimits(surface).map((limits) => (limits ? limits[1] - limits[0] : Infinity))
+    }
+
     /** @returns {(number|null)[]} Period in U and V, or null for a parameter in which the surface is open. */
     get periods() {
         return this.#periods
@@ -238,6 +247,15 @@ export class SurfaceChart {
      */
     mirror([u, v]) {
         return [u + Math.PI, 2 * this.#sphericalHalf[1] - v]
+    }
+
+    /**
+     * Tests whether a place lies on the half of a doubled surface that the natural limits leave out.
+     * @param {number[]} uv Surface parameters in any period.
+     * @returns {boolean} Whether the surface shows its other side there, so that the left of a path is its right on the first half.
+     */
+    showsOtherSide([, v]) {
+        return this.#sphericalHalf !== null && CircularRevolutionParameters.moveIntoHalf([0, v], this.#sphericalHalf)[0] !== 0
     }
 
     /**

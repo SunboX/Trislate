@@ -160,7 +160,7 @@ function allocateWire(face, surface, settings) {
     }
     const original = settings.revolutionWireTolerances?.get(face.bounds[0].edges)
     const context = buildRevolutionWirePcurveContext(face, surface, withLackingPcurveTolerances(settings, original), replay)
-    if (!context || !isClosedInParameterPlane(context)) {
+    if (!context || !isClosedInParameterPlane(context.chainsBySource.map((chain) => chain.samples))) {
         return null
     }
     const fixed = RevolutionWireTolerance.fixWire(context, context.wireSettings)
@@ -176,11 +176,11 @@ function allocateWire(face, surface, settings) {
 
 /**
  * Tests whether a wire returns to its start without a turn around the axis.
- * @param {{chainsBySource: {samples: object[]}[]}} context Projected wire.
- * @returns {boolean} Whether the sum of its edge displacements is closer to zero than to a turn.
+ * @param {{uv: number[]}[][]} chains Samples of all edges in the direction of the wire.
+ * @returns {boolean} Whether the sum of the edge displacements is closer to zero than to a turn.
  */
-function isClosedInParameterPlane(context) {
-    const turn = context.chainsBySource.reduce((sum, { samples }) => sum + samples.at(-1).uv[0] - samples[0].uv[0], 0)
+function isClosedInParameterPlane(chains) {
+    const turn = chains.reduce((sum, samples) => sum + samples.at(-1).uv[0] - samples[0].uv[0], 0)
     return Math.abs(turn) < TAU / 2
 }
 
@@ -250,7 +250,7 @@ export function sampleRevolutionMultiwireFrontier(face, surface, settings) {
  * @param {object} surface Recognized analytic surface with revolution provenance.
  * @param {object} settings Occurrence meshing settings.
  * @param {object} replay Shared polygons of the wire in allocation order. Only a meridian without a pcurve repair reads their links.
- * @returns {object|null} Revolution mesh, or unavailable provenance.
+ * @returns {object|null} Revolution mesh, an empty complete one for a ring around the axis, or null for unavailable provenance.
  */
 export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
     const original = settings.revolutionWireTolerances?.get(face.bounds[0].edges)
@@ -280,6 +280,11 @@ export function sampleRevolutionTrimFrontier(face, surface, settings, replay) {
     // for every revolution basis, including lines recognized geometrically as cones.
     if (['line', 'circle', 'bspline_curve'].includes(workingSurface.basisCurve.type)) {
         const fixed = RevolutionWireTolerance.fixWire(context, wireSettings)
+        // The repair closed a wire that ends at the axis. A ring around the axis still encloses no area, and no other sampler for a
+        // single wire can change that.
+        if (!isClosedInParameterPlane(fixed.chains)) {
+            return { ...PlanarGeometry.createEmptySample(), replayComplete: true }
+        }
         allocationEdges = fixed.edges
         const allocationFace = { ...face, bounds: [{ ...face.bounds[0], edges: fixed.edges }] }
         const allocated = allocateRevolutionWire(

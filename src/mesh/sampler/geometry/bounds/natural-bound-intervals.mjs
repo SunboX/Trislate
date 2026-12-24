@@ -1,3 +1,130 @@
+import { pcurveWireArea } from '../../../../brep/topology/wires/wire-vertices.mjs'
+import { LongLists } from '../../../../runtime/data-utils.mjs'
+import { ProjectedPcurveEvaluation } from '../../bspline/projected-pcurves/iso-pcurve.mjs'
+import { SurfaceChart } from '../../general/surface-chart.mjs'
+
+const TAU = 2 * Math.PI
+
+/**
+ * Extends the parameter range of the wires of a face to the part of its surface that they leave without a border.
+ *
+ * A wire that only cuts a hole into a closed surface leaves everything else. A wire that runs once around a surface leaves the part up
+ * to the pole on its material side. All other wires enclose the face themselves.
+ */
+export class NaturalRange {
+    /**
+     * Resolves the range that a face covers.
+     * @param {number[][]} range Lowest and highest U and V of all wires.
+     * @param {import('../types.mjs').RangeWire[]} wires Wires of the face.
+     * @param {object} surface Support surface, in the parameters and the length unit of the wires.
+     * @param {number} tolerance Distance in the length unit of the surface below which two points count as the same.
+     * @returns {number[][]} Lowest and highest U and V of the face. This is the given range when the wires enclose the face.
+     */
+    static resolve(range, wires, surface, tolerance) {
+        const extents = SurfaceChart.measureExtents(surface)
+        const rings = []
+        for (const wire of wires) {
+            const turns = NaturalRange.#countTurns(wire, extents)
+            if (turns.some(Boolean)) {
+                rings.push(turns)
+            }
+        }
+        if (rings.length > 1) {
+            return range
+        }
+        if (rings.length === 1) {
+            return NaturalRange.#extendToPole(range, rings[0], surface, tolerance)
+        }
+        // A loop as wide as the surface contains its seam or winds around it.
+        const isNarrow = range.every(([low, high], axis) => high - low < 0.999 * extents[axis])
+        const chart = isNarrow ? new SurfaceChart(surface, tolerance) : null
+        return chart?.isClosed && NaturalRange.#isHole(wires) ? chart.limits : range
+    }
+
+    /**
+     * Extends the range of a ring to the end of the surface on its material side.
+     * @param {number[][]} range Lowest and highest U and V of the ring.
+     * @param {number[]} turns Its signed turns in U and V, with the material on the left.
+     * @param {object} surface Support surface.
+     * @param {number} tolerance Smallest distance between different points.
+     * @returns {number[][]} Range up to the pole, or the given range when the surface has none on this side.
+     */
+    static #extendToPole(range, turns, surface, tolerance) {
+        const along = turns[0] ? 0 : 1
+        const across = 1 - along
+        const [low, high] = range[across]
+        const position = 0.5 * (low + high)
+        const chart = new SurfaceChart(surface, tolerance)
+        // The left side of a path towards higher U has higher V. That of a path towards higher V has lower U.
+        const left = along === 0 ? turns[0] : -turns[1]
+        const side = along === 0 && chart.showsOtherSide([range[0][0], position]) ? -left : left
+        // A circle that crosses the axis meets it again after each turn.
+        const period = chart.periods[across] ?? (surface.basisCurve?.type === 'circle' ? TAU : 0)
+        const distances = chart.poles
+            .filter((pole) => pole.axis === across)
+            .flatMap(({ value }) => [value - period, value, value + period])
+            .map((value) => side * (value - position))
+            .filter((distance) => distance > 0)
+        if (distances.length === 0) {
+            return range
+        }
+        const pole = position + side * LongLists.minimum(distances)
+        const extended = []
+        extended[along] = chart.limits[along]
+        extended[across] = [Math.min(low, pole), Math.max(high, pole)]
+        return extended
+    }
+
+    /**
+     * Counts how often a wire runs around the surface.
+     * @param {import('../types.mjs').RangeWire} wire Wire with the parameters at the ends of its edges.
+     * @param {number[]} extents Extent of the surface in U and V.
+     * @returns {number[]} -1, 0 or 1 for U and V, seen with the material on the left.
+     */
+    static #countTurns({ chains, isReversed }, extents) {
+        return extents.map((extent, axis) => {
+            let distance = 0
+            for (const samples of chains) {
+                distance += samples.at(-1).uv[axis] - samples[0].uv[axis]
+            }
+            return Math.abs(distance) > 0.5 * extent ? Math.sign(distance) * (isReversed ? -1 : 1) : 0
+        })
+    }
+
+    /**
+     * Tests whether the wire that encloses the most has the material outside.
+     * @param {import('../types.mjs').RangeWire[]} wires Closed wires.
+     * @returns {boolean} Whether all wires are holes.
+     */
+    static #isHole(wires) {
+        let largest = 0
+        for (const { chains, isReversed } of wires) {
+            const area = pcurveWireArea(
+                chains.map((samples) => {
+                    const { pcurve, parameter: first } = samples[0]
+                    const last = samples.at(-1).parameter
+                    return {
+                        curve: pcurve,
+                        curveType: pcurve.type,
+                        range: [Math.min(first, last), Math.max(first, last)],
+                        reversed: first > last,
+                        /**
+                         * Evaluates the stored curve of the edge.
+                         * @param {number} parameter Curve parameter between the ends of the edge.
+                         * @returns {number[]} Surface parameters.
+                         */
+                        value2d: (parameter) => ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
+                    }
+                })
+            )
+            if (Math.abs(area) > Math.abs(largest)) {
+                largest = isReversed ? -area : area
+            }
+        }
+        return largest < 0
+    }
+}
+
 /**
  * Chooses natural-bound seams in the largest free periodic intervals.
  * Natural boundary insertion cuts each stored wire's UV hull out of the
@@ -41,7 +168,11 @@ export function resolveNaturalBoundIntervals(naturalBounds, wireBounds, periodic
                 : 0
         )
     )
-    return { bounds, wireShifts, isBlocked: free.some((intervals) => intervals.length === 0) }
+    // The subtraction expects wires that are narrower than the surface. A slot that winds around it leaves no interval either.
+    const isWinding = wireBounds.some((wire) =>
+        wire.some(([first, last], axis) => periodicAxes[axis] && last - first >= naturalBounds[axis][1] - naturalBounds[axis][0])
+    )
+    return { bounds, wireShifts, isBlocked: isWinding || free.some((intervals) => intervals.length === 0) }
 }
 
 /**

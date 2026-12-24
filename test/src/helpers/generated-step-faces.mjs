@@ -136,6 +136,27 @@ export class GeneratedStepFaces {
     }
 
     /**
+     * Writes a circle around a line along the Z axis as a cubic spline with evenly spaced knots. Its last three poles repeat the first
+     * ones, so no knot has to be repeated.
+     * @param {number[]} center Circle center.
+     * @param {number} radius Circle radius.
+     * @param {number} [start=0] Angle at which the spline starts.
+     * @returns {string} Curve reference.
+     */
+    overlappingCircle([x, y, z], radius, start = 0) {
+        const spans = 64
+        const step = (2 * Math.PI) / spans
+        // At a knot, the spline has the mean of three poles with the weights 1, 4 and 1.
+        const distance = (3 * radius) / (2 + Math.cos(step))
+        const poles = Array.from({ length: spans + 3 }, (unused, index) => {
+            const angle = start + (index - 1) * step
+            return this.point([x + distance * Math.cos(angle), y + distance * Math.sin(angle), z])
+        })
+        const knots = Array.from({ length: spans + 7 }, (unused, index) => `${index - 3}.`)
+        return this.add(`B_SPLINE_CURVE_WITH_KNOTS('',3,(${poles}),.UNSPECIFIED.,.F.,.F.,(${knots.map(() => 1)}),(${knots}),.UNSPECIFIED.)`)
+    }
+
+    /**
      * Writes an edge and shares vertices that have the same coordinates.
      * @param {string} curve Curve reference.
      * @param {number[]} start First vertex.

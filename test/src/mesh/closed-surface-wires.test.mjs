@@ -3,6 +3,7 @@ import test from 'node:test'
 import { ReadStepFile } from '../../../src/api/step-importer.mjs'
 import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
 import { MeshMeasures } from '../helpers/mesh-measures.mjs'
+import { RevolvedPatch } from '../helpers/revolved-patch.mjs'
 import { WireCombinations } from '../helpers/wire-combinations.mjs'
 
 /**
@@ -55,6 +56,50 @@ for (const [support, name] of WireCombinations.list().filter(([, wires]) => wire
         }
     })
 }
+
+test('a spline around a sphere bounds the part on its material side', async () => {
+    const [sphere, latitude] = [3, -0.7]
+    const [radius, height] = [sphere * Math.cos(latitude), sphere * Math.sin(latitude)]
+    const border = 2 * Math.PI * radius
+    /** @type {Record<string, (file: GeneratedStepFaces) => string>} */
+    const surfaces = {
+        sphere: (file) => file.add(`SPHERICAL_SURFACE('',${file.placement()},${sphere}.)`),
+        // A full circle passes every place of the sphere twice and shows its other side at the second time.
+        'full circle around its diameter': (file) => RevolvedPatch.circular(file, 0, sphere).revolution()
+    }
+    for (const [name, writeSurface] of Object.entries(surfaces)) {
+        for (const isUpper of [true, false]) {
+            const area = 2 * Math.PI * sphere * (sphere + (isUpper ? -height : height))
+            for (const start of [-2, 0.4]) {
+                for (const sameSense of [true, false]) {
+                    const file = new GeneratedStepFaces()
+                    const vertex = [radius * Math.cos(start), radius * Math.sin(start), height]
+                    const ring = [file.edge(file.overlappingCircle([0, 0, height], radius, start), vertex, vertex)]
+                    file.face(writeSurface(file), [isUpper === sameSense ? ring : GeneratedStepFaces.reverse(ring)], { sameSense })
+                    const face = { bytes: file.bytes(), area, border }
+                    const message = JSON.stringify({ name, isUpper, start, sameSense })
+                    await assertFace(face, message)
+                    await assertFace(face, `${message} with the default settings`, null)
+                }
+            }
+        }
+    }
+})
+
+test('a closed surface with one hole is as fine as its whole size asks for', async () => {
+    for (const support of WireCombinations.listClosed()) {
+        for (const start of [0.4, -0.6]) {
+            /**
+             * Counts the triangles of the surface with the default settings, whose fineness follows from the size of the face.
+             * @param {string} name Name of the wires.
+             * @returns {Promise<number>} Number of triangles.
+             */
+            const count = async (name) => assertFace(WireCombinations.build(support, name, { start }), `${support}, ${name}`, null)
+            const [one, two] = [await count('surface with a hole'), await count('surface with two holes')]
+            assert.ok(one < 2 * two, `${support}: ${one} and ${two} triangles`)
+        }
+    }
+})
 
 test('edges beside a closed spline surface leave most of the surface visible', async () => {
     const file = new GeneratedStepFaces()
