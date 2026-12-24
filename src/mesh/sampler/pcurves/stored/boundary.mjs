@@ -133,10 +133,13 @@ function isStoredPcurvePreferred(edge, curve, surface, settings, original, check
 /**
  * Keeps supplied pcurves in the parameters of their 3D edge. The bounds, wires, tolerances and mesh of a face all read the same curve.
  *
- * A result belongs to the private description of a STEP record and to the edge that it was aligned with. It ends with the import.
+ * A result belongs to the private description of a STEP record and to the edge that it was aligned with. The pieces of a divided edge share
+ * one record. All results end with the import.
  */
 class AlignedPcurves {
     static #EXACT_INPUTS = ['support', 'curve', 'precision', 'scale', 'first', 'last']
+    // Topology repair divides an edge into few pieces. More results belong to vertices that it has replaced since.
+    static #RESULTS_PER_RECORD = 8
 
     /**
      * Lists the values that decide how a supplied pcurve is aligned.
@@ -161,19 +164,23 @@ class AlignedPcurves {
     }
 
     /**
-     * Finds the result of an earlier alignment. Topology repair can replace a vertex or the interval of an edge in the meantime.
+     * Finds the result of an earlier alignment.
+     *
+     * Topology repair can divide the edge or replace its vertices or its interval in the meantime.
      * @param {object} key Private state of the description of the supplied pcurve.
      * @param {import('../types.mjs').PcurveAlignmentInputs} inputs Current inputs.
-     * @returns {import('../types.mjs').AlignedPcurve|null} Kept result, or null when an input has changed.
+     * @returns {import('../types.mjs').AlignedPcurve|null} Kept result, or null when none has the same inputs.
      */
     static find(key, inputs) {
-        const aligned = PcurveCache.getPreparedTransferStorage()?.get(key)
-        return aligned &&
-            AlignedPcurves.#EXACT_INPUTS.every((name) => Object.is(aligned[name], inputs[name])) &&
-            AlignedPcurves.#isSamePoint(aligned.start, inputs.start) &&
-            AlignedPcurves.#isSamePoint(aligned.end, inputs.end)
-            ? aligned
-            : null
+        const results = PcurveCache.getPreparedTransferStorage()?.get(key)
+        return (
+            results?.find(
+                (aligned) =>
+                    AlignedPcurves.#EXACT_INPUTS.every((name) => Object.is(aligned[name], inputs[name])) &&
+                    AlignedPcurves.#isSamePoint(aligned.start, inputs.start) &&
+                    AlignedPcurves.#isSamePoint(aligned.end, inputs.end)
+            ) ?? null
+        )
     }
 
     /**
@@ -189,11 +196,24 @@ class AlignedPcurves {
             return null
         }
         const aligned = { ...inputs, start: inputs.start.slice(), end: inputs.end.slice(), pcurve, measurement: null }
+        const results = [...(storage.get(key) ?? []), aligned].slice(-AlignedPcurves.#RESULTS_PER_RECORD)
+        storage.set(
+            key,
+            results,
+            results.reduce((bytes, result) => bytes + AlignedPcurves.#estimateBytes(result.pcurve), 0)
+        )
+        return aligned
+    }
+
+    /**
+     * Estimates the memory of a result.
+     * @param {object|null} pcurve Aligned pcurve, or null for a rejected one.
+     * @returns {number} Bytes.
+     */
+    static #estimateBytes(pcurve) {
         // Account for poles, knots and optional rational weights, plus the same fixed
         // record and endpoint overhead used by EllipsePcurveTransfer.retainOriginal.
-        const bytes = pcurve?.controlPoints ? InterpolatedPcurveCopy.measure(pcurve) + (pcurve.weights?.length ?? 0) * 8 : 0
-        storage.set(key, aligned, 768 + bytes)
-        return aligned
+        return 768 + (pcurve?.controlPoints ? InterpolatedPcurveCopy.measure(pcurve) + (pcurve.weights?.length ?? 0) * 8 : 0)
     }
 
     /**
@@ -233,6 +253,9 @@ class AlignedPcurves {
  * @type {Readonly<{clampUv: false}>}
  */
 const UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
+
+/** Shortest interval of a supplied pcurve that can take the parameters of an edge. Its knots would coincide otherwise. */
+const SHORTEST_PCURVE_INTERVAL = 1e-9
 
 /**
  * Reparameterizes a stored pcurve by distance along the 3D line in working units.
@@ -330,8 +353,7 @@ function alignStoredLinePcurve(workingEdge, workingSurface, pcurve, transfer, cu
         })
         const lower = endpointsAgree ? pcurve.domain[0] : Math.min(range[0], pcurve.domain[0])
         const upper = endpointsAgree ? pcurve.domain[1] : Math.max(range[1], pcurve.domain[1])
-        const searchDomain =
-            record.name === 'LINE' ? (lineSurfaceSearchDomain(pcurve, workingSurface) ?? [lower, upper]) : pcurve.domain
+        const searchDomain = record.name === 'LINE' ? (lineSurfaceSearchDomain(pcurve, workingSurface) ?? [lower, upper]) : pcurve.domain
         pcurve = {
             type: 'bspline_curve',
             degree: 1,
@@ -407,7 +429,8 @@ function alignStoredLinePcurve(workingEdge, workingSurface, pcurve, transfer, cu
         }
         limits = limits.map((value) => -value)
     }
-    if ((limits[1] - limits[0]) * (curveDomain[1] - curveDomain[0]) < 0) {
+    const isReversed = (limits[1] - limits[0]) * (curveDomain[1] - curveDomain[0]) < 0
+    if (isReversed || Math.abs(limits[1] - limits[0]) < SHORTEST_PCURVE_INTERVAL) {
         return null
     }
     const uvs = limits.map((parameter) => StoredPcurveGeometry.evaluatePcurve2d(rawLine ? originalLine : pcurve, parameter))
@@ -747,7 +770,7 @@ function buildMatchingDomainStoredPcurve(pcurve, limits, domain) {
 }
 
 /**
- * Validates the transferred pcurve direction before orienting it along a face wire.
+ * Validates the length and the direction of the transferred pcurve before orienting it along a face wire.
  * @param {object} surface Owner support surface.
  * @param {object} pcurve Transferred 2D curve descriptor.
  * @param {object} curve Source 3D curve descriptor.
@@ -758,6 +781,9 @@ function buildMatchingDomainStoredPcurve(pcurve, limits, domain) {
  * @private
  */
 function validateTransferredStoredPcurve(surface, pcurve, curve, pcurveDomain, curveDomain, settings) {
+    if (Math.abs(pcurveDomain[1] - pcurveDomain[0]) < SHORTEST_PCURVE_INTERVAL) {
+        return false
+    }
     const sourceOrderedDomain = curveDomain[0] < curveDomain[1] ? pcurveDomain : pcurveDomain.slice().reverse()
     const minimum = Math.min(...pcurve.domain)
     const maximum = Math.max(...pcurve.domain)

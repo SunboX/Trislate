@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ReadFile } from '../../../src/index.mjs'
 import { StepGeometryScope } from '../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
 import { StepMeshingScope } from '../../../src/brep/transfer/step-meshing-scope.mjs'
 import { withMeshEvaluationScope } from '../../../src/mesh/evaluation-scopes.mjs'
 import { buildStoredPcurveEvaluation } from '../../../src/mesh/sampler/pcurves/stored/boundary.mjs'
 import { StoredPcurveParameters } from '../../../src/mesh/sampler/pcurves/stored/geometry.mjs'
 import { retainLinkedStepArguments } from '../../../src/step/linker.mjs'
+import { GeneratedStepFaces } from '../helpers/generated-step-faces.mjs'
+import { MeshMeasures } from '../helpers/mesh-measures.mjs'
 import { createRandom } from '../helpers/repeatable-random.mjs'
 
 /**
@@ -100,6 +103,23 @@ function describe(evaluation) {
     )
 }
 
+/**
+ * Writes an edge with a supplied parameter curve.
+ * @param {GeneratedStepFaces} file File that receives the edge.
+ * @param {string} surface Reference of the support.
+ * @param {string} curve Reference of the 3D curve.
+ * @param {string} flat Reference of the parameter curve on the support.
+ * @param {number[][]} ends First and last vertex.
+ * @returns {import('../helpers/generated-step-faces.mjs').DirectedEdge} Forward edge.
+ */
+function writeSuppliedEdge(file, surface, curve, flat, ends) {
+    const context = file.add(
+        "(GEOMETRIC_REPRESENTATION_CONTEXT(2)PARAMETRIC_REPRESENTATION_CONTEXT()REPRESENTATION_CONTEXT('2D SPACE',''))"
+    )
+    const pcurve = file.add(`PCURVE('',${surface},${file.add(`DEFINITIONAL_REPRESENTATION('',(${flat}),${context})`)})`)
+    return file.edge(file.add(`SURFACE_CURVE('',${curve},(${pcurve}),.PCURVE_S1.)`), ...ends)
+}
+
 const suppliedCurves = {
     line: () => line([0, 0.5], [1, 0]),
     'reversed line': () => line([1, 0.5], [-1, 0]),
@@ -157,6 +177,25 @@ test('a supplied line beside its edge is refused without another alignment', (t)
     })
 })
 
+test('the pieces of a divided edge keep their own alignment of the shared line', (t) => {
+    const alignment = t.mock.method(StoredPcurveParameters, 'resolvePcurveDomainInEdgeOrder')
+    duringImport(() => {
+        const [record, surface] = [line([0, 0.5], [1, 0]), makeSupport()]
+        const pieces = [0, 0.4, 0.75].map((from, index, limits) => {
+            const to = limits[index + 1] ?? 1
+            return { ...makeEdge(record), start: [from, 0.5, 0], end: [to, 0.5, 0], transferredParameterRange: [from, to] }
+        })
+        for (let visit = 0; visit < 3; visit += 1) {
+            for (const piece of pieces) {
+                const { pcurve, evaluateUv } = buildStoredPcurveEvaluation(piece, surface)
+                assert.deepEqual(pcurve.domain, piece.transferredParameterRange)
+                assert.deepEqual(evaluateUv(pcurve.domain[1]), piece.end.slice(0, 2))
+            }
+            assert.equal(alignment.mock.callCount(), pieces.length)
+        }
+    })
+})
+
 test('a supplied line is aligned again after a change of the edge, its support or the precision', (t) => {
     const alignment = t.mock.method(StoredPcurveParameters, 'resolvePcurveDomainInEdgeOrder')
     const random = createRandom(7)
@@ -191,4 +230,43 @@ test('a supplied line is aligned again after a change of the edge, its support o
             }
         })
     }
+})
+
+test('a face shorter than the precision of its file is imported when a supplied curve has no length', async () => {
+    const size = 0.9
+    const file = new GeneratedStepFaces()
+    const poles = [0, 1, 2, 3].map((row) =>
+        [0, 1, 2, 3].map((column) => [(size * row) / 3, (size * column) / 3, row % 3 && column % 3 ? 0.2 : 0])
+    )
+    const rows = poles.map((row) => `(${row.map((pole) => file.point(pole)).join()})`)
+    const surface = file.add(
+        `B_SPLINE_SURFACE_WITH_KNOTS('',3,3,(${rows.join()}),.UNSPECIFIED.,.F.,.F.,.F.,(4,4),(4,4),(0.,1.),(0.,1.),.UNSPECIFIED.)`
+    )
+    /**
+     * Writes a border with its supplied line.
+     * @param {number[][]} border Control points of the 3D curve.
+     * @param {string} origin Coordinates of the line at parameter 0.
+     * @param {string} direction Direction of the line.
+     * @returns {import('../helpers/generated-step-faces.mjs').DirectedEdge} Forward edge.
+     */
+    const writeEdge = (border, origin, direction) => {
+        const vector = file.add(`VECTOR('',${file.add(`DIRECTION('',(${direction}))`)},1.)`)
+        const curve = file.add(`LINE('',${file.add(`CARTESIAN_POINT('',(${origin}))`)},${vector})`)
+        return writeSuppliedEdge(file, surface, file.cubic(border), curve, [border[0], border[3]])
+    }
+    /**
+     * Reads the control points of a border along U.
+     * @param {number} index Column of the control points.
+     * @returns {number[][]} Four points in ascending U.
+     */
+    const column = (index) => poles.map((row) => row[index])
+    // Clipping the last line at the border along which it runs leaves nothing, because its direction has a rounding error.
+    const [bottom, top] = [writeEdge(column(0), '0.,0.', '1.,0.'), writeEdge(column(3), '-1.E-14,1.', '1.,2.E-13')]
+    const [left, right] = [writeEdge(poles[0], '0.,0.', '0.,1.'), writeEdge(poles[3], '1.,0.', '0.,1.')]
+    file.face(surface, [[bottom, right, ...GeneratedStepFaces.reverse([top]), ...GeneratedStepFaces.reverse([left])]])
+    const text = new TextDecoder().decode(file.bytes()).replace('LENGTH_MEASURE(1.E-7)', 'LENGTH_MEASURE(1.)')
+    const result = await ReadFile('step', new TextEncoder().encode(text))
+    assert.equal(result.success, true)
+    const { area } = MeshMeasures.ofResult(result)
+    assert.ok(area > size * size && area < 1.2 * size * size, String(area))
 })
