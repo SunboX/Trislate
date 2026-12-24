@@ -9,7 +9,7 @@ import { WorkingPoint, evaluateTransferredEllipsePoint } from '../geometry/worki
 import { AnalyticCurveTessellation } from '../ruled-surfaces/boundaries/analytic-curve-tessellation.mjs'
 import { RepeatedWire } from './wire-domain.mjs'
 import { TorusMeridianPcurveContext } from '../torus/trimmed-faces/pcurves/meridian-pcurve-context.mjs'
-import { CircularOwnerSplits } from '../pcurves/owner-pcurves.mjs'
+import { CircularOwnerSplits, joinEllipseParts } from '../pcurves/owner-pcurves.mjs'
 import { SphericalCircleOwnerCuts } from '../sphere/patches/boundaries/periodic-seams.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { ConeRange } from '../bands/conical/cone-range.mjs'
@@ -388,12 +388,7 @@ export function samplePeriodicMissingSeamEllipseEdge(edge, ellipse, settings) {
         samples.sourceDomain = [first, last]
         return samples
     })
-    const points = chains.flatMap((chain, index) => (index === 0 ? chain : chain.slice(1)).map((sample) => sample.position))
-    if (edge.startVertexId != null && edge.startVertexId === edge.endVertexId) {
-        points.pop()
-    }
-    Object.defineProperty(points, 'computedSplitSampleChains', { value: chains })
-    return forward ? points : points.reverse()
+    return joinEllipseParts(edge, chains)
 }
 
 /** Resolves and samples a circular wire edge around a missing seam. */

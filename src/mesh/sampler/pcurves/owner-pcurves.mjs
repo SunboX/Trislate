@@ -12,7 +12,7 @@ import { hasCallbackSetting, EdgeSamplingSettings } from '../sampling/edge-setti
 import { SphericalWirePcurves } from '../sphere/patches/wire-pcurves.mjs'
 import { SphericalCircleOwnerCuts } from '../sphere/patches/boundaries/periodic-seams.mjs'
 import { StoredPcurveOwner } from '../bspline/rails/rail-pcurves.mjs'
-import { WorkingPoint } from '../geometry/working-point.mjs'
+import { WorkingPoint, evaluateTransferredEllipsePoint } from '../geometry/working-point.mjs'
 import { CircleSampleParameters, EllipseSampleParameters } from '../sampling/edge-sample-parameters.mjs'
 import { CircularCurveParameters } from '../../../brep/curves/curve-projection.mjs'
 import { SphericalCircleProjection } from '../sphere/patches/boundaries/circle-transfer.mjs'
@@ -774,12 +774,29 @@ export class CircularOwnerSplits {
 }
 
 /**
+ * Joins the parts into which the seams of closed surfaces divide an ellipse.
+ * @param {object} edge Whole edge.
+ * @param {{position: number[], parameter: number}[][]} chains Points of each part along the curve. Every part names its interval on the
+ *     whole edge as `sourceDomain`.
+ * @returns {number[][]} Points in the direction of the edge, without the repeated end of a closed edge. The list also carries the parts.
+ */
+export function joinEllipseParts(edge, chains) {
+    const points = chains.flatMap((chain, index) => (index === 0 ? chain : chain.slice(1)).map(({ position }) => position))
+    if (edge.startVertexId != null && edge.startVertexId === edge.endVertexId) {
+        points.pop()
+    }
+    Object.defineProperty(points, 'computedSplitSampleChains', { value: chains })
+    return edge.curveMatchesEdgeOrientation === false ? points.reverse() : points
+}
+
+/**
  * Refines the shared ellipse polygon through every supported retained owner pcurve.
  * Pcurve deflection refinement runs after curve sampling for all curve types;
  * an ellipse's accurate 3D polygon alone does not bound the surface at UV midpoints.
+ * A seam divides the ellipse into parts. Each of them is refined between its own ends.
  * @param {object} edge Oriented topological ellipse.
  * @param {object} settings Edge budget and all incident face occurrences.
- * @param {number[][]} points Initial curve sampling polygon in edge orientation.
+ * @param {number[][]} points Initial curve sampling polygon in edge orientation, with its parts when a seam divides the edge.
  * @returns {number[][]} Shared polygon including surface-driven insertions.
  */
 export function refineEllipseEdgeSamplesByOwnerSurfaces(edge, settings, points) {
@@ -793,6 +810,7 @@ export function refineEllipseEdgeSamplesByOwnerSurfaces(edge, settings, points) 
     if (owners.length === 0) {
         return points
     }
+    const chains = points.computedSplitSampleChains
     let parameters = points.map((point) => EllipseSampleParameters.getRetainedParameter(point, ellipse))
     if (parameters.some((parameter) => !Number.isFinite(parameter))) {
         return points
@@ -807,10 +825,12 @@ export function refineEllipseEdgeSamplesByOwnerSurfaces(edge, settings, points) 
     if (restoreTerminal) {
         parameters = [...parameters, terminal]
     }
+    // The points of a part have the parameters of the first turn. The pcurves have those of the whole edge.
+    const initial = chains?.map(moveToEdgeInterval) ?? [parameters]
     const splitSettings = EdgeSamplingSettings.usesPreciseCurveMeshingSettings(settings)
         ? { ...settings, linearDeflection: settings.linearDeflection * 2 }
         : settings
-    let refined = parameters.slice()
+    let refined = initial
     for (const owner of owners) {
         const ownerSettings = resolveFaceRepairSettings(owner, settings)
         const samples = AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(
@@ -827,33 +847,57 @@ export function refineEllipseEdgeSamplesByOwnerSurfaces(edge, settings, points) 
         if (!evaluation) {
             continue
         }
-        refined = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(refined, ellipse, owner.surface, splitSettings, {
-            evaluation,
-            // The mesher records this count before visiting the first pcurve owner.
-            initialNodeCount: parameters.length
-        })
+        refined = refined.map((part, index) =>
+            TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(part, ellipse, owner.surface, splitSettings, {
+                evaluation,
+                // The mesher records this count before visiting the first pcurve owner.
+                initialNodeCount: initial[index].length
+            })
+        )
     }
-    if (refined.length === parameters.length) {
+    if (refined.every((part, index) => part.length === initial[index].length)) {
         return points
     }
+    if (chains) {
+        return joinEllipseParts(
+            edge,
+            chains.map((chain, index) => {
+                const known = new Map(initial[index].map((parameter, position) => [parameter, chain[position]]))
+                const turn = chain[0].parameter - initial[index][0]
+                const samples = refined[index].map(
+                    (parameter) => known.get(parameter) ?? sampleTransferredEllipse(ellipse, parameter + turn, settings)
+                )
+                samples.sourceDomain = chain.sourceDomain
+                return samples
+            })
+        )
+    }
     const retainedPoints = new Map(points.map((point, index) => [parameters[index], point]))
-    const scale = Number(settings.lengthUnitScale) || 1
-    const workingEllipse = {
-        ...ellipse,
-        origin: ellipse.origin.map((value) => value * scale),
-        majorRadius: ellipse.majorRadius * scale,
-        minorRadius: ellipse.minorRadius * scale
-    }
     if (restoreTerminal) {
-        refined.pop()
+        refined[0].pop()
     }
-    return refined.map(
-        (parameter) =>
-            retainedPoints.get(parameter) ??
-            EllipseSampleParameters.retainParameter(
-                WorkingPoint.retain(AnalyticGeometry.evaluateEllipsePoint(ellipse, parameter), AnalyticGeometry.evaluateEllipsePoint(workingEllipse, parameter), scale),
-                ellipse,
-                parameter
-            )
-    )
+    return refined[0].map((parameter) => retainedPoints.get(parameter) ?? sampleTransferredEllipse(ellipse, parameter, settings).position)
+}
+
+/**
+ * Lists the parameters of one part of an ellipse on its whole edge.
+ * @param {{parameter: number}[]} chain Points of the part, with its interval on the whole edge as `sourceDomain`.
+ * @returns {number[]} Increasing parameters from the first to the last end of the interval.
+ */
+function moveToEdgeInterval(chain) {
+    const [first, last] = chain.sourceDomain
+    const turn = first - chain[0].parameter
+    return chain.map(({ parameter }, index) => (index === 0 ? first : index === chain.length - 1 ? last : parameter + turn))
+}
+
+/**
+ * Adds a point to the polygon of an ellipse.
+ * @param {object} ellipse Curve of the edge in document units.
+ * @param {number} parameter Parameter of the new point.
+ * @param {object} settings Unit transfer settings.
+ * @returns {{position: number[], parameter: number}} Point that keeps its parameter and its transferred position.
+ */
+function sampleTransferredEllipse(ellipse, parameter, settings) {
+    const position = evaluateTransferredEllipsePoint(ellipse, parameter, settings)
+    return { position: EllipseSampleParameters.retainParameter(position, ellipse, parameter), parameter }
 }
