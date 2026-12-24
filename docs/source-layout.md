@@ -93,6 +93,13 @@ wires of its face. When a specialized sampler missed a part of the face, the gen
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
 The [wire combinations](../test/src/compat/generated-wire-combinations.test.mjs) test bands, patches, caps and holes on every support.
 
+A STEP file can write the same surface in several ways. A line that turns around an axis or moves along a path forms a plane, a cone or a
+cylinder, and [the importer describes it as such](../src/brep/surfaces/analytic/core.mjs). The descriptor keeps the original surface, because the
+limits of a [trim](../src/brep/surfaces/analytic/descriptors/trims-and-offsets.mjs) and of a face without edges are parameters of the line.
+A face without edges covers the whole rectangle of its limits, and the general face mesher fills it.
+Some outlines walk an edge into a face and back again. The [wire of the face](../src/brep/topology/wires/wire-vertices.mjs) drops
+such an edge where nothing lies behind it, and keeps it as a [slit](../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs) where it leads to a hole.
+
 Two steps look at the curves of a face before they calculate anything expensive. The
 [mesh face checker](../src/mesh/sampler/triangulation/mesh-face-checker.mjs) finds crossings between the edge polygons of planar
 faces. When the lines and circles of a face keep enough distance from each other, it can rule them out without building the polygons. The

@@ -237,3 +237,62 @@ test('the profile of a revolved line can carry the limits', async () => {
         await assertFace(file.bytes(), patch.measure([0, TAU], [first, last]), 1, `${start}, ${direction}`)
     }
 })
+
+test('edges on a trimmed surface follow its reversed direction', async () => {
+    for (const [name, write] of Object.entries(bases)) {
+        for (const senses of [
+            [true, true],
+            [false, true],
+            [true, false]
+        ]) {
+            for (const isRing of [true, false]) {
+                const file = new GeneratedStepFaces()
+                const { patch, surface, range, limits = range } = write(file)
+                const [low, high] = range.map((value) => value + 0.1 * (0.5 * (range[0] + range[1]) - value))
+                const us = isRing ? [0, TAU] : [0.4, 1.9]
+                const wires = isRing ? [[patch.parallel(low, 0, TAU)], [patch.parallel(high, TAU, 0)]] : [patch.rectangle(us, [low, high])]
+                // The material lies on the left of a wire when seen against the normal, which a reversed parameter turns around.
+                const isTurned = senses[0] !== senses[1]
+                file.face(file.trim(surface, [0, TAU], limits, senses), isTurned ? wires.map(GeneratedStepFaces.reverse) : wires)
+                const direction = isTurned ? -1 : 1
+                await assertFace(file.bytes(), patch.measure(us, [low, high]), direction, `${name}, ${senses}, ${isRing}`)
+            }
+        }
+    }
+})
+
+test('a trimmed plane turns around with each reversed direction', async () => {
+    for (const senses of [
+        [true, true],
+        [false, true],
+        [true, false],
+        [false, false]
+    ]) {
+        for (const isDescending of [false, true]) {
+            for (const kind of ['set', 'point', 'edges', 'hole']) {
+                const file = new GeneratedStepFaces()
+                const surface = file.trim(file.plane(), isDescending ? [4, 1] : [1, 4], [0, 2], senses)
+                const isTurned = (senses[0] === isDescending) === senses[1]
+                const wires = [
+                    [
+                        file.line([1, 0, 0], [4, 0, 0]),
+                        file.line([4, 0, 0], [4, 2, 0]),
+                        file.line([4, 2, 0], [1, 2, 0]),
+                        file.line([1, 2, 0], [1, 0, 0])
+                    ]
+                ]
+                if (kind === 'hole') {
+                    wires.push([file.arc([2.5, 1, 0], 0.5, [3, 1, 0], [3, 1, 0], { axis: [0, 0, -1] })])
+                }
+                if (kind === 'point') {
+                    file.pointFace(surface, [1, 0, 0])
+                } else if (kind !== 'set') {
+                    file.face(surface, isTurned ? wires.map(GeneratedStepFaces.reverse) : wires)
+                }
+                const area = 6 - (kind === 'hole' ? 0.25 * Math.PI : 0)
+                const bytes = file.bytes({ surfaces: kind === 'set' ? [surface] : null })
+                await assertFace(bytes, { area, vector: [0, 0, area] }, isTurned ? -1 : 1, `${kind}, ${senses}, ${isDescending}`)
+            }
+        }
+    }
+})

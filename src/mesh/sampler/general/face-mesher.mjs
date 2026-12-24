@@ -44,7 +44,8 @@ export class GeneralFaceMesher {
         const check = new BoundaryCheck(face, surface, settings)
         const result = sample.indices.length > 0 ? check.compare(sample) : null
         if (result?.endsAtWires && !result.hasReversedWire) {
-            return sample
+            // The wires confirm the direction. The normals of the other samplers do not know about a reversed trim.
+            return SurfaceChart.isMirrored(surface) ? { ...sample, preserveWinding: true } : sample
         }
         const generalSample = GeneralFaceMesher.sample(face, surface, settings)
         const generalResult = generalSample.indices.length > 0 ? check.compare(generalSample) : null

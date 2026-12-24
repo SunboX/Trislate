@@ -1,4 +1,4 @@
-import { adjustPeriodicParameterRange } from '../../../curves/curve-transfer.mjs'
+import { adjustPeriodicParameterRange, reverseBsplineCurve } from '../../../curves/curve-transfer.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
 import { GeometryMath } from '../vector-utils.mjs'
 
@@ -84,14 +84,91 @@ function resolveTrimmedCurveParameter(trimSelect, fallback) {
 }
 
 /**
- * Applies rectangular surface trimming and analytic U/V reversals.
+ * Reverses one parameter direction of a spline surface, which turns its normal around.
+ * @param {object} surface Spline surface.
+ * @param {'u'|'v'} axis Direction to reverse. The knots keep their range.
+ * @returns {object} Copy of the surface with the poles of this direction in the opposite order.
+ */
+function reverseSplineAxis(surface, axis) {
+    /**
+     * Lists the poles or weights by their index in the reversed direction, and back.
+     * @template T
+     * @param {T[][]|null} net Rows in U direction, or a net that was turned before.
+     * @returns {T[][]|null} The same net for U, the transposed net for V.
+     */
+    const turnNet = (net) => (axis === 'u' || !net ? net : net[0].map((_, column) => net.map((row) => row[column])))
+    // Whole rows of poles take the place of the points of a curve.
+    const reversed = reverseBsplineCurve({
+        degree: surface[`${axis}Degree`],
+        knotVector: surface[`${axis}KnotVector`],
+        knots: surface[`${axis}Knots`],
+        periodic: surface[`${axis}Periodic`],
+        controlPoints: turnNet(surface.controlPoints),
+        weights: turnNet(surface.weights)
+    })
+    return {
+        ...surface,
+        controlPoints: turnNet(reversed.controlPoints),
+        weights: turnNet(reversed.weights),
+        [`${axis}KnotVector`]: reversed.knotVector,
+        [`${axis}Knots`]: reversed.knots,
+        [`${axis}Multiplicities`]: reversed.multiplicities
+    }
+}
+
+/**
+ * Applies rectangular trimming to a spline surface.
+ * @param {object} basis Spline surface.
+ * @param {object} entity STEP rectangular trim.
+ * @returns {object} Spline surface with the limits and directions of the trim.
+ */
+function describeSplineTrim(basis, entity) {
+    let surface = basis
+    for (const [index, axis] of ['u', 'v'].entries()) {
+        const [first, last] = [2, 3].map((position) => Number(entity.linkedArgs[position + index * 2]))
+        const sense = entity.linkedArgs[6 + index]
+        const knots = basis[`${axis}KnotVector`]
+        const degree = basis[`${axis}Degree`]
+        const periodic = basis[`${axis}Periodic`]
+        const natural = [knots[degree], knots[knots.length - degree - 1]]
+        // Limits in descending order reverse an open direction. In a closed one they pass the seam.
+        const isReversed = (sense !== '.F.' && sense !== false) !== (periodic || first < last)
+        const limits = isReversed ? [last, first].map((value) => natural[0] + natural[1] - value) : [first, last]
+        const domain = periodic
+            ? adjustPeriodicParameterRange(limits, natural, Math.min(Math.abs(last - first) / 2, 1e-9))
+            : [Math.min(...limits), Math.max(...limits)]
+        surface = { ...(isReversed ? reverseSplineAxis(surface, axis) : surface), [`${axis}Domain`]: domain }
+    }
+    return surface
+}
+
+/**
+ * Restores the whole period of the closed directions of a trimmed spline surface. Edges limit their face themselves, and their parameters
+ * can lie anywhere in the period.
+ * @param {object} trimmed Spline surface with the limits of a trim.
+ * @returns {object} Spline surface that keeps the trimmed one for a face without edges.
+ */
+export function restoreSplinePeriods(trimmed) {
+    const [uDomain, vDomain] = ['u', 'v'].map((axis) => {
+        const knots = trimmed[`${axis}KnotVector`]
+        const degree = trimmed[`${axis}Degree`]
+        return trimmed[`${axis}Periodic`] ? [knots[degree], knots[knots.length - degree - 1]] : trimmed[`${axis}Domain`]
+    })
+    return { ...trimmed, uDomain, vDomain, parameterSurface: trimmed }
+}
+
+/**
+ * Applies rectangular surface trimming and U/V reversals to an analytic or spline surface.
  * STEP angular trim measures are converted before periodic placement. Reversing
  * a direction changes both its support frame and reversed parameter interval.
- * @param {object} basis Analytic supporting surface.
+ * @param {object} basis Supporting surface.
  * @param {object} entity STEP rectangular trim.
- * @returns {object|null} Trimmed analytic descriptor, or null for another support type.
+ * @returns {object|null} Trimmed descriptor, or null for another support type.
  */
 export function describeRectangularAnalyticTrim(basis, entity) {
+    if (basis.type === 'bspline_surface') {
+        return describeSplineTrim(basis, entity)
+    }
     if (!['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(basis.type)) {
         return null
     }
@@ -116,6 +193,10 @@ export function describeRectangularAnalyticTrim(basis, entity) {
             if (axis === 1 && basis.type === 'cone') {
                 surface.semiAngle = -surface.semiAngle
             }
+            if (basis.type === 'plane') {
+                // The normal of a plane is perpendicular to both directions, so it turns around with each of them.
+                surface.zAxis = surface.zAxis.map((value) => -value)
+            }
             const reversedOrigin = periodic ? Math.PI * 2 : 0
             range = [reversedOrigin - range[1], reversedOrigin - range[0]]
         }
@@ -127,18 +208,11 @@ export function describeRectangularAnalyticTrim(basis, entity) {
 /**
  * Applies rectangular trimming to a surface of revolution. The first parameter turns the profile around the axis, the second one runs
  * along the profile.
- *
- * A plane, cone or cylinder that a line sweeps has other parameters than its trim. The limits then belong to the source surface, and a
- * face with edges uses the plane, cone or cylinder without limits.
- * @param {object} basis Descriptor of the untrimmed surface.
+ * @param {object} source Surface of revolution.
  * @param {object} entity STEP rectangular trim.
- * @returns {object|null} Trimmed descriptor, or null for a surface that no profile sweeps.
+ * @returns {object} Surface of revolution with the limits of the trim.
  */
-export function describeRevolutionTrim(basis, entity) {
-    const source = resolveParameterSurface(basis)
-    if (source.type !== 'surface_of_revolution') {
-        return null
-    }
+export function describeRevolutionTrim(source, entity) {
     const angleScale = Number(entity.planeAngleUnitScale) || 1
     const [uFirst, uLast, vFirst, vLast] = entity.linkedArgs.slice(2, 6).map(Number)
     const senses = [6, 7].map((index) => entity.linkedArgs[index] !== '.F.' && entity.linkedArgs[index] !== false)
@@ -150,27 +224,21 @@ export function describeRevolutionTrim(basis, entity) {
     const profileScale = isConicProfile(profile) ? angleScale : 1
     const vRange = [vFirst * profileScale, vLast * profileScale]
     // Reversing one of both directions turns the normal around, like the opposite axis does.
-    const direction = isReversed
-        ? { yAxis: source.yAxis.map((value) => -value), zAxis: source.zAxis.map((value) => -value) }
-        : null
-    const trimmed = {
+    const direction = isReversed ? { yAxis: source.yAxis.map((value) => -value), zAxis: source.zAxis.map((value) => -value) } : null
+    return {
         ...source,
         ...direction,
         uDomain: isReversed ? [Math.PI * 2 - uDomain[1], Math.PI * 2 - uDomain[0]] : uDomain,
         vDomain: period ? trimPeriodic(vRange, period) : [Math.min(...vRange), Math.max(...vRange)]
     }
-    if (basis === source) {
-        return trimmed
-    }
-    return { ...basis, [basis.parameterSurface ? 'parameterSurface' : 'sourceSurfaceOfRevolution']: trimmed }
 }
 
 /**
  * Returns the surface whose parameters limit a face.
  * @param {object} surface Support descriptor.
- * @returns {object} Surface of revolution of a line that sweeps a plane, cone or cylinder, otherwise the surface itself.
+ * @returns {object} Swept surface of a line that forms a plane, cone or cylinder, otherwise the surface itself.
  */
-function resolveParameterSurface(surface) {
+export function resolveParameterSurface(surface) {
     return surface.parameterSurface ?? surface.sourceSurfaceOfRevolution ?? surface
 }
 
@@ -279,6 +347,26 @@ function exceedsDomain(first, last, minimum, maximum) {
 }
 
 /**
+ * Describes the plane that a straight profile sweeps. The line has no natural ends, so a face can lie anywhere along it.
+ * @param {object} surface Surface descriptor. The parameters of an extrusion can have limits.
+ * @returns {object} Plane without limits that keeps the extrusion for a face without edges. Any other surface, also a line along its own
+ *     path, stays as it is.
+ */
+export function describeSweptPlane(surface) {
+    if (surface.type !== 'linear_extrusion' || surface.basisCurve.type !== 'line') {
+        return surface
+    }
+    const xAxis = Vector3.normalize(surface.basisCurve.direction)
+    const normal = Vector3.cross(xAxis, surface.extrusionVector)
+    // The path is a unit vector as well, so this is the sine of the angle between both.
+    if (Math.hypot(normal[0], normal[1], normal[2]) < 1e-12) {
+        return surface
+    }
+    const zAxis = Vector3.normalize(normal)
+    return { type: 'plane', origin: surface.basisCurve.origin, xAxis, yAxis: Vector3.cross(zAxis, xAxis), zAxis, parameterSurface: surface }
+}
+
+/**
  * Describes offset supports whose unit normal is constant.
  * Offset surface evaluates P + offset * normalized(DU cross DV). Plane
  * and orthogonal line-extrusion supports retain an exact planar UV frame.
@@ -290,38 +378,32 @@ export function describeOffsetSurface(entity, describeSurface) {
     if (entity?.name !== 'OFFSET_SURFACE') {
         return null
     }
-    const basis = describeSurface(entity.linkedArgs?.[1])
+    const support = describeSurface(entity.linkedArgs?.[1])
     const distance = Number(entity.linkedArgs?.[2])
-    if (!basis || !Number.isFinite(distance)) {
+    if (!support || !Number.isFinite(distance)) {
         return null
     }
+    if (distance === 0 && !entity.faceTransfer) {
+        return support
+    }
+    const basis = describeSweptPlane(support)
     if (distance === 0) {
         return basis
     }
     if (basis.type === 'bspline_surface') {
         return describeBilinearPlanarOffset(basis, distance)
     }
-    let plane = basis
-    if (basis.type === 'linear_extrusion' && basis.basisCurve?.type === 'line') {
-        const xAxis = Vector3.normalize(basis.basisCurve.direction)
-        const yAxis = Vector3.normalize(basis.extrusionVector)
-        // Angular tolerance bounds an orthogonal analytic parameter frame.
-        if (Math.abs(Vector3.dot(xAxis, yAxis)) > 1e-12) {
-            return null
-        }
-        plane = {
-            ...basis,
-            type: 'plane',
-            origin: basis.basisCurve.origin,
-            xAxis,
-            yAxis,
-            zAxis: Vector3.normalize(Vector3.cross(xAxis, yAxis))
-        }
-    }
-    if (plane.type !== 'plane') {
+    if (basis.type !== 'plane') {
         return null
     }
-    return { ...plane, origin: plane.origin.map((value, axis) => value + distance * plane.zAxis[axis]) }
+    const shift = Vector3.scale(basis.zAxis, distance)
+    const plane = { ...basis, origin: Vector3.add(basis.origin, shift) }
+    const source = basis.parameterSurface
+    if (source) {
+        const basisCurve = { ...source.basisCurve, origin: Vector3.add(source.basisCurve.origin, shift) }
+        plane.parameterSurface = { ...source, ...(source.origin ? { origin: Vector3.add(source.origin, shift) } : {}), basisCurve }
+    }
+    return plane
 }
 
 /**

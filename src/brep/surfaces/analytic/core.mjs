@@ -14,7 +14,10 @@ import {
     describeRevolutionTrim,
     exceedsSplineTrimBounds,
     describeOffsetSurface,
-    describeOffsetCurve
+    describeOffsetCurve,
+    describeSweptPlane,
+    restoreSplinePeriods,
+    resolveParameterSurface
 } from './descriptors/trims-and-offsets.mjs'
 import { directSurfaceValue } from '../bspline/descriptors/direct-surface-value.mjs'
 import { describeConicCurve } from './conics.mjs'
@@ -423,7 +426,8 @@ export class AnalyticGeometry {
 
         const extrusionSurface = StepBsplineGeometry.describeLinearExtrusionSurface(surfaceEntity)
         if (extrusionSurface) {
-            return extrusionSurface
+            // A surface of its own keeps the parameters of the line, because only they limit it.
+            return surfaceEntity.faceTransfer ? describeSweptPlane(extrusionSurface) : extrusionSurface
         }
 
         const revolutionSurface = AnalyticGeometry.#describeSurfaceOfRevolution(surfaceEntity)
@@ -512,16 +516,12 @@ export class AnalyticGeometry {
             return null
         }
 
-        const conicalSurface = AnalyticGeometry.#describeLineRevolutionAsConeOrCylinder(basisCurve, axisFrame)
-        if (conicalSurface) {
-            return conicalSurface
-        }
-
-        return {
+        const surface = {
             type: 'surface_of_revolution',
             basisCurve,
             ...axisFrame
         }
+        return AnalyticGeometry.#describeRevolvedLine(surface) ?? surface
     }
 
     /**
@@ -553,14 +553,17 @@ export class AnalyticGeometry {
     }
 
     /**
-     * Collapses a meridian-line revolution into the equivalent cone or cylinder.
+     * Collapses a meridian-line revolution into the equivalent plane, cone or cylinder.
      *
-     * @param {object} basisCurve Basis curve descriptor.
-     * @param {{origin: number[], zAxis: number[]}} axisFrame Revolution axis frame.
-     * @returns {object|null} Analytic cone/cylinder descriptor, or `null`.
+     * @param {{type: string, basisCurve: object, origin: number[], xAxis: number[], yAxis: number[], zAxis: number[]}} source Surface of
+     *     revolution. The result keeps it together with the limits that a trim gives to its parameters.
+     * @returns {object|null} Analytic descriptor without limits, or `null` for another curve and for a line that sweeps none of these
+     *     surfaces.
      * @private
      */
-    static #describeLineRevolutionAsConeOrCylinder(basisCurve, axisFrame) {
+    static #describeRevolvedLine(source) {
+        const { basisCurve, origin, xAxis, yAxis, zAxis } = source
+        const axisFrame = { origin, xAxis, yAxis, zAxis }
         if (basisCurve?.type !== 'line') {
             return null
         }
@@ -584,11 +587,7 @@ export class AnalyticGeometry {
                 // The height grows along the line. A line against the axis turns the normal towards the axis.
                 zAxis: axialDirection < 0 ? Vector3.scale(axisFrame.zAxis, -1) : axisFrame.zAxis,
                 radius: radialOriginLength,
-                sourceSurfaceOfRevolution: {
-                    type: 'surface_of_revolution',
-                    basisCurve,
-                    ...axisFrame
-                }
+                sourceSurfaceOfRevolution: source
             }
         }
 
@@ -602,11 +601,7 @@ export class AnalyticGeometry {
                 yAxis: Vector3.scale(axisFrame.yAxis, side),
                 zAxis: Vector3.scale(axisFrame.zAxis, side),
                 // Only a face without edges needs the parameters of the line.
-                parameterSurface: {
-                    type: 'surface_of_revolution',
-                    basisCurve,
-                    ...axisFrame
-                }
+                parameterSurface: source
             }
         }
 
@@ -627,11 +622,7 @@ export class AnalyticGeometry {
             origin: Vector3.add(axisFrame.origin, Vector3.scale(axisFrame.zAxis, axialOrigin)),
             radius: radialOriginLength,
             semiAngle: Math.atan(radialSlope),
-            sourceSurfaceOfRevolution: {
-                type: 'surface_of_revolution',
-                basisCurve,
-                ...axisFrame
-            }
+            sourceSurfaceOfRevolution: source
         }
     }
 
@@ -672,22 +663,28 @@ export class AnalyticGeometry {
             return null
         }
 
-        const revolutionTrim = describeRevolutionTrim(basisSurface, surfaceEntity)
-        if (revolutionTrim) {
-            return { ...revolutionTrim, sourceKind: basisSurface.sourceKind ?? 'rectangular_trimmed' }
+        const sourceKind = basisSurface.sourceKind ?? 'rectangular_trimmed'
+        // A straight profile sweeps a plane, cone or cylinder. The limits belong to the parameters of the profile.
+        const source = resolveParameterSurface(basisSurface)
+        if (source.type === 'surface_of_revolution') {
+            const revolution = describeRevolutionTrim(source, surfaceEntity)
+            return { ...(AnalyticGeometry.#describeRevolvedLine(revolution) ?? revolution), sourceKind }
         }
-        const analyticTrim =
-            basisSurface.type === 'linear_extrusion'
-                ? ExtrusionParameterTransfer.describeRectangularExtrusionTrim(basisSurface, surfaceEntity)
-                : describeRectangularAnalyticTrim(basisSurface, surfaceEntity)
-        return {
-            ...basisSurface,
-            sourceKind: basisSurface.sourceKind ?? 'rectangular_trimmed',
+        const isExtrusion = source.type === 'linear_extrusion'
+        const trimmed = {
+            ...source,
+            sourceKind,
             rectangularTrimmed: true,
             uDomain: [Math.min(uFirst, uLast), Math.max(uFirst, uLast)],
             vDomain: [Math.min(vFirst, vLast), Math.max(vFirst, vLast)],
-            ...analyticTrim
+            ...(isExtrusion
+                ? ExtrusionParameterTransfer.describeRectangularExtrusionTrim(source, surfaceEntity)
+                : describeRectangularAnalyticTrim(source, surfaceEntity))
         }
+        if (!surfaceEntity.faceTransfer) {
+            return trimmed
+        }
+        return source.type === 'bspline_surface' ? restoreSplinePeriods(trimmed) : { ...describeSweptPlane(trimmed), sourceKind }
     }
 
     /**

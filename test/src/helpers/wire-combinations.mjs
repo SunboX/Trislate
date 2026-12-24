@@ -70,6 +70,14 @@ const variants = {
 }
 
 /**
+ * A trim around the surface of a face with edges.
+ * @typedef {object} SurfaceTrim
+ * @property {boolean[]} senses Whether U and V keep their directions.
+ * @property {number[]} [us] First and last limit in U. The default is a whole turn.
+ * @property {number[]} [vs] First and last limit in V. The default is the whole surface, or more than its wires need.
+ */
+
+/**
  * A wire that walks an edge from the border of the face and back again.
  * @typedef {object} RetracedVariant
  * @property {number} width Angle between both ends of the face. A full turn makes a band.
@@ -165,13 +173,14 @@ export class WireCombinations {
      * Writes one face.
      * @param {string} support Name of the surface.
      * @param {string} name Name of the wires.
-     * @param {{start?: number, sameSense?: boolean, isMisdirected?: boolean, placeVertex?: (point: number[]) => number[]}} [options={}]
-     *     Angle at which the wires start, the direction of the face against its surface, whether the file states the wrong direction for
-     *     the outer wires, and the stated position of the vertex at the end of an edge.
+     * @param {{
+     *     start?: number, sameSense?: boolean, isMisdirected?: boolean, placeVertex?: (point: number[]) => number[], trim?: SurfaceTrim
+     * }} [options={}] Angle at which the wires start, the direction of the face against its surface, whether the file states the wrong
+     *     direction for the outer wires, the stated position of the vertex at the end of an edge, and a trim around the surface.
      * @returns {{bytes: Uint8Array, area: number, vector: number[], border: number}} STEP file, area of the face, integral of the face
      *     normal over it and length of its border.
      */
-    static build(support, name, { start = 0.4, sameSense = true, isMisdirected = false, placeVertex } = {}) {
+    static build(support, name, { start = 0.4, sameSense = true, isMisdirected = false, placeVertex, trim } = {}) {
         const file = new GeneratedStepFaces(placeVertex)
         const surface = supports[support](file)
         const variant = variants[name]
@@ -184,8 +193,26 @@ export class WireCombinations {
         const directedWires = WireCombinations.#writeOuterWires(surface, variant, start)
         const outerWires = isMisdirected ? directedWires.map(GeneratedStepFaces.reverse) : directedWires
         const wires = variant.holesFirst ? [...holeWires, ...outerWires] : [...outerWires, ...holeWires]
-        file.face(surface.surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        const carrier = trim ? WireCombinations.#trim(file, support, surface, trim) : surface.surface
+        // One reversed parameter turns the surface around. The face keeps its side, and so do its wires.
+        const isTurned = trim !== undefined && trim.senses[0] !== trim.senses[1]
+        file.face(carrier, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense: sameSense !== isTurned })
         return { bytes: file.bytes(), ...WireCombinations.#measure(surface, variant, start, holes, sameSense ? 1 : -1) }
+    }
+
+    /**
+     * Writes a trim around a surface.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {string} name Name of the surface.
+     * @param {Support} support Surface with this name.
+     * @param {SurfaceTrim} trim Limits and directions.
+     * @returns {string} Surface reference.
+     */
+    static #trim(file, name, { surface, whole }, { senses, us, vs }) {
+        // The knots of the splines run from 0 to 1.
+        const turn = /^(spline|extruded .*spline)/.test(name) ? [0, 1] : [0, TAU]
+        const profile = /^(spline|revolved .*spline)/.test(name) ? [0, 1] : (whole ?? [0, 4])
+        return file.trim(surface, us ?? turn, vs ?? profile, senses)
     }
 
     /**
