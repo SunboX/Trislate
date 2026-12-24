@@ -5,6 +5,7 @@ Measure allocations in Node, confirm execution time in Chrome and compare indivi
 the [WebAssembly reference build](source-layout.md#comparison-builds). The [browser benchmark guide](browser-benchmarking.md) covers the
 interactive pages and cold starts.
 
+The [1.3.1 measurements](plans/2026-12-24-import-speed-1.3.1.md) cover a large library of electronic components, faces with many holes, long outlines and large models.
 The [1.3.0 progress measurements](plans/2026-12-24-import-progress-1.3.0.md) show how closely the reported progress follows the time.
 The [1.2.2 measurements](plans/2026-12-23-first-imports-1.2.2.md) cover first imports in all formats, repeated imports and the calculations that they no longer need.
 The [1.2.0 loading measurements](plans/2026-12-23-module-loading-1.2.0.md) show how long a worker takes from its start to the first model and what a gallery page displays.
@@ -39,6 +40,28 @@ compare the tokenizer with a version based on regular expressions.
 ```bash
 node --test test/src/brep/shared-vertex-separation.test.mjs test/src/brep/planar-line-notches.test.mjs test/src/mesh/coaxial-circle-stations.test.mjs test/src/api/vrml-tokens.test.mjs
 ```
+
+The time for a face should grow evenly with its holes and edges, and the time for a model with its faces and bodies. The tests for
+[many holes](../test/src/mesh/many-holes-preparation.test.mjs), [long outlines](../test/src/brep/long-wires.test.mjs),
+[many bodies](../test/src/mesh/enclosed-face-bounds.test.mjs) and [healed tolerances](../test/src/mesh/shared-wire-healing-publication.test.mjs)
+count basic operations instead of measuring times, so they give the same answer on every machine.
+
+```bash
+node --test test/src/mesh/many-holes-preparation.test.mjs test/src/brep/long-wires.test.mjs test/src/mesh/enclosed-face-bounds.test.mjs test/src/mesh/shared-wire-healing-publication.test.mjs
+```
+
+[Generated faces](../test/src/helpers/wire-combinations.mjs) have a known area and a known border. The tests for
+[closed surfaces](../test/src/mesh/closed-surface-wires.test.mjs), [closed profiles](../test/src/mesh/extruded-profile-seams.test.mjs),
+[imprecise vertices](../test/src/mesh/imprecise-vertices.test.mjs), [borders with steps](../test/src/mesh/stepped-borders.test.mjs),
+[edges that run back on themselves](../test/src/mesh/retraced-edges.test.mjs) and [outlines that touch themselves](../test/src/mesh/touching-outlines.test.mjs) compare both with the mesh and reject folded triangles. Others check on which side a face lies: on
+[revolved](../test/src/mesh/revolved-lines.test.mjs) and [extruded lines](../test/src/mesh/extruded-lines.test.mjs), on
+[trimmed surfaces](../test/src/mesh/trimmed-surfaces.test.mjs) and [without any edges](../test/src/mesh/faces-without-edges.test.mjs).
+
+The tests for [shared rings](../test/src/mesh/shared-rings.test.mjs) and [neighboring surfaces](../test/src/mesh/neighboring-surfaces.test.mjs)
+join two generated faces at a ring of circles or spline curves. The ring crosses the cuts of both surfaces, and no gap may be left between them.
+Whole solids must be closed and have the right area and volume in every notation that a file allows. The tests write
+[turned solids](../test/src/mesh/turned-solids.test.mjs), [drilled blocks](../test/src/mesh/drilled-blocks.test.mjs),
+[columns with an elliptic outline](../test/src/mesh/extruded-ellipse-walls.test.mjs) and [oblique cuts](../test/src/mesh/oblique-cuts.test.mjs).
 
 ## Exact output across the gallery
 

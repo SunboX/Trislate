@@ -87,11 +87,18 @@ The [general face mesher](../src/mesh/sampler/general/face-mesher.mjs) covers cu
 sampler knows. It unrolls the wires into the [parameter plane](../src/mesh/sampler/general/surface-chart.mjs),
 finds the [regions between them](../src/mesh/sampler/general/trimmed-regions.mjs) and divides the triangles
 of each region until they follow the surface. A closed surface needs a cut to become flat. Where the holes leave no straight line
-free, the [cut leads from hole to hole](../src/mesh/sampler/general/hole-route.mjs).
+free, the [cut leads from hole to hole](../src/mesh/sampler/general/hole-route.mjs). The plane is distorted around a pole, such as the tip of a
+cone, where a whole line of it is a single point. The mesher therefore looks for folded triangles at the end and replaces their longest sides.
 The [boundary check](../src/mesh/sampler/general/boundary-check.mjs) compares the open sides of a finished mesh with the
 wires of its face. When a specialized sampler missed a part of the face, the general mesher replaces its mesh.
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
 The [wire combinations](../test/src/compat/generated-wire-combinations.test.mjs) test bands, patches, caps and holes on every support.
+
+Two faces that meet at an edge need the same points on it, or a gap opens between them. The cut of a closed surface divides the edges that
+it crosses, and only one of the two faces may know this cut. The sampler therefore collects the
+[cuts of all faces on an edge](../src/mesh/sampler/periodic/seam-cuts.mjs) and gives each face the points of the same parts. It visits the faces
+in the order of the file. The first one that divides an edge creates the vertex, and all others keep it together with its parameter, although their
+own curves can meet the edge a rounding error beside it.
 
 A STEP file can write the same surface in several ways. A line that turns around an axis or moves along a path forms a plane, a cone or a
 cylinder, and [the importer describes it as such](../src/brep/surfaces/analytic/core.mjs). The descriptor keeps the original surface, because the
@@ -99,6 +106,8 @@ limits of a [trim](../src/brep/surfaces/analytic/descriptors/trims-and-offsets.m
 A face without edges covers the whole rectangle of its limits, and the general face mesher fills it.
 Some outlines walk an edge into a face and back again. The [wire of the face](../src/brep/topology/wires/wire-vertices.mjs) drops
 such an edge where nothing lies behind it, and keeps it as a [slit](../src/mesh/sampler/bspline/polygons/boundary-constraint-edges.mjs) where it leads to a hole.
+Other outlines touch themselves at a vertex. No triangle reaches across it, so the
+[triangulation](../src/mesh/sampler/general/polygon-triangulation.mjs) divides the areas on both sides one by one.
 
 Two steps look at the curves of a face before they calculate anything expensive. The
 [mesh face checker](../src/mesh/sampler/triangulation/mesh-face-checker.mjs) finds crossings between the edge polygons of planar
