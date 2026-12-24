@@ -580,6 +580,8 @@ export class AnalyticGeometry {
             return {
                 type: 'cylinder',
                 ...axisFrame,
+                // The height grows along the line. A line against the axis turns the normal towards the axis.
+                zAxis: axialDirection < 0 ? Vector3.scale(axisFrame.zAxis, -1) : axisFrame.zAxis,
                 radius: radialOriginLength,
                 sourceSurfaceOfRevolution: {
                     type: 'surface_of_revolution',
@@ -589,7 +591,19 @@ export class AnalyticGeometry {
             }
         }
 
-        if (Math.abs(axialDirection) < 1e-12 || radialOriginLength < 1e-12) {
+        if (Math.abs(axialDirection) < 1e-12) {
+            // The line sweeps a plane. Its halves on both sides of the axis face opposite directions.
+            const side = Vector3.dot(radialOrigin, basisCurve.direction) < 0 ? 1 : -1
+            return {
+                type: 'plane',
+                origin: Vector3.add(axisFrame.origin, Vector3.scale(axisFrame.zAxis, axialOrigin)),
+                xAxis: axisFrame.xAxis,
+                yAxis: Vector3.scale(axisFrame.yAxis, side),
+                zAxis: Vector3.scale(axisFrame.zAxis, side)
+            }
+        }
+
+        if (radialOriginLength < 1e-12) {
             return null
         }
 

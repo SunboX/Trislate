@@ -478,7 +478,7 @@ export class PeriodicSurfaceBands {
      * @private
      */
     static #isSupportedPeriodicBandSurface(surface) {
-        return surface?.type === 'cone' || surface?.type === 'cylinder' || surface?.type === 'torus'
+        return ['cone', 'cylinder', 'torus'].includes(surface?.type) && !surface.sourceSurfaceOfRevolution
     }
 
     /**

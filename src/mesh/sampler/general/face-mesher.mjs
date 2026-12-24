@@ -77,7 +77,8 @@ export class GeneralFaceMesher {
             angle: settings.angularDeflection > 0 ? settings.angularDeflection : DEFAULT_ANGULAR_DEFLECTION,
             minimumSize: RELATIVE_MINIMUM_SIZE * deflection
         }
-        const chart = new SurfaceChart(surface, RELATIVE_POINT_TOLERANCE * deflection)
+        // A revolved line can run against the axis. Then the face looks the other way than the cone or cylinder of the same shape.
+        const chart = new SurfaceChart(surface.sourceSurfaceOfRevolution ?? surface, RELATIVE_POINT_TOLERANCE * deflection)
         const loops = ParameterLoops.resolve(face, surface, chart, settings)
         const region = loops && new TrimmedRegions(chart, limits).assemble(loops)
         if (!region) {
