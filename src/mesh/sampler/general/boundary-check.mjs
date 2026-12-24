@@ -287,7 +287,8 @@ const REVERSED_WIRE_GAIN = 0.9
  * hole twice instead of leaving it out. A second mesh can tell which of them is the case.
  *
  * On a surface without a border, both parts beside a wire have the same boundary. The direction of the wires then tells which of
- * them is the face. A doubled surface has both normals everywhere, so that the direction says nothing.
+ * them is the face. A wire that contains a seam tells it better, because only one of both parts has this seam inside. A doubled
+ * surface has both normals everywhere, so that the direction says nothing.
  */
 export class BoundaryCheck {
     #face
@@ -380,8 +381,26 @@ export class BoundaryCheck {
         return (
             !chart.isClosed ||
             chart.isDoubled ||
-            BoundaryCheck.#isAlongNormal(sample, chart) === (isForward === (this.#face.sameSense !== false))
+            BoundaryCheck.#isAlongNormal(sample, chart) === (isForward === (this.#face.sameSense !== false)) ||
+            this.#containsSeam(sample)
         )
+    }
+
+    /**
+     * Tests whether a mesh runs along a seam. A wire that follows an edge in both directions encloses it, even when the file states
+     * the wrong direction for the wire.
+     * @param {{positions: number[][], indices: ArrayLike<number>}} sample Mesh of the face in document units.
+     * @returns {boolean} Whether one of the wires has a seam and triangles meet along all of its sides.
+     */
+    #containsSeam(sample) {
+        const identify = this.#createNodeNumbering()
+        const name = (side) => side.map(identify).join()
+        const seam = this.#polygons.flatMap((polygon) => {
+            const names = new Set(BoundaryCheck.#listPolygonSides(polygon).map(name))
+            return [...names].filter((side) => names.has(side.split(',').reverse().join()))
+        })
+        const sides = new Set(BoundaryCheck.#listMeshSides(sample).map(name))
+        return seam.length > 0 && seam.every((side) => sides.has(side))
     }
 
     /**
@@ -502,20 +521,7 @@ export class BoundaryCheck {
      * @returns {[number[], number[]][]} Sides without a counterpart.
      */
     #removeOpposites(sides) {
-        const unit = this.#deflection / 1000
-        const nodes = new Map()
-        /**
-         * Numbers a position. Nodes on both sides of a seam have the same position.
-         * @param {number[]} position Start or end of a side.
-         * @returns {number} Number of the position.
-         */
-        const identify = (position) => {
-            const key = position.map((value) => Math.round(value / unit)).join()
-            if (!nodes.has(key)) {
-                nodes.set(key, nodes.size)
-            }
-            return nodes.get(key)
-        }
+        const identify = this.#createNodeNumbering()
         const open = new Map()
         for (const side of sides) {
             const [from, to] = side.map(identify)
@@ -528,6 +534,22 @@ export class BoundaryCheck {
             }
         }
         return [...open.values()].flat()
+    }
+
+    /**
+     * Prepares numbers for positions. Nodes on both sides of a seam have the same position and get the same number.
+     * @returns {(position: number[]) => number} Function that returns the number of a position.
+     */
+    #createNodeNumbering() {
+        const unit = this.#deflection / 1000
+        const nodes = new Map()
+        return (position) => {
+            const key = position.map((value) => Math.round(value / unit)).join()
+            if (!nodes.has(key)) {
+                nodes.set(key, nodes.size)
+            }
+            return nodes.get(key)
+        }
     }
 
     /**

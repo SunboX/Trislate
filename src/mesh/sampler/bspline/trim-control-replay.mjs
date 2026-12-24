@@ -13,8 +13,9 @@ import { DelaunayTriangles } from './polygons/triangle-cleanup.mjs'
 import { StructuredBsplinePolygon } from './polygons/sample.mjs'
 import { refineRegisteredBsplineFace } from './refinement/refinement-control-loop.mjs'
 import { allocateBsplineSurfaceWireReplay } from './wires/tolerances.mjs'
-import { createMeshClassifier, collectTriangulationNodes } from '../triangulation/frontier.mjs'
+import { createMeshClassifier, collectTriangulationNodes, MultiwireFrontier } from '../triangulation/frontier.mjs'
 import { resolveOrderedWorkingBsplineSurface } from '../../../brep/surfaces/bspline/adaptors/surface-adaptor.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../brep/surfaces/bspline/surface-domain.mjs'
 import { SurfaceUvColumns } from './segment-sampling.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { TriangleRefinement } from '../triangulation/triangle-refinement.mjs'
@@ -96,6 +97,7 @@ function addBsplineNaturalBoundary(surface, wires, settings) {
         edges,
         healedEdgeSampleChains: chains,
         classifierLoop: boundary.domainLoop,
+        displacement: [0, 0],
         isOuterWire: true,
         adaptorBounds: domains
     }
@@ -120,6 +122,35 @@ function addBsplineNaturalBoundary(surface, wires, settings) {
         }
     })
     return [natural, ...holes]
+}
+
+/**
+ * Tests whether wires bound a region of the parameter plane.
+ *
+ * A wire around a closed surface ends one period further, so that it bounds nothing without a seam. Where the largest wire is a hole,
+ * the region has no outer border. The natural boundary is one, even when another wire is damaged and stays open.
+ * @param {object} surface B-spline support.
+ * @param {{classifierLoop: {uv: number[]}[], displacement: number[], computedNaturalBoundaryRequired?: boolean}[]} wires Prepared wires
+ *     with the material on their left. When one of them requires the natural boundary, the list contains it.
+ * @param {{lengthUnitScale?: number, repairPrecision?: number, modelPrecision?: number}} settings Precision of the transfer.
+ * @returns {boolean} Whether the wires include the natural boundary, or all of them close and the largest one has the region inside.
+ *     Always true on a surface that closes in no direction, because its wires can only be damaged.
+ */
+function encloseRegion(surface, wires, settings) {
+    if (wires.some(({ computedNaturalBoundaryRequired }) => computedNaturalBoundaryRequired)) {
+        return true
+    }
+    const sizes = [surface.uDomain, surface.vDomain].map(([lower, upper]) => upper - lower)
+    const isOpen = wires.some(({ displacement }) => displacement.some((distance, axis) => Math.abs(distance) > 0.5 * sizes[axis]))
+    if (!isOpen) {
+        const polygons = wires.map(({ classifierLoop }) => classifierLoop.map(({ uv }) => uv))
+        if (PlanarGeometry.signedArea2D(polygons[MultiwireFrontier.selectOuterWire(polygons)]) >= 0) {
+            return true
+        }
+    }
+    const scale = Number(settings.lengthUnitScale) || 1
+    const precision = Math.max(Number(settings.repairPrecision ?? settings.modelPrecision) || 0, 1e-7 / scale)
+    return ![0, 1].some((axis) => resolveBsplineSurfaceClosure(surface, axis, precision, 1e-7 / scale).closed)
 }
 
 /**
@@ -198,6 +229,10 @@ export function sampleBsplineTrimControlReplay(face, surface, settings, options 
         preparedWires = addBsplineNaturalBoundary(surface, preparedWires, resolvedSamplingSettings)
     }
     if (!preparedWires || preparedWires.some((wire) => !wire || wire.classifierLoop.length < 3)) {
+        return PlanarGeometry.createEmptySample()
+    }
+    // Triangles fill the left side of the frontier. Where this side has no border, the search for them would run through the whole mesh.
+    if (!composedWires && !encloseRegion(surface, preparedWires, resolvedSamplingSettings)) {
         return PlanarGeometry.createEmptySample()
     }
     // Surface parameter subdivision uses the trimmed face surface adaptor bounds, whose

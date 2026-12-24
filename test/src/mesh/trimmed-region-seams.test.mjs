@@ -61,6 +61,30 @@ function hole([u, v], [width, height], count) {
 }
 
 /**
+ * Draws staggered holes that do not touch each other. Together, they block every straight line across the area from three rows on.
+ * @param {() => number} random Source of numbers between 0 and 1.
+ * @param {number[]} rangeV Lowest and highest value across the rows.
+ * @param {boolean} isRing Whether the holes can lie in any period of the second parameter as well.
+ * @returns {number[][][]} Clockwise ellipses. Each one can lie any number of turns away from the others.
+ */
+function staggeredHoles(random, [low, high], isRing) {
+    const [rows, columns] = [3, 4].map((least) => least + Math.floor(4 * random()))
+    const pitch = [TAU / columns, (high - low) / rows]
+    return Array.from({ length: rows * columns }, (_, index) => {
+        const [row, column] = [Math.floor(index / columns), index % columns]
+        // Neighboring rows are half a hole apart, so that one closes the gaps of the other.
+        const center = [(column + (row % 2) / 2 + 0.06 * random()) * pitch[0], low + (row + 0.5) * pitch[1]]
+        const turns = [Math.floor(7 * random()) - 3, isRing ? Math.floor(5 * random()) - 2 : 0]
+        const size = [(0.3 + 0.16 * random()) * pitch[0], (0.25 + 0.2 * random()) * pitch[1]]
+        return hole(
+            center.map((value, axis) => value + turns[axis] * TAU),
+            size,
+            6 + Math.floor(12 * random())
+        )
+    })
+}
+
+/**
  * Tells on which side of a line a point lies.
  * @param {number[]} from Start of the line.
  * @param {number[]} to End of the line.
@@ -110,6 +134,25 @@ function areaOf(polygon) {
     return sidesOf(polygon).reduce((sum, [[x, y], [nextX, nextY]]) => sum + (x * nextY - nextX * y) / 2, 0)
 }
 
+/**
+ * Tests the region between holes.
+ * @param {{outer: object[], holes: object[][]}|null} region Outer polygon and the holes that no cut divides.
+ * @param {number[][][]} holes All holes of the face.
+ * @param {number} area Area of the parameter plane without the holes.
+ * @param {string} name Name of the case.
+ * @param {number[]} [turnsV=[0]] Turns in the second parameter in which the holes can lie.
+ * @returns {void}
+ */
+function assertRegion(region, holes, area, name, turnsV = [0]) {
+    assert.ok(region, name)
+    const outer = region.outer.map((node) => node.uv)
+    const inner = region.holes.map((polygon) => polygon.map((node) => node.uv))
+    const [total, removed] = [[outer, ...inner], holes].map((polygons) => polygons.reduce((sum, polygon) => sum + areaOf(polygon), 0))
+    assert.ok(Math.abs(total - area - removed) < 1e-6, `${name}: ${total} instead of ${area + removed}`)
+    assert.equal(countCrossings(outer, holes, turnsV), 0, name)
+    assert.equal(countCrossings(outer, [outer]), 0, `${name}: the outer polygon crosses itself or its copies`)
+}
+
 test('a band is cut open beside its holes', () => {
     let found = 0
     for (let seed = 1; seed <= 150; seed += 1) {
@@ -149,5 +192,34 @@ test('a seam passes the only gap between holes, however long the sides beside it
         const region = assemble([...rings, ...[wall, ...small].map((polygon) => wire(polygon))])
         assert.ok(region, `Gap ${gap}`)
         assert.ok(Math.abs((((region.outer[0].uv[0] - (TAU * gap) / count) / TAU) % 1) * TAU) < 1e-9, `Gap ${gap}: ${region.outer[0].uv}`)
+    }
+})
+
+test('a cut leads from hole to hole where no straight line across a band is free', () => {
+    const count = 16
+    const [lower, upper] = [0, HEIGHT].map((height) => Array.from({ length: count }, (_, index) => [(TAU * index) / count, height]))
+    const rings = [wire(lower, 1), wire(upper.toReversed(), -1)]
+    // Two rows of holes overlap along the band.
+    const rows = Array.from({ length: 8 }, (_, index) => hole([(TAU * index) / 8, index % 2 ? 3 : 7], [0.5, 1], 12))
+    const region = assemble([...rings, ...rows.map((polygon) => wire(polygon))])
+    assert.ok(region.holes.length < rows.length, 'The cut passes some of the holes')
+    // One hole less leaves a straight line free, and the cut takes it.
+    assert.equal(assemble([...rings, ...rows.slice(1).map((polygon) => wire(polygon))]).holes.length, rows.length - 1)
+    for (let seed = 1; seed <= 120; seed += 1) {
+        const random = createRandom(seed)
+        const holes = staggeredHoles(random, [0.5, HEIGHT - 0.5], false)
+        assertRegion(assemble([...rings, ...holes.map((polygon) => wire(polygon))]), holes, TAU * HEIGHT, `Band ${seed}`)
+    }
+})
+
+test('two cuts through staggered holes unroll a ring', () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+        const random = createRandom(seed)
+        const holes = staggeredHoles(random, [0, TAU], true)
+        const region = assemble(
+            holes.map((polygon) => wire(polygon, 0, ring)),
+            ring
+        )
+        assertRegion(region, holes, TAU ** 2, `Ring ${seed}`, [-3, -2, -1, 0, 1, 2, 3])
     }
 })

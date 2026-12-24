@@ -250,11 +250,25 @@ export class ValidatedCylinderFace {
         ) {
             return false
         }
-        if (record.comparedBounds !== bounds || settings.stepEdgeParameterCache || !StepMeshingScope.hasCompleteTopology()) {
-            record.comparedBounds = settings.stepEdgeParameterCache ? null : bounds
-            record.sameBounds = ValidatedCylinderFace.#boundsStillMatch(record, bounds, boundSenses, settings)
+        // Every edge of the face asks this question. Once the topology is complete, its wires have to be compared only once.
+        const isFinal = StepMeshingScope.hasCompleteTopology() && !settings.stepEdgeParameterCache
+        if (isFinal && record.compared && ValidatedCylinderFace.#sameWires(record.compared, bounds, boundSenses)) {
+            return record.compared.matches
         }
-        return record.sameBounds
+        const matches = ValidatedCylinderFace.#boundsStillMatch(record, bounds, boundSenses, settings)
+        record.compared = isFinal ? { bounds, boundSenses, matches } : null
+        return matches
+    }
+
+    /**
+     * Tests whether the last comparison of a face had the same wires.
+     * @param {{bounds: object[][], boundSenses: boolean[]}} compared Wires of the last comparison, as many as now.
+     * @param {object[][]} bounds Source-order occurrence arrays.
+     * @param {boolean[]} boundSenses Oriented wire senses.
+     * @returns {boolean} Whether every wire has the same list of occurrences and the same direction.
+     */
+    static #sameWires(compared, bounds, boundSenses) {
+        return bounds.every((edges, index) => edges === compared.bounds[index] && boundSenses[index] === compared.boundSenses[index])
     }
 
     /**
@@ -411,6 +425,10 @@ export class ValidatedCylinderFace {
     }
 }
 
+/**
+ * Last pcurves of a cylinder face by the options of its request.
+ * @type {WeakMap<object, {face: object, surface: object, context: object|null}>}
+ */
 const ownerContexts = new WeakMap()
 
 /**

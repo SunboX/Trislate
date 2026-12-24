@@ -137,7 +137,10 @@ export function sampleSphericalNaturalBoundary(face, surface, settings, boundary
     const hull = chains.flatMap((c) =>
         c[0].projectedUvEvaluator.surfacePcurve.type === 'line' ? c.map((s) => s.uv) : c[0].projectedUvEvaluator.surfacePcurve.controlPoints
     )
-    const wireBounds = [0, 1].map((axis) => [LongLists.minimum(hull.map((point) => point[axis])), LongLists.maximum(hull.map((point) => point[axis]))])
+    const wireBounds = [0, 1].map((axis) => [
+        LongLists.minimum(hull.map((point) => point[axis])),
+        LongLists.maximum(hull.map((point) => point[axis]))
+    ])
     const selection = resolveNaturalBoundIntervals(
         [
             [0, Math.PI * 2],

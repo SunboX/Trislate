@@ -203,8 +203,8 @@ class CircleCellPages {
     }
 }
 
-// Most recent registrations whose circle sizes choose the sub-grid resolution of a cell.
-const SIZE_SAMPLE = 64
+// Registrations whose circle sizes choose the sub-grid resolution of a cell. A longer list is read at regular distances.
+const SIZE_SAMPLE = 128
 // Upper bound of the finest sub-grid's rows and of its columns.
 const MAX_DIVISIONS = 64
 // Fewest finest sub-cells worth a sub-grid. A cell of larger circles keeps the coefficient-page index.
@@ -369,8 +369,9 @@ export class CircleCellSubgrid {
     }
 
     /**
-     * Empties the sub-grids, the finest at a resolution fitted to the median selection reach of the latest live registrations.
-     * The median circle box then spans about one finest sub-cell along each axis.
+     * Empties the sub-grids, the finest at a resolution fitted to the median selection reach of the live registrations.
+     * The median circle box then spans about one finest sub-cell along each axis. The sample covers the whole list, because
+     * neighboring entries come from the same part of the mesh, and their size says little about the other circles.
      * @param {CircleCellSubgridState} cell Cell index whose levels are replaced.
      * @param {number[]} ids Physical list of the cell.
      * @param {number} end Exclusive end of the registrations to sample.
@@ -378,7 +379,7 @@ export class CircleCellSubgrid {
      */
     #resize(cell, ids, end) {
         const reaches = []
-        const stride = Math.max(1, Math.floor(end / (2 * SIZE_SAMPLE)))
+        const stride = Math.max(1, Math.floor(end / SIZE_SAMPLE))
         for (let i = end - 1; i >= 0; i -= stride) {
             const id = ids[i]
             const values = this.#blocks[id >>> 6]

@@ -7,7 +7,7 @@ import { PcurveApproximation } from '../bspline/projected-pcurves/approximation.
 import { CylinderSupportBounds, resolveConicalRangeSupportBounds } from '../geometry/bounds/curve-geometry-bounds.mjs'
 import { AnalyticPcurveInterpolation } from '../bspline/projected-pcurves/analytic-pcurve-interpolation.mjs'
 import { resolveConicalWirePcurveBoundingUvs } from '../cone/seam-insertion.mjs'
-import { resolveCylinderWirePcurveBoundingUvs } from '../cylinder/boundary-pcurves.mjs'
+import { resolveCylinderFaceWireBoundingUvs } from '../cylinder/boundary-pcurves.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
@@ -159,15 +159,12 @@ export function resolveTrimmedRuledAnalyticFaceBoundingUvs(face, surface, option
     let hasStoredPcurveTrim = false
     const endpointUvs = []
 
-    for (const bound of face?.bounds ?? []) {
+    const cylinderUvs = surface.type === 'cylinder' && face.bounds ? resolveCylinderFaceWireBoundingUvs(face, surface, options) : []
+    for (const [index, bound] of (face.bounds ?? []).entries()) {
         const storedWireUvs =
             surface.type === 'cone'
                 ? resolveConicalWirePcurveBoundingUvs(bound, surface, { ...options, computedFaceSameSense: face.sameSense })
-                : resolveCylinderWirePcurveBoundingUvs(bound, surface, {
-                      ...options,
-                      computedFace: face,
-                      computedFaceSameSense: face.sameSense
-                  })
+                : cylinderUvs[index]
         if (storedWireUvs) {
             hasStoredPcurveTrim = true
             for (const uv of storedWireUvs) {

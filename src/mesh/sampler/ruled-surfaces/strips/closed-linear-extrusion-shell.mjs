@@ -67,7 +67,10 @@ export class ClosedExtrusionShell {
         const boundedSurface = {
             ...surface,
             uDomain: boundary.uDomain,
-            vDomain: [LongLists.minimum(boundary.samples.map((sample) => sample.uv[1])), LongLists.maximum(boundary.samples.map((sample) => sample.uv[1]))]
+            vDomain: [
+                LongLists.minimum(boundary.samples.map((sample) => sample.uv[1])),
+                LongLists.maximum(boundary.samples.map((sample) => sample.uv[1]))
+            ]
         }
         const {
             workingSurface: convertedSurface,
@@ -88,7 +91,10 @@ export class ClosedExtrusionShell {
         // their bounds from source V loses the independently retained working bits.
         const workingSurface = {
             ...convertedSurface,
-            vDomain: [LongLists.minimum(workingBoundary.map((sample) => sample.uv[1])), LongLists.maximum(workingBoundary.map((sample) => sample.uv[1]))]
+            vDomain: [
+                LongLists.minimum(workingBoundary.map((sample) => sample.uv[1])),
+                LongLists.maximum(workingBoundary.map((sample) => sample.uv[1]))
+            ]
         }
         const { uParams, vParams } = ExtrusionPolygonBoundary.resolveParamSets(workingSurface, face, workingSettings, workingDomain)
         const seeds = collectLinearExtrusionSurfaceNodes(workingSurface, uParams, vParams, workingSettings)

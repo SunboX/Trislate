@@ -1,13 +1,14 @@
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { MultiwireFrontier } from '../triangulation/frontier.mjs'
 import { ParameterLoops } from './boundary-check.mjs'
+import { HoleRoute, SeamGeometry } from './hole-route.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
 const MAX_LINE_LEVEL = 11
 const RELATIVE_AREA_TOLERANCE = 1e-9
 const POLE_NODES = 24
 const SEAM_CANDIDATES_PER_NODE = 3
-const RELATIVE_SEAM_TOLERANCE = 1e-9
+const SHIFT_TOLERANCE = 1e-6
 
 /**
  * Joins the wires of a face to one simply bounded region of the parameter plane.
@@ -63,7 +64,8 @@ export class TrimmedRegions {
             if (mirrored) {
                 return mirrored
             }
-            const natural = this.#naturalBand(TrimmedRegions.#directHoles(loops))
+            const isHole = loops.length === 0 || !this.#containsSeam(loops[outerIndex])
+            const natural = isHole ? this.#naturalBand(TrimmedRegions.#directHoles(loops)) : null
             if (natural) {
                 return this.#cutBand(natural.band, natural.holes, natural.axis)
             }
@@ -74,6 +76,24 @@ export class TrimmedRegions {
                   loops.filter((loop, index) => index !== outerIndex)
               )
             : null
+    }
+
+    /**
+     * Tests whether a loop runs along a seam, once in each direction. The face goes on behind the seam, so it lies inside such a loop.
+     * A file that states the direction of a hole is wrong.
+     * @param {import('./types.mjs').ParameterLoop} loop Closed loop.
+     * @returns {boolean} Whether a side of the loop lies one period beside another one that runs against it. A loop that is wider than
+     *     the surface, such as a slot that winds around it, has no such sides.
+     */
+    #containsSeam(loop) {
+        const isWide = this.#chart.periods.some((period, axis) => {
+            const [low, high] = TrimmedRegions.#rangeOf([loop], axis)
+            return period !== null && high - low >= (1 - SHIFT_TOLERANCE) * period
+        })
+        const sides = isWide ? loop.nodes.map((node, index) => [node, loop.nodes[(index + 1) % loop.nodes.length]]) : []
+        return sides.some(([start, end]) =>
+            sides.some(([from, to]) => this.#chart.isRepetition(start, to) && this.#chart.isRepetition(end, from))
+        )
     }
 
     /**
@@ -201,7 +221,10 @@ export class TrimmedRegions {
             { from: start, to: TrimmedRegions.#stopNode(second, second.enter).uv }
         )
         const lower = { nodes: [...sides.forward, ...forward], turns: [1, 0] }
-        const upper = { nodes: [...sides.backward, ...backward.map((node) => TrimmedRegions.#translateNode(node, 0, -around))], turns: [-1, 0] }
+        const upper = {
+            nodes: [...sides.backward, ...backward.map((node) => TrimmedRegions.#translateNode(node, 0, -around))],
+            turns: [-1, 0]
+        }
         return {
             axis: 0,
             band: { lower, upper: TrimmedRegions.#translate(upper, 1, across) },
@@ -319,7 +342,9 @@ export class TrimmedRegions {
      */
     #placeHoles(outer, loops) {
         const polygon = outer.map((node) => node.uv)
-        const extents = [0, 1].map((axis) => LongLists.maximum(polygon.map((uv) => uv[axis])) - LongLists.minimum(polygon.map((uv) => uv[axis])))
+        const extents = [0, 1].map(
+            (axis) => LongLists.maximum(polygon.map((uv) => uv[axis])) - LongLists.minimum(polygon.map((uv) => uv[axis]))
+        )
         // A wire that returns on its own way bounds nothing.
         if (Math.abs(PlanarGeometry.signedArea2D(polygon)) <= RELATIVE_AREA_TOLERANCE * extents[0] * extents[1]) {
             return null
@@ -353,8 +378,13 @@ export class TrimmedRegions {
         const candidates = lower.nodes.flatMap((node, start) =>
             TrimmedRegions.#nearestNodes(node, upper.nodes, axis, period, scale).map((entry) => ({ start, ...entry }))
         )
+        // A seam deviates by at most half a period from its start along the rings, and it ends at the other ring.
+        const reach = [0, 1].map((index) => {
+            const [low, high] = TrimmedRegions.#rangeOf(index === axis ? [lower] : [lower, upper], index)
+            return index === axis ? [low - period, high + period] : [low, high]
+        })
         const sides = TrimmedRegions.#sortSides(
-            [lower, upper, ...holes].flatMap((loop) => this.#periodicSegments(loop, axis)),
+            [lower, upper, ...holes].flatMap((loop) => this.#periodicSegments(loop, axis, reach)),
             axis
         )
         const seam = candidates
@@ -400,26 +430,50 @@ export class TrimmedRegions {
     }
 
     /**
-     * Lists the sides of a loop in all periods in which a seam can meet them.
+     * Lists the sides of a loop in all periods in which a seam can meet them. A file can state a loop any number of periods away.
      * @param {import('./types.mjs').ParameterLoop} loop Ring or closed loop.
      * @param {0|1} axis Parameter in which the rings run.
+     * @param {number[][]} reach Lowest and highest U and V of all seams.
      * @returns {number[][][]} Start and end parameters of every side.
      */
-    #periodicSegments({ nodes, turns }, axis) {
-        const [along, across] = [this.#chart.periods[axis], this.#chart.periods[1 - axis]]
-        const closing = nodes[0].uv.map((value, index) => value + turns[index] * (this.#chart.periods[index] ?? 0))
-        const uvs = [...nodes.map((node) => node.uv), closing]
+    #periodicSegments({ nodes, turns }, axis, reach) {
+        const { periods } = this.#chart
+        const closing = { uv: nodes[0].uv.map((value, index) => value + turns[index] * (periods[index] ?? 0)) }
+        const path = [...nodes, closing]
         const isRing = turns.some(Boolean)
+        const [shiftsU, shiftsV] = reach.map(([first, last], index) => {
+            const period = periods[index]
+            // The rings bound the band only where they are.
+            if (!period || (isRing && index !== axis)) {
+                return [0]
+            }
+            const [low, high] = TrimmedRegions.#rangeOf([{ nodes: path }], index)
+            // A loop that only touches this range counts, also after rounding.
+            const turn = Math.ceil((first - high) / period - SHIFT_TOLERANCE)
+            const count = Math.floor((last - low) / period + SHIFT_TOLERANCE) - turn + 1
+            return Array.from({ length: Math.max(count, 0) }, (unused, step) => (turn + step) * period)
+        })
         const segments = []
-        for (const shiftAlong of [-2 * along, -along, 0, along, 2 * along]) {
-            for (const shiftAcross of across && !isRing ? [-across, 0, across] : [0]) {
-                const shifted = uvs.map((uv) => uv.map((value, index) => value + (index === axis ? shiftAlong : shiftAcross)))
+        for (const shiftU of shiftsU) {
+            for (const shiftV of shiftsV) {
+                const shifted = path.map(({ uv }) => [uv[0] + shiftU, uv[1] + shiftV])
                 for (let index = 1; index < shifted.length; index += 1) {
                     segments.push([shifted[index - 1], shifted[index]])
                 }
             }
         }
         return segments
+    }
+
+    /**
+     * Measures the range of loops in one parameter.
+     * @param {{nodes: {uv: number[]}[]}[]} loops Rings or closed loops.
+     * @param {0|1} axis Parameter.
+     * @returns {number[]} Lowest and highest value.
+     */
+    static #rangeOf(loops, axis) {
+        const values = loops.flatMap(({ nodes }) => nodes.map(({ uv }) => uv[axis]))
+        return [LongLists.minimum(values), LongLists.maximum(values)]
     }
 
     /**
@@ -503,7 +557,7 @@ export class TrimmedRegions {
      */
     static #isBlockedByAny(start, end, sides, axis) {
         // A side that ends this close to the seam still touches it. Twice the tolerance leaves room for rounding.
-        const margin = 2 * RELATIVE_SEAM_TOLERANCE * Math.hypot(end[0] - start[0], end[1] - start[1])
+        const margin = 2 * SeamGeometry.RELATIVE_TOLERANCE * Math.hypot(end[0] - start[0], end[1] - start[1])
         const low = Math.min(start[axis], end[axis]) - margin
         const high = Math.max(start[axis], end[axis]) + margin
         // No side before the first one that reaches this far can overlap the seam.
@@ -540,7 +594,7 @@ export class TrimmedRegions {
             if (SeamGeometry.across(start, seam, point) === 0) {
                 const position =
                     ((point[0] - start[0]) * seam[0] + (point[1] - start[1]) * seam[1]) / (seam[0] * seam[0] + seam[1] * seam[1])
-                if (position > RELATIVE_SEAM_TOLERANCE && position < 1 - RELATIVE_SEAM_TOLERANCE) {
+                if (position > SeamGeometry.RELATIVE_TOLERANCE && position < 1 - SeamGeometry.RELATIVE_TOLERANCE) {
                     return true
                 }
             }
@@ -645,342 +699,5 @@ export class TrimmedRegions {
         const uv = [along, along]
         uv[pole.axis] = pole.value
         return { position: pole.position, uv, pole: true }
-    }
-}
-
-/** Compares points of the parameter plane with straight lines. */
-class SeamGeometry {
-    /**
-     * Returns the position of a point across a line.
-     * @param {number[]} origin Point on the line.
-     * @param {number[]} direction Direction of the line.
-     * @param {number[]} point Point to test.
-     * @returns {number} Positive on the left, negative on the right and zero on the line.
-     */
-    static across(origin, direction, point) {
-        const [x, y] = [point[0] - origin[0], point[1] - origin[1]]
-        const value = direction[0] * y - direction[1] * x
-        const length = Math.hypot(...direction)
-        return Math.abs(value) <= RELATIVE_SEAM_TOLERANCE * length * Math.max(length, Math.hypot(x, y)) ? 0 : value
-    }
-
-    /**
-     * Returns the vector between two points.
-     * @param {number[]} from Start.
-     * @param {number[]} to End.
-     * @returns {number[]} Difference in U and V.
-     */
-    static direction(from, to) {
-        return [to[0] - from[0], to[1] - from[1]]
-    }
-}
-
-/**
- * Leads a cut from hole to hole where no straight one is free.
- *
- * A parameter line crosses some of the holes and is free between them. Each free piece turns around its ends until it meets nodes, which
- * gives a way from node to node that crosses no outline. The holes on this way become part of the two sides of the cut.
- */
-class HoleRoute {
-    #loops
-    #axis
-    #periods
-    #level
-    /** @type {import('./types.mjs').RouteNode[]} Nodes near the crossed sides in all periods. */
-    #nodes = []
-
-    /**
-     * Chooses the line. It keeps the largest distance from all nodes, so that rounding cannot change which sides it crosses.
-     * @param {import('./types.mjs').ParameterLoop[]} loops Rings and holes of the face, each with the material on its left.
-     * @param {0|1} axis Parameter that changes along the line.
-     * @param {(number|null)[]} periods Periods in U and V. The parameter that is constant on the line has one.
-     */
-    constructor(loops, axis, periods) {
-        this.#loops = loops
-        this.#axis = axis
-        this.#periods = periods
-        const period = periods[1 - axis]
-        const values = loops
-            .flatMap(({ nodes }) => nodes.map(({ uv }) => uv[1 - axis] - Math.floor(uv[1 - axis] / period) * period))
-            .sort((first, second) => first - second)
-        let [low, width] = [values.at(-1), values[0] + period - values.at(-1)]
-        for (let index = 1; index < values.length; index += 1) {
-            if (values[index] - values[index - 1] > width) {
-                low = values[index - 1]
-                width = values[index] - low
-            }
-        }
-        this.#level = low + 0.5 * width
-    }
-
-    /**
-     * Leads a cut from one ring to another.
-     * @param {import('./types.mjs').ParameterLoop} lower Ring at which the cut starts.
-     * @param {import('./types.mjs').ParameterLoop} upper Ring at which it ends.
-     * @param {1|-1} direction Whether the parameter along the line grows from the lower to the upper ring.
-     * @returns {import('./types.mjs').CutStop[]|null} Both rings with the holes between them, or null when no part of the line runs from
-     *     one ring to the other.
-     */
-    connect(lower, upper, direction) {
-        const crossings = this.#listCrossings()
-        const starts = crossings.filter(({ loop }) => loop === lower).map(({ position }) => direction * position)
-        const start = starts.reduce((first, second) => Math.min(first, second), Infinity)
-        const sorted = crossings
-            .map((crossing) => (crossing.loop === lower || crossing.loop === upper ? crossing : this.#moveBehind(crossing, start, direction)))
-            .sort((first, second) => direction * (first.position - second.position))
-        // The rings can turn back to the line. The band lies between the first pair of different rings.
-        const last = sorted.findIndex(({ loop }, index) => loop === upper && sorted[index - 1]?.loop !== upper && index > 0)
-        const first = sorted.findLastIndex(({ loop }, index) => loop === lower && index < last)
-        if (first < 0) {
-            return null
-        }
-        const stops = []
-        for (const { loop, index, shift } of this.#walk(sorted.slice(first, last + 1))) {
-            const known = stops.findIndex((stop) => stop.loop === loop)
-            if (known < 0) {
-                stops.push({ loop, enter: index, leave: index, shift })
-            } else {
-                // The way comes back to this outline, so the detour is not needed. In another period, the way before it moves along.
-                const step = shift.map((value, axis) => value - stops[known].shift[axis])
-                stops.length = known + 1
-                stops[known].leave = index
-                for (const stop of stops) {
-                    stop.shift = stop.shift.map((value, axis) => value + step[axis])
-                }
-            }
-            if (loop === upper) {
-                break
-            }
-        }
-        return stops
-    }
-
-    /**
-     * Leads a cut once around a surface that closes in both directions.
-     * @returns {import('./types.mjs').CutStop[]|null} Holes on the way. The last one is the first one in the next period. Null when the
-     *     way does not close after one turn.
-     */
-    encircle() {
-        const crossings = this.#listCrossings()
-        if (crossings.length === 0) {
-            return null
-        }
-        const [{ loop: firstLoop }] = crossings
-        const start = crossings
-            .filter(({ loop }) => loop === firstLoop)
-            .reduce((first, second) => (second.position < first.position ? second : first))
-        const sorted = crossings
-            .map((crossing) => (crossing.loop === firstLoop ? crossing : this.#moveBehind(crossing, start.position, 1)))
-            .sort((first, second) => first.position - second.position)
-        const period = this.#periods[this.#axis]
-        const stops = []
-        for (const { loop, index, shift } of this.#walk([...sorted, this.#move(start, period)])) {
-            const known = stops.findIndex((stop) => stop.loop === loop)
-            if (known < 0) {
-                stops.push({ loop, enter: index, leave: index, shift })
-                continue
-            }
-            const step = shift.map((value, axis) => value - stops[known].shift[axis])
-            if (step[1 - this.#axis] === 0 && Math.abs(step[this.#axis] - period) < 0.5 * period) {
-                return [...stops.slice(known), { loop, enter: index, leave: index, shift }]
-            }
-            if (step.some((value) => Math.abs(value) > 0)) {
-                return null
-            }
-            stops.length = known + 1
-            stops[known].leave = index
-        }
-        return null
-    }
-
-    /**
-     * Finds all places where the line crosses the outlines.
-     * @returns {import('./types.mjs').RouteCrossing[]} Crossings in the order of the outlines and their sides.
-     */
-    #listCrossings() {
-        const [along, across] = [this.#axis, 1 - this.#axis]
-        const period = this.#periods[across]
-        const crossings = []
-        for (const loop of this.#loops) {
-            for (let side = 0; side < loop.nodes.length; side += 1) {
-                const [from, to] = [side, side + 1].map((index) => this.#locate(loop, index, [0, 0]).uv)
-                const [low, high] = [Math.min(from[across], to[across]), Math.max(from[across], to[across])]
-                for (let turn = Math.ceil((this.#level - high) / period); low + turn * period < this.#level; turn += 1) {
-                    const shift = [0, 0]
-                    shift[across] = turn * period
-                    const share = (this.#level - shift[across] - from[across]) / (to[across] - from[across])
-                    crossings.push({ loop, side, shift, position: from[along] + share * (to[along] - from[along]) })
-                }
-            }
-        }
-        return crossings
-    }
-
-    /**
-     * Moves a crossing by whole periods along the line until it lies behind its start.
-     * @param {import('./types.mjs').RouteCrossing} crossing Crossing of a hole.
-     * @param {number} start Position of the start, multiplied by the direction.
-     * @param {1|-1} direction Direction of the way along the line.
-     * @returns {import('./types.mjs').RouteCrossing} Crossing in the first period behind the start.
-     */
-    #moveBehind(crossing, start, direction) {
-        const period = this.#periods[this.#axis]
-        if (!period) {
-            return crossing
-        }
-        return this.#move(crossing, -direction * Math.floor((direction * crossing.position - start) / period) * period)
-    }
-
-    /**
-     * Moves a crossing along the line.
-     * @param {import('./types.mjs').RouteCrossing} crossing Crossing to move.
-     * @param {number} distance Whole number of periods.
-     * @returns {import('./types.mjs').RouteCrossing} Moved copy.
-     */
-    #move(crossing, distance) {
-        const shift = crossing.shift.slice()
-        shift[this.#axis] += distance
-        return { ...crossing, shift, position: crossing.position + distance }
-    }
-
-    /**
-     * Leads a way from node to node along the free pieces of the line.
-     * @param {import('./types.mjs').RouteCrossing[]} crossings Crossings between the first and the last outline of the way.
-     * @returns {import('./types.mjs').RouteNode[]} Nodes on the way. No side lies between two successive ones, unless both belong to the
-     *     same outline.
-     */
-    #walk(crossings) {
-        this.#collectNodes(crossings)
-        const nodes = []
-        let index = 0
-        while (index < crossings.length - 1) {
-            const { loop, shift } = crossings[index]
-            // An outline can cross the line several times. The way continues behind it.
-            const last = crossings.findLastIndex((other) => other.loop === loop && other.shift.every((value, axis) => value === shift[axis]))
-            if (last < crossings.length - 1) {
-                nodes.push(...this.#link(crossings[last], crossings[last + 1]))
-            }
-            index = last + 1
-        }
-        return nodes
-    }
-
-    /**
-     * Connects two outlines beside a free piece of the line.
-     * @param {import('./types.mjs').RouteCrossing} departure Crossing at the start of the piece.
-     * @param {import('./types.mjs').RouteCrossing} arrival Crossing at its end.
-     * @returns {import('./types.mjs').RouteNode[]} Nodes from the first to the second outline. Others can lie between them.
-     */
-    #link(departure, arrival) {
-        const [start, end] = [departure, arrival].map(({ position }) => (this.#axis === 0 ? [position, this.#level] : [this.#level, position]))
-        const [from, to] = [departure, arrival].map((crossing) => this.#nearestEnd(crossing))
-        const middle = this.#turn(start, end, to)
-        return [...this.#approach(middle, start, from).toReversed(), ...this.#approach(middle, end, to).slice(1)]
-    }
-
-    /**
-     * Walks to the end of a side that is visible in one point.
-     * @param {import('./types.mjs').RouteNode} start First node.
-     * @param {number[]} meeting Point of the side that is visible from this node.
-     * @param {import('./types.mjs').RouteNode} end End of the side.
-     * @returns {import('./types.mjs').RouteNode[]} Nodes from the start to the end. The next one is always visible.
-     */
-    #approach(start, meeting, end) {
-        const nodes = [start]
-        while (nodes.at(-1) !== end && nodes.length <= this.#nodes.length) {
-            nodes.push(this.#turn(nodes.at(-1).uv, meeting, end))
-        }
-        return nodes
-    }
-
-    /**
-     * Turns a free line around its start until it meets a node.
-     * @param {number[]} start Fixed end of the line.
-     * @param {number[]} meeting Point at which the line meets a side.
-     * @param {import('./types.mjs').RouteNode} end End of this side to which the line turns.
-     * @returns {import('./types.mjs').RouteNode} First node that it meets, at the latest the end of the side.
-     */
-    #turn(start, meeting, end) {
-        const free = SeamGeometry.direction(start, meeting)
-        const side = SeamGeometry.direction(meeting, end.uv)
-        const sense = Math.sign(SeamGeometry.across(start, free, end.uv))
-        let first = end
-        let direction = SeamGeometry.direction(start, end.uv)
-        for (const node of this.#nodes) {
-            const { uv } = node
-            if (sense * SeamGeometry.across(start, free, uv) <= 0 || sense * SeamGeometry.across(meeting, side, uv) <= 0) {
-                continue
-            }
-            const order = sense * SeamGeometry.across(start, direction, uv)
-            const other = SeamGeometry.direction(start, uv)
-            if (order < 0 || (order === 0 && Math.hypot(...other) < Math.hypot(...direction))) {
-                first = node
-                direction = other
-            }
-        }
-        return first
-    }
-
-    /**
-     * Collects the nodes that can lie in the way.
-     * @param {import('./types.mjs').RouteCrossing[]} crossings Crossings on the way. The ends of their sides enclose the whole search.
-     * @returns {void}
-     */
-    #collectNodes(crossings) {
-        const ends = crossings.flatMap((crossing) => this.#listEnds(crossing).map(({ uv }) => uv))
-        const [lowest, highest] = [Math.min, Math.max].map((select) =>
-            [0, 1].map((axis) => ends.map((uv) => uv[axis]).reduce((first, second) => select(first, second)))
-        )
-        this.#nodes = this.#loops.flatMap((loop) => {
-            // The rings bound the band only where they are. Their copies along the line belong to no part of the face.
-            const isRing = loop.turns.some(Boolean)
-            return loop.nodes.flatMap(({ uv }, index) => {
-                const [shiftsU, shiftsV] = uv.map((value, axis) => {
-                    const period = isRing && axis === this.#axis ? null : this.#periods[axis]
-                    if (!period) {
-                        return value >= lowest[axis] && value <= highest[axis] ? [0] : []
-                    }
-                    const first = Math.ceil((lowest[axis] - value) / period)
-                    const count = Math.floor((highest[axis] - value) / period) - first + 1
-                    return Array.from({ length: Math.max(count, 0) }, (unused, turn) => (first + turn) * period)
-                })
-                return shiftsU.flatMap((shiftU) => shiftsV.map((shiftV) => this.#locate(loop, index, [shiftU, shiftV])))
-            })
-        })
-    }
-
-    /**
-     * Returns the end of a crossed side that is closer to the line.
-     * @param {import('./types.mjs').RouteCrossing} crossing Crossing of the side.
-     * @returns {import('./types.mjs').RouteNode} Start or end of the side.
-     */
-    #nearestEnd(crossing) {
-        const across = 1 - this.#axis
-        const [from, to] = this.#listEnds(crossing)
-        return Math.abs(from.uv[across] - this.#level) <= Math.abs(to.uv[across] - this.#level) ? from : to
-    }
-
-    /**
-     * Returns both ends of a crossed side.
-     * @param {import('./types.mjs').RouteCrossing} crossing Crossing of the side.
-     * @returns {import('./types.mjs').RouteNode[]} Start and end of the side.
-     */
-    #listEnds({ loop, side, shift }) {
-        return [side, side + 1].map((index) => this.#locate(loop, index, shift))
-    }
-
-    /**
-     * Describes a node of an outline in one of the periods.
-     * @param {import('./types.mjs').ParameterLoop} loop Outline.
-     * @param {number} index Index of the node. The number of nodes stands for the first node after the whole outline.
-     * @param {number[]} shift Translation of the outline.
-     * @returns {import('./types.mjs').RouteNode} Node with its translated parameters.
-     */
-    #locate(loop, index, shift) {
-        const { nodes, turns } = loop
-        const isClosing = index === nodes.length
-        const total = isClosing ? shift.map((value, axis) => value + turns[axis] * (this.#periods[axis] ?? 0)) : shift
-        const { uv } = nodes[isClosing ? 0 : index]
-        return { loop, index: isClosing ? 0 : index, shift: total, uv: uv.map((value, axis) => value + total[axis]) }
     }
 }

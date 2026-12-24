@@ -118,6 +118,20 @@ test('each window of a tube costs the same, however many windows there are', asy
     await assertEvenWork('tube', (count) => PerforatedTube.build(3, count / 3).bytes, [18, 72])
 })
 
+for (const [support, isWhole] of [
+    ['cylinder', false],
+    ['torus', false],
+    ['torus', true],
+    ['extruded circle', false],
+    ['extruded spline', false],
+    ['spline cone', false],
+    ['spline torus', false]
+]) {
+    test(`each hole of a face costs the same, however many holes there are: ${isWhole ? 'whole ' : ''}${support}`, async () => {
+        await assertEvenWork(support, (count) => WireCombinations.perforate(support, isWhole, { count, sides: 4 }).bytes, [13, 34])
+    })
+}
+
 test('all wires of a cylinder are bounded with one pass over its edges', (t) => {
     withPerforatedFace('cylinder', 13, ({ face, surface, settings }) => {
         assert.ok(face.bounds.length > 8)

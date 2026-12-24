@@ -200,6 +200,10 @@ export class BsplineSurfaceWire {
         const wire = {
             computedNaturalBoundaryRequired: preparedWire?.computedNaturalBoundaryRequired === true,
             classifierLoop,
+            // The healing joins both ends of the wire. Without it, a wire around a closed surface ends one period further.
+            displacement: [0, 1].map((axis) =>
+                orderedEdgeSampleChains.reduce((sum, { samples }) => sum + samples.at(-1).uv[axis] - samples[0].uv[axis], 0)
+            ),
             edges,
             ...(globalThis.process?.env?.DEBUG_RATIONAL_REPLAY_FACE_ID ? { rawEdgeSampleChains, orderedEdgeSampleChains } : {}),
             healedEdgeSampleChains,

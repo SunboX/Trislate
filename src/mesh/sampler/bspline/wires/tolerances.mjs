@@ -155,7 +155,8 @@ export function resolvePcurvePieces(samples) {
     const maximum = Math.max(start.parameter, end.parameter)
     return [...new Set(samples.map((sample) => sample.pcurve))].map((pcurve) => {
         // The sample at a cut belongs to only one of the two pieces. The interval of the piece names both of its ends.
-        const ends = pcurve?.edgeDomain ?? pcurve?.domain ?? samples.filter((sample) => sample.pcurve === pcurve).map((sample) => sample.parameter)
+        const ends =
+            pcurve?.edgeDomain ?? pcurve?.domain ?? samples.filter((sample) => sample.pcurve === pcurve).map((sample) => sample.parameter)
         return { pcurve, first: Math.max(minimum, Math.min(...ends)), last: Math.min(maximum, Math.max(...ends)) }
     })
 }

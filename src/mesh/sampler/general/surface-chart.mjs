@@ -209,6 +209,19 @@ export class SurfaceChart {
     }
 
     /**
+     * Tests whether two nodes are the same place of the surface in different periods.
+     * @param {import('./types.mjs').ChartNode} node Node of a loop.
+     * @param {import('./types.mjs').ChartNode} other Node of the same loop.
+     * @returns {boolean} Whether they share one position, but not the period of their parameters.
+     */
+    isRepetition(node, other) {
+        return (
+            this.#periods.some((period, axis) => period !== null && Math.abs(node.uv[axis] - other.uv[axis]) > 0.5 * period) &&
+            PointDistance.between(node.position, other.position) <= this.#tolerance
+        )
+    }
+
+    /**
      * Finds the parameters of a point on the surface.
      * @param {number[]} position XYZ position in document units.
      * @returns {number[]} Surface parameters in the natural period.

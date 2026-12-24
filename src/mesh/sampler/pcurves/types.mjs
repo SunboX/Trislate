@@ -39,9 +39,18 @@
  * @property {object} lifetime Private import that owns the face.
  * @property {object} surface Converted supporting surface.
  * @property {object|null} validated Outline that wire repair completed and `ValidatedCylinderFace` kept for this face, if any.
- * @property {unknown[]|null} inputs Every value that the outline depends on, or null before its first projection.
+ * @property {ProjectionInputs|null} inputs Every value that the outline depends on, or null before its first projection.
  * @property {Map<number, ((parameters: number[], curve: object, settings: object, initialNodeCount: number) => number[])|null>|null} splitters
  *     Splitter by edge id for these inputs, or null when a curve of the outline has no pcurve on the surface.
+ */
+
+/**
+ * Everything that the pcurves of a cylindrical or conical face depend on.
+ * @typedef {object} ProjectionInputs
+ * @property {unknown[]} values Settings of the face, followed by its wires with the state of every edge.
+ * @property {boolean} generatedChords Whether every edge is a line or circle that receives its pcurve from the projector.
+ * @property {boolean} ordinaryProjection Whether an unmodified projector owns the full endpoint continuation.
+ * @property {boolean} isFinal Whether nothing changes the wires any more, so that a later request only has to compare the settings.
  */
 
 /**

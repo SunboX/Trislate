@@ -188,14 +188,16 @@ export class PeriodicSeam {
     static #repairWires(bounds, face, surface, period, includeSingleClosedRail, options) {
         const context = [face.id, face.sameSense !== false, period, includeSingleClosedRail]
         for (const { edges, sameSense, loopType, vertex, vertexId, periodicConicalApex } of bounds) {
-            context.push(edges?.length, sameSense !== false, loopType, vertex, options.vertexToleranceById?.get(vertexId), periodicConicalApex)
+            const vertexTolerance = options.vertexToleranceById?.get(vertexId)
+            context.push(edges?.length, sameSense !== false, loopType, vertex, vertexTolerance, periodicConicalApex)
         }
-        return RepeatedWire.resolve('periodic', surface, bounds.flatMap((bound) => bound.edges ?? []), context, options, (settings) => {
+        const occurrences = bounds.flatMap((bound) => bound.edges ?? [])
+        return RepeatedWire.resolve('periodic', surface, occurrences, context, options, (settings) => {
             // A predecessor shared by multiple circles is healed against the same active face path.
             // A nested owner starts its own walk because its set of eligible predecessors differs.
-            const earlierOwners = settings.edgeOwnerSamplingInputs && PeriodicOwnerWalk.begin(surface, settings)
+            const owners = settings.edgeOwnerSamplingInputs && PeriodicOwnerWalk.begin(surface, settings)
             return bounds.map((bound) =>
-                PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, includeSingleClosedRail, settings, earlierOwners)
+                PeriodicSeam.#buildFaceOrientedPeriodicWire(bound, face, surface, period, includeSingleClosedRail, settings, owners)
             )
         })
     }

@@ -236,9 +236,7 @@ export class MeshingPcurveOwner {
             !ValidatedCylinderFace.hasIndependentProjection(settings) && !settings.debugNewton && !settings.coneSlantV
         const reusableProjection = generatedCone ? ordinaryProjection : settings.workingCurveDomain == null
         const inputs =
-            lifetime && reusableProjection
-                ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, record, ordinaryProjection)
-                : null
+            lifetime && reusableProjection ? MeshingPcurveOwner.#captureProjectionInputs(owner, settings, record, ordinaryProjection) : null
         if (
             inputs &&
             (inputs === record.inputs ||
@@ -247,6 +245,7 @@ export class MeshingPcurveOwner {
             // A wire with an unsupported curve has no pcurve for any of its edges.
             (!record.splitters || record.splitters.has(edgeId))
         ) {
+            record.inputs = inputs
             return record.splitters?.get(edgeId) ?? null
         }
         const face = {
@@ -284,11 +283,12 @@ export class MeshingPcurveOwner {
      * describe the retained representation.
      * @param {object} owner Face-local incidence.
      * @param {object} settings Face projection settings.
-     * @param {object} lifetime Current private import.
+     * @param {object} record Retained projection of the face, with the current private import as `lifetime` and the `inputs` of its last
+     *     projection. Only read here.
      * @param {boolean} ordinaryProjection Whether an unmodified projector owns the full endpoint continuation. Every curve
      *     except a line or circle needs that, because its projection reads the endpoints of the preceding curve.
-     * @returns {{values: unknown[], generatedChords: boolean}|null} Ordered inputs and whether every edge is a line or circle
-     *     that receives its pcurve from the projector, or null when a separate projection must run.
+     * @returns {import('./types.mjs').ProjectionInputs|null} Ordered inputs, or null when a separate projection must run. The inputs of
+     *     the last projection are returned themselves when nothing can have changed.
      */
     static #captureProjectionInputs(owner, settings, record, ordinaryProjection) {
         const lifetime = record.lifetime
@@ -307,10 +307,11 @@ export class MeshingPcurveOwner {
         if (parameterCache && (Object.getPrototypeOf(parameterCache) !== Map.prototype || Reflect.ownKeys(parameterCache).length)) {
             return null
         }
+        const isFinal = !parameterCache && StepMeshingScope.hasCompleteTopology()
         if (
-            record.inputs?.ordinaryProjection === ordinaryProjection &&
-            !parameterCache &&
-            StepMeshingScope.hasCompleteTopology() &&
+            isFinal &&
+            record.inputs?.isFinal &&
+            record.inputs.ordinaryProjection === ordinaryProjection &&
             values.every((value, index) => Object.is(value, record.inputs.values[index]))
         ) {
             // Only the settings can differ from the last request. The edges stay as they are once the topology is complete.
@@ -383,7 +384,7 @@ export class MeshingPcurveOwner {
                 }
             }
         }
-        return { values, generatedChords, ordinaryProjection }
+        return { values, generatedChords, ordinaryProjection, isFinal }
     }
 
     /**
