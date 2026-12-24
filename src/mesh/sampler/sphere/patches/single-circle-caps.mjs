@@ -11,6 +11,7 @@ import {
 import { EdgePointAccess } from '../../sampling/overrides/edge-point-access.mjs'
 import { CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
 import { SphericalCircleProjection } from './boundaries/circle-transfer.mjs'
+import { CircularOwnerSplits } from '../../pcurves/owner-pcurves.mjs'
 import { SphericalProjectionContext } from './boundaries/projection-context.mjs'
 import { WorkingPoint } from '../../geometry/working-point.mjs'
 import { PeriodicReplacementRange } from '../../periodic/seam-edge-sampling.mjs'
@@ -343,6 +344,21 @@ export class SphericalCaps {
                     inheritedParameters: inheritedSegments.map((segment) => segment.start)
                 })
             )
+        }
+        const owners = settings.edgeOwnerSamplingInputs?.get(edge.id) ?? []
+        if (owners.some((owner) => owner.surface?.type === 'sphere' && owner.faceId !== face.id)) {
+            // Another sphere divides the circle near its own poles. Both faces need all points of the shared polygon.
+            const shared = CircularOwnerSplits.refineSharedSphericalCircleParameters(
+                edge,
+                circle,
+                surface,
+                settings,
+                pcurve.parameters,
+                pcurve.evaluateBoundaryUv
+            )
+            if (shared) {
+                return shared
+            }
         }
         if (inheritedOwnersPrecedeSphere) {
             return sphereParameters
