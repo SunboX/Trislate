@@ -50,14 +50,14 @@ export function hasFreeShellBoundary(faces) {
  * @returns {Map<number, boolean>} Repaired cumulative orientations by edge identity.
  */
 export function resolvePeriodicShellEdgeOrientations(face) {
-    const result = new Map()
     const surface = AnalyticGeometry.describeSurface(face.surface?.entity)
     if (surface?.type === 'linear_extrusion' && ['circle', 'ellipse'].includes(surface.basisCurve?.type)) {
         return PeriodicSeam.resolvePeriodicRepairedWireDirections(face, surface, Math.PI * 2)
     }
     if (!['cylinder', 'cone'].includes(surface?.type)) {
-        return result
+        return new Map()
     }
+    const isMirrored = AnalyticGeometry.isMirrored(surface)
     const rails = []
     for (const bound of face.bounds ?? []) {
         const edge = bound.edges?.length === 1 ? bound.edges[0] : null
@@ -74,19 +74,26 @@ export function resolvePeriodicShellEdgeOrientations(face) {
             continue
         }
         const offset = circle.origin.map((value, axis) => value - surface.origin[axis])
-        rails.push({ edge, row: Vector3.dot(offset, surface.zAxis), increasingU: alignment > 0 })
+        rails.push({ edge, row: Vector3.dot(offset, surface.zAxis), increasingU: alignment > 0 !== isMirrored })
     }
+    let result = new Map()
     // Missing seam repair selects exactly two period-open wires; contractible holes
     // do not participate in choosing or orienting that repaired outer frontier.
-    if (rails.length !== 2 || rails[0].row === rails[1].row) {
-        return (face.bounds?.length ?? 0) > 1 ? PeriodicSeam.resolvePeriodicRepairedWireDirections(face, surface, Math.PI * 2) : result
+    if (rails.length === 2 && rails[0].row !== rails[1].row) {
+        const lower = rails[0].row < rails[1].row ? rails[0] : rails[1]
+        for (const rail of rails) {
+            const workingForward = rail === lower ? rail.increasingU : !rail.increasingU
+            result.set(rail.edge.id, workingForward === (face.sameSense !== false))
+        }
+    } else if (face.bounds?.length > 1) {
+        result = PeriodicSeam.resolvePeriodicRepairedWireDirections(face, surface, Math.PI * 2)
     }
-    const lower = rails[0].row < rails[1].row ? rails[0] : rails[1]
-    for (const rail of rails) {
-        const workingForward = rail === lower ? rail.increasingU : !rail.increasingU
-        result.set(rail.edge.id, workingForward === (face.sameSense !== false))
-    }
-    return result
+    // The rows above count along the axis. V follows a revolved line, which can run against the axis of its cone. Then the other wire
+    // is the lower one.
+    const line = surface.sourceSurfaceOfRevolution?.basisCurve
+    return line && Vector3.dot(line.direction, surface.zAxis) < 0
+        ? new Map(result.entries().map(([edgeId, isForward]) => [edgeId, !isForward]))
+        : result
 }
 
 /**

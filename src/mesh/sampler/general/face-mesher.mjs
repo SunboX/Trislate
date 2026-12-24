@@ -1,3 +1,4 @@
+import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { BoundaryCheck, ParameterLoops } from './boundary-check.mjs'
 import { NodePairs, PolygonTriangulation } from './polygon-triangulation.mjs'
@@ -46,7 +47,7 @@ export class GeneralFaceMesher {
         const result = sample.indices.length > 0 ? check.compare(sample) : null
         if (result?.endsAtWires && !result.hasReversedWire) {
             // The wires confirm the direction. The normals of the other samplers do not know about a reversed trim.
-            return SurfaceChart.isMirrored(surface) ? { ...sample, preserveWinding: true } : sample
+            return AnalyticGeometry.isMirrored(surface) ? { ...sample, preserveWinding: true } : sample
         }
         const generalSample = GeneralFaceMesher.sample(face, surface, settings)
         const generalResult = generalSample.indices.length > 0 ? check.compare(generalSample) : null

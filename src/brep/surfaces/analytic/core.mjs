@@ -72,6 +72,19 @@ export class AnalyticGeometry {
     }
 
     /**
+     * Tests whether an analytic surface turns against its axis. A trim that reverses one parameter and a revolved line that runs against
+     * the axis of its cylinder have this effect. The formula of the surface still gives the outer normal, but the surface looks inside.
+     * @param {object} surface Surface descriptor.
+     * @returns {boolean} Whether the axes of the surface form a left-handed frame.
+     */
+    static isMirrored(surface) {
+        return (
+            ['cylinder', 'cone', 'sphere', 'torus'].includes(surface.type) &&
+            Vector3.dot(Vector3.cross(surface.xAxis, surface.yAxis), surface.zAxis) < 0
+        )
+    }
+
+    /**
      * Projects a 3D point into the natural parameter space of an analytic surface.
      *
      * Elementary frames measure the three-component offset `point - origin` with scalar locals in

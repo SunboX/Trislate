@@ -35,24 +35,11 @@ export class SurfaceChart {
         this.#surface = surface
         this.#tolerance = tolerance
         this.#hasNoisyPoles = ['bspline_surface', 'surface_of_revolution'].includes(surface.type)
-        this.#isMirrored = SurfaceChart.isMirrored(surface)
+        this.#isMirrored = AnalyticGeometry.isMirrored(surface)
         this.#sphericalHalf =
             surface.type === 'surface_of_revolution' ? CircularRevolutionParameters.resolveSphericalHalf(surface, tolerance) : null
         this.#limits = this.#sphericalHalf ? [[0, TAU], this.#sphericalHalf] : SurfaceChart.#resolveLimits(surface)
         this.#periods = [0, 1].map((axis) => this.#resolvePeriod(axis))
-    }
-
-    /**
-     * Tests whether a trim reverses one parameter of an analytic surface. The formula of the surface still gives the outer normal, but the
-     * surface looks inside.
-     * @param {object} surface Surface descriptor.
-     * @returns {boolean} Whether the axes of the surface form a left-handed frame.
-     */
-    static isMirrored(surface) {
-        return (
-            ['cylinder', 'cone', 'sphere', 'torus'].includes(surface.type) &&
-            Vector3.dot(Vector3.cross(surface.xAxis, surface.yAxis), surface.zAxis) < 0
-        )
     }
 
     /**
