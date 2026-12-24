@@ -1,7 +1,5 @@
 /** Resolves a wire's traversal order in parameter or spatial coordinates. */
 export class PcurveWireOrder {
-    static #MIN_NORMAL_DOUBLE = 2.2250738585072014e-308
-
     /**
      * Orders wire edges by the distances between their 2D endpoints.
      * Wire ordering closes the current chain when that gap is shorter than its next join,
@@ -31,7 +29,12 @@ export class PcurveWireOrder {
                 return []
             }
             const edge = candidate.index + 1
-            if (candidate.distance <= PcurveWireOrder.#MIN_NORMAL_DOUBLE || candidate.distance < PcurveWireOrder.#squareUvDistance(first, last)) {
+            // An edge that starts where the sequence ends continues it, even when the sequence is closed already. Rounded parameters must not
+            // decide this: a loop that is cut off here and turns around a periodic surface finds no place with a small gap any more.
+            if (
+                candidate.distance <= SQUARED_LINEAR_COINCIDENCE_TOLERANCE ||
+                candidate.distance < PcurveWireOrder.#squareUvDistance(first, last)
+            ) {
                 if (candidate.jointType === 0) {
                     sequence.push(edge)
                     last = ends[candidate.index]

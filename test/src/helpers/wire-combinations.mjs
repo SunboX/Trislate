@@ -69,6 +69,27 @@ const variants = {
     }
 }
 
+/**
+ * A wire that walks an edge from the border of the face and back again.
+ * @typedef {object} RetracedVariant
+ * @property {number} width Angle between both ends of the face. A full turn makes a band.
+ * @property {number} end Height of the far end as a share of the range. A negative share lies beside the face.
+ * @property {number} [holes] Number of holes that the wire walks around at the far end. A second edge leads from the first to the next.
+ * @property {boolean} [seam] Whether the wire of a band also runs along a seam.
+ */
+
+/** @type {Record<string, RetracedVariant>} */
+const retracedVariants = {
+    'patch with a slit to a hole': { width: 1.9, end: 0.35, holes: 1 },
+    'patch with a slit to two holes': { width: 2.4, end: 0.35, holes: 2 },
+    'patch with a cut': { width: 1.9, end: 0.5 },
+    'patch with a spike': { width: 1.9, end: -0.12 },
+    'band with a slit to a hole': { width: TAU, end: 0.35, holes: 1 },
+    'band with a cut': { width: TAU, end: 0.5 },
+    'band with a spike': { width: TAU, end: -0.12 },
+    'band with a seam and a cut': { width: TAU, end: 0.5, seam: true }
+}
+
 /** @type {Record<string, (file: GeneratedStepFaces) => Support>} */
 const supports = {
     cylinder: (file) => SupportWriter.cylinder(file, file.add(`CYLINDRICAL_SURFACE('',${file.placement()},${CYLINDER_RADIUS})`)),
@@ -244,6 +265,63 @@ export class WireCombinations {
         file.face(surface, [isInside ? wire : GeneratedStepFaces.reverse(wire)])
         const { area, border } = patch.measureSlot(slot)
         return { bytes: file.bytes(), area: isInside ? area : patch.measure([0, TAU], whole).area - area, border }
+    }
+
+    /**
+     * Lists all faces with an edge that a wire walks twice.
+     * @returns {[string, string][]} Name of the surface and name of the wires.
+     */
+    static listRetraced() {
+        return Object.keys(supports).flatMap((support) => Object.keys(retracedVariants).map((name) => [support, name]))
+    }
+
+    /**
+     * Writes a face with a wire that walks an edge from the lower border and back again. Both walks enclose nothing between them.
+     * @param {string} support Name of the surface.
+     * @param {string} name Name of the wires.
+     * @param {{turn?: number, sameSense?: boolean}} [options={}] Number of edges by which the start of the wire is moved, and the
+     *     direction of the face against its surface.
+     * @returns {{bytes: Uint8Array, area: number, border: number}} STEP file, area of the face and length of its border without the edges
+     *     inside of it.
+     */
+    static retrace(support, name, { turn = 0, sameSense = true } = {}) {
+        const { width, end, holes = 0, seam = false } = retracedVariants[name]
+        const file = new GeneratedStepFaces()
+        const { patch, surface, range } = supports[support](file)
+        const [low, high] = range
+        const [start, foot, last] = [0.4, 1, 0.4 + width]
+        const [far, top] = [end, 0.65].map((share) => low + (high - low) * share)
+        const corners = Array.from({ length: holes }, (unused, index) => [foot + index, foot + index + 0.5])
+        const outlines = corners.map((us) => GeneratedStepFaces.reverse(patch.rectangle(us, [far, top])))
+        const slit = patch.meridian(foot, low, far)
+        const walk = [slit, ...(outlines[0] ?? []), ...GeneratedStepFaces.reverse([slit])]
+        if (holes === 2) {
+            // The wire leaves the first hole at the end of its upper side, where a parallel leads to the next hole.
+            const bridge = patch.parallel(top, corners[0][1], corners[1][0])
+            const [firstSide, ...others] = outlines[1]
+            walk.splice(3, 0, bridge, ...others, firstSide, ...GeneratedStepFaces.reverse([bridge]))
+        }
+        const side = width < TAU || seam ? patch.meridian(last, low, high) : null
+        const opposite = width < TAU ? patch.meridian(start, high, low) : side && GeneratedStepFaces.reverse([side])[0]
+        const upper = patch.parallel(high, last, start)
+        const lower = side ? [patch.parallel(low, start, foot), ...walk, patch.parallel(low, foot, last)] : null
+        const outer = side ? [...lower, side, upper, opposite] : [patch.parallel(low, foot, foot + TAU), ...walk]
+        const wires = [[...outer.slice(turn), ...outer.slice(0, turn)], ...(side ? [] : [[upper]])]
+        file.face(surface, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense })
+        const whole = patch.measure([start, last], range)
+        const parts = corners.map((us) => patch.measure(us, [far, top]))
+        /**
+         * Measures the outline of a part between two parallels and two meridians.
+         * @param {{parallels: number[], meridian: number}} part Measured part.
+         * @param {number} sides Number of meridians that belong to the outline.
+         * @returns {number} Length.
+         */
+        const measureBorder = ({ parallels, meridian }, sides) => parallels[0] + parallels[1] + sides * meridian
+        return {
+            bytes: file.bytes(),
+            area: parts.reduce((sum, { area }) => sum - area, whole.area),
+            border: parts.reduce((sum, part) => sum + measureBorder(part, 2), measureBorder(whole, width < TAU ? 2 : 0))
+        }
     }
 
     /**

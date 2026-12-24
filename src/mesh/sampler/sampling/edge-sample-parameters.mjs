@@ -387,7 +387,20 @@ export class EdgeSampleChainUtils {
             }
 
             const nextPair = EdgeSampleChainUtils.#selectClosestEndpointPair(nextSamples, currentSamples)
-            if (previousPair.distance - nextPair.distance > EdgeSampleChainUtils.#MIN_NORMAL_DOUBLE) {
+            let isNextFirst = previousPair.distance - nextPair.distance > EdgeSampleChainUtils.#MIN_NORMAL_DOUBLE
+            if (previousPair.secondEndpoint === nextPair.secondEndpoint) {
+                // Both neighbors lie at the same end. The neighbor that goes first can touch the other end as well, like the second half
+                // of a circle. Then the closest pair is a tie that rounding decides, and only the other neighbor needs this end.
+                const { secondEndpoint } = previousPair
+                const oppositeEndpoint = secondEndpoint === currentSamples[0] ? currentSamples.at(-1) : currentSamples[0]
+                const [firstGap, lastGap] = (isNextFirst ? [nextSamples, previousSamples] : [previousSamples, nextSamples]).map(
+                    (samples) => EdgeSampleChainUtils.#selectClosestEndpoint(oppositeEndpoint, samples).distance
+                )
+                if (firstGap <= SQUARED_UV_COINCIDENCE_TOLERANCE && lastGap > SQUARED_UV_COINCIDENCE_TOLERANCE) {
+                    isNextFirst = !isNextFirst
+                }
+            }
+            if (isNextFirst) {
                 EdgeSampleChainUtils.#adjustSamePoints(
                     nextPair.secondEndpoint,
                     nextPair.firstEndpoint,
@@ -516,6 +529,7 @@ export class EdgeSampleChainUtils {
 const UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
 
 const UV_COINCIDENCE_TOLERANCE = 1e-9
+const SQUARED_UV_COINCIDENCE_TOLERANCE = UV_COINCIDENCE_TOLERANCE ** 2
 
 /**
  * Resolves endpoint parameters already lying on a non-degenerate surface boundary iso.

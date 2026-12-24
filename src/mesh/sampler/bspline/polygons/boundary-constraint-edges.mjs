@@ -61,6 +61,64 @@ export class BoundaryConstraintEdges {
     }
 
     /**
+     * Finds the links that a frontier walks twice with material on both sides, such as the slit from an outline to one of its holes.
+     *
+     * The frontier crosses itself nowhere, so the links that it walks once enclose the material. A repeated link outside of them belongs
+     * to a strip without width. It has no material on either side and stays on the frontier.
+     * @param {number[][]} boundaryUvs Boundary vertices in face parameters.
+     * @param {number[][]} frontier Boundary links as pairs of vertex indices.
+     * @returns {Set<string>} Keys of the links within the material.
+     */
+    static findSlits(boundaryUvs, frontier) {
+        const counts = new Map()
+        for (const [first, last] of frontier) {
+            const key = BoundaryConstraintEdges.edgeKey(first, last)
+            counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
+        const slits = new Set()
+        const outline = frontier.filter(([first, last]) => counts.get(BoundaryConstraintEdges.edgeKey(first, last)) === 1)
+        let isWithin = false
+        let end = -1
+        for (const [first, last] of frontier) {
+            const key = BoundaryConstraintEdges.edgeKey(first, last)
+            if (counts.get(key) === 1) {
+                continue
+            }
+            // Successive repeated links lie on the same side of the outline.
+            if (first !== end) {
+                isWithin = BoundaryConstraintEdges.#isEnclosed(boundaryUvs[first], boundaryUvs[last], boundaryUvs, outline)
+            }
+            end = last
+            if (isWithin) {
+                slits.add(key)
+            }
+        }
+        return slits
+    }
+
+    /**
+     * Tests whether the middle of a link lies within closed loops.
+     * @param {number[]} first Start of the link in face parameters.
+     * @param {number[]} last End of the link.
+     * @param {number[][]} boundaryUvs Boundary vertices in face parameters.
+     * @param {number[][]} loops Links of the loops in any order and direction.
+     * @returns {boolean} Whether a ray from the middle crosses the loops an odd number of times.
+     */
+    static #isEnclosed(first, last, boundaryUvs, loops) {
+        const u = 0.5 * (first[0] + last[0])
+        const v = 0.5 * (first[1] + last[1])
+        let isEnclosed = false
+        for (const [start, end] of loops) {
+            const from = boundaryUvs[start]
+            const to = boundaryUvs[end]
+            if (from[1] > v !== to[1] > v && u < from[0] + ((v - from[1]) * (to[0] - from[0])) / (to[1] - from[1])) {
+                isEnclosed = !isEnclosed
+            }
+        }
+        return isEnclosed
+    }
+
+    /**
      * Builds the oriented boundary-edge order for one frontier.
      *
      * The edges are those of `resolveEdgePairs` in the same order, recorded without the intermediate pair list.

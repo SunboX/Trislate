@@ -162,11 +162,15 @@ export class ReplayBoundaryTriangles {
             // Mesh generation registers a fixed internal link only outside the oriented frontier.
             // Compare against the validated, dense pairs so invalid or sparse inputs still take
             // the normal set difference. An empty constraint list selects the default loop.
-            if (privateDomain && ReplayBoundaryTriangles.#sameFrontier(constraintEdgePairs, frontier)) {
+            const hasRepetitions = constrainedEdges.size !== constraintEdgePairs.length
+            if (privateDomain && !hasRepetitions && ReplayBoundaryTriangles.#sameFrontier(constraintEdgePairs, frontier)) {
                 replayState.fixedEdgeKeys = new Set()
             } else {
                 const frontierEdges = BoundaryConstraintEdges.buildEdgeSet(boundaryUvs.length, frontier)
-                replayState.fixedEdgeKeys = new Set([...constrainedEdges].filter((key) => !frontierEdges.has(key)))
+                const slits = hasRepetitions ? BoundaryConstraintEdges.findSlits(boundaryUvs, frontier) : frontierEdges
+                replayState.fixedEdgeKeys = new Set(
+                    [...constrainedEdges].filter((key) => !frontierEdges.has(key) || (hasRepetitions && slits.has(key)))
+                )
             }
         }
         // Remember the three super-triangle vertex IDs after removing the auxiliary

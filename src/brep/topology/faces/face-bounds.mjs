@@ -1,6 +1,6 @@
 import { BsplineCurve } from '../../surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { createPlanarWireClassifier } from '../../planar/wires/wire-explorer.mjs'
-import { pcurveWireArea } from '../wires/wire-vertices.mjs'
+import { RetracedEdges, pcurveWireArea } from '../wires/wire-vertices.mjs'
 import { FaceColors } from '../colors.mjs'
 import { Hyperbola, Parabola } from '../../surfaces/analytic/conics.mjs'
 import { AnalyticGeometry } from '../../surfaces/analytic/core.mjs'
@@ -812,41 +812,69 @@ export function extractTessellatedFaces(item, consumed = new Set()) {
 }
 
 /**
- * Applies wire reordering before generating missing face pcurves.
- * A disconnected STEP EDGE_LOOP is ordered using transferred vertex positions,
- * including closed edges and repeated seam occurrences. Connected wires keep
- * their original occurrences, preserving the identities used in owner caches.
- * @param {object[]} faces Transferred faces in document coordinates.
- * @param {{lengthUnitScale?: number}} settings Working units.
+ * Orders the edges of all wires and removes those that a wire walks out and straight back, before missing face pcurves are generated.
+ * @param {object[]} faces Transferred faces in document coordinates. Their bounds get the resulting edges.
+ * @param {{lengthUnitScale?: number, modelPrecision?: number}} settings Working units and precision of the document.
  * @returns {void}
  */
 export function reorderFaceWires(faces, settings) {
     const scale = Number(settings.lengthUnitScale) || 1
     for (const face of faces) {
         for (const bound of face.bounds ?? []) {
-            const raw = bound.edges ?? []
-            const begins = raw.map((edge) => edge.start.map((value) => value * scale))
-            const ends = raw.map((edge) => edge.end.map((value) => value * scale))
-            if (raw.every((unused, index) => squareDistance(ends[index], begins[(index + 1) % raw.length]) <= 1e-14)) {
+            if (!bound.edges) {
                 continue
             }
-            // A reused polygon edge can traverse its first owner's vertices in either
-            // direction. Check the order of the transferred local wire.
-            const polyloop = raw.some((edge) => edge.sourceCurveType === 'POLY_LOOP')
-            const reversed = polyloop && (face.sameSense === false) !== (bound.sameSense === false)
-            const edges = reversed ? raw.toReversed().map(reverseOccurrence) : raw
-            const order = reversed
-                ? PcurveWireOrder.resolveSpatialWireOrder(ends.toReversed(), begins.toReversed())
-                : PcurveWireOrder.resolveSpatialWireOrder(begins, ends)
-            if (order.length !== edges.length) {
-                continue
+            if (!isConnected(bound.edges, scale)) {
+                orderWire(face, bound, scale)
+                if (!isConnected(bound.edges, scale)) {
+                    continue
+                }
             }
-            const ordered = order.map((index) => (index > 0 ? edges[index - 1] : reverseOccurrence(edges[-index - 1])))
-            bound.edges = reversed ? ordered.toReversed().map(reverseOccurrence) : ordered
-            if (polyloop) {
-                bound.reorderedPolyloop = true
-            }
+            RetracedEdges.remove(face, bound, settings)
         }
+    }
+}
+
+/**
+ * Tests whether each edge of a wire starts at the end of the preceding one.
+ * @param {object[]} edges Edges of a closed wire in document units.
+ * @param {number} scale Working units per document unit.
+ * @returns {boolean} Whether no junction has a gap.
+ */
+function isConnected(edges, scale) {
+    const begins = edges.map((edge) => edge.start.map((value) => value * scale))
+    const ends = edges.map((edge) => edge.end.map((value) => value * scale))
+    return edges.every((unused, index) => squareDistance(ends[index], begins[(index + 1) % edges.length]) <= 1e-14)
+}
+
+/**
+ * Applies wire reordering to a bound with a disconnected STEP EDGE_LOOP.
+ * It is ordered using transferred vertex positions, including closed edges and repeated seam occurrences.
+ * Connected wires keep their original occurrences, preserving the identities used in owner caches.
+ * @param {{sameSense?: boolean}} face Face of the bound.
+ * @param {{edges: object[], sameSense?: boolean, reorderedPolyloop?: boolean}} bound Bound that gets the ordered edges.
+ * @param {number} scale Working units per document unit.
+ * @returns {void}
+ */
+function orderWire(face, bound, scale) {
+    const raw = bound.edges
+    const begins = raw.map((edge) => edge.start.map((value) => value * scale))
+    const ends = raw.map((edge) => edge.end.map((value) => value * scale))
+    // A reused polygon edge can traverse its first owner's vertices in either
+    // direction. Check the order of the transferred local wire.
+    const polyloop = raw.some((edge) => edge.sourceCurveType === 'POLY_LOOP')
+    const reversed = polyloop && (face.sameSense === false) !== (bound.sameSense === false)
+    const edges = reversed ? raw.toReversed().map(reverseOccurrence) : raw
+    const order = reversed
+        ? PcurveWireOrder.resolveSpatialWireOrder(ends.toReversed(), begins.toReversed())
+        : PcurveWireOrder.resolveSpatialWireOrder(begins, ends)
+    if (order.length !== edges.length) {
+        return
+    }
+    const ordered = order.map((index) => (index > 0 ? edges[index - 1] : reverseOccurrence(edges[-index - 1])))
+    bound.edges = reversed ? ordered.toReversed().map(reverseOccurrence) : ordered
+    if (polyloop) {
+        bound.reorderedPolyloop = true
     }
 }
 

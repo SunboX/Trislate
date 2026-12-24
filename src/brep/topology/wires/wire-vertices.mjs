@@ -7,6 +7,7 @@ import { WorkingPoint } from '../../../mesh/sampler/geometry/working-point.mjs'
 import { CurveGeometry } from '../../surfaces/analytic/vector-utils.mjs'
 import { resolveTransferredLineDirection } from '../../transfer/step-meshing-scope.mjs'
 import { transferParametricEdge } from '../../transfer/parametric-edge-transfer.mjs'
+import { SurfaceChart } from '../../../mesh/sampler/general/surface-chart.mjs'
 
 /**
  * Computes the fourfold intersection sample count budget shared by
@@ -296,6 +297,127 @@ export class CompositeWireVertices {
         const y = first[1] - second[1]
         const z = first[2] - second[2]
         return Math.sqrt(x * x + y * y + z * z)
+    }
+}
+
+/**
+ * Removes edges that a wire walks out and straight back.
+ *
+ * Both walks follow one curve in opposite directions and enclose nothing, so the wire bounds the same face without them. The seam of a
+ * closed surface looks the same in space. Its walks lie one period apart, because the wire turns around the surface between them. A wire
+ * without its seam bounds the same face only when another wire turns around the surface as well.
+ */
+export class RetracedEdges {
+    /** Steps along a curved edge. A full turn then takes less than half a period per step. */
+    static #STEPS = 8
+
+    /**
+     * Removes all such pairs from a wire. Pairs can enclose other pairs like the branches of a tree.
+     * @param {{surface?: {entity?: object}, bounds: {edges?: object[]}[], representationPrecision?: number}} face Face of the wire.
+     * @param {{edges: object[]}} bound Bound of the face whose edges form a closed wire, each starting at the end of the preceding one.
+     * @param {{lengthUnitScale?: number, modelPrecision?: number}} settings Working units and precision of the document.
+     * @returns {void} The bound gets a shorter list of edges. It keeps its list when the wire has no such pair, consists of nothing else or
+     *     needs the pair as its seam.
+     */
+    static remove(face, bound, settings) {
+        const { edges } = bound
+        if (edges.length < 3 || !edges.some((edge, index) => RetracedEdges.#isPair(edges.at(index - 1), edge))) {
+            return
+        }
+        const surface = AnalyticGeometry.describeSurface(face.surface?.entity)
+        if (!surface) {
+            return
+        }
+        const scale = Number(settings.lengthUnitScale) || 1
+        const chart = new SurfaceChart(surface, Number(face.representationPrecision ?? settings.modelPrecision) || 1e-3 / scale)
+        /**
+         * Tests whether two successive edges can leave the wire. A pair that ends at a pole is the seam of a cap in nearly all files.
+         * @param {object} first Edge towards the point at which the wire turns back.
+         * @param {object} second Edge from there.
+         * @returns {boolean} Whether they are both walks along a curve that ends at a regular point.
+         */
+        const isSpike = (first, second) => RetracedEdges.#isPair(first, second) && chart.poleAt(first.end) === null
+        const kept = []
+        for (const edge of edges) {
+            if (kept.length > 0 && isSpike(kept.at(-1), edge)) {
+                kept.pop()
+            } else {
+                kept.push(edge)
+            }
+        }
+        let start = 0
+        while (kept.length - start > 1 && isSpike(kept.at(-1), kept[start])) {
+            kept.pop()
+            start += 1
+        }
+        const rest = kept.slice(start)
+        if (rest.length === 0 || rest.length === edges.length) {
+            return
+        }
+        const others = face.bounds.filter((other) => other !== bound && other.edges?.length > 0)
+        if (
+            !RetracedEdges.#turnsAround(rest, chart, settings) ||
+            others.some((other) => RetracedEdges.#turnsAround(other.edges, chart, settings))
+        ) {
+            bound.edges = rest
+        }
+    }
+
+    /**
+     * Tests whether the second edge walks back along the first one. Two different straight edges between the same vertices do so as well.
+     * @param {object} first Edge of a wire.
+     * @param {object} second Next edge of the wire.
+     * @returns {boolean} Whether both walks follow the same curve in opposite directions.
+     */
+    static #isPair(first, second) {
+        if (first.startVertexId !== second.endVertexId || first.endVertexId !== second.startVertexId) {
+            return false
+        }
+        if (first.id === second.id) {
+            return first.curveMatchesEdgeOrientation !== second.curveMatchesEdgeOrientation
+        }
+        return first.curveType === 'LINE' && second.curveType === 'LINE' && first.startVertexId !== first.endVertexId
+    }
+
+    /**
+     * Tests whether a wire turns around a closed surface instead of returning to its start in the parameter plane.
+     * @param {object[]} edges Edges of the closed wire in document units.
+     * @param {SurfaceChart} chart Parameter plane of the surface.
+     * @param {{lengthUnitScale?: number, modelPrecision?: number}} settings Working units and precision of the document.
+     * @returns {boolean} Whether its ends lie at least one period apart.
+     */
+    static #turnsAround(edges, chart, settings) {
+        if (chart.periods.every((period) => period === null)) {
+            return false
+        }
+        const start = chart.project(edges[0].start)
+        let end = start
+        for (const edge of edges) {
+            for (const point of RetracedEdges.#trace(edge, settings)) {
+                end = chart.continueFrom(chart.project(point), end)
+            }
+        }
+        return chart.periods.some((period, axis) => period !== null && Math.abs(end[axis] - start[axis]) > 0.5 * period)
+    }
+
+    /**
+     * Collects points along an edge.
+     * @param {object} edge Edge occurrence.
+     * @param {{lengthUnitScale?: number, modelPrecision?: number}} settings Working units and precision of the document.
+     * @returns {number[][]} Points after the start in the direction of the wire in document units, ending with the end of the edge.
+     */
+    static #trace(edge, settings) {
+        if (edge.curveType === 'LINE') {
+            return [edge.end]
+        }
+        const { curve, range, value3d } = transferParametricEdge(edge, settings)
+        const steps = Math.max(RetracedEdges.#STEPS, curve?.controlPoints?.length ?? 0)
+        const scale = Number(settings.lengthUnitScale) || 1
+        const [first, last] = edge.curveMatchesEdgeOrientation ? range : range.toReversed()
+        const points = Array.from({ length: steps - 1 }, (unused, index) =>
+            value3d(first + ((last - first) * (index + 1)) / steps).map((value) => value / scale)
+        )
+        return [...points, edge.end]
     }
 }
 
