@@ -29,7 +29,8 @@ import { collectTriangulationNodes } from '../triangulation/frontier.mjs'
  * @param {object} surface Hosting extrusion.
  * @param {object} settings Meshing and projection settings.
  * @param {object} [options={}] Endpoint projection-cache seeds and optional transfer-only endpoint sampling.
- * @returns {object[]} Parameterized source-unit samples, or an empty list when unsupported.
+ * @returns {object[]} Parameterized source-unit samples from the first to the last vertex, or an empty list when
+ *     unsupported. A closed edge names its vertex twice, with the parameters of both ends.
  */
 export function sampleAnalyticExtrusionEdge(edge, surface, settings, options = {}) {
     const curve = AnalyticGeometry.describeCurve(edge.curve)
@@ -59,15 +60,30 @@ export function sampleAnalyticExtrusionEdge(edge, surface, settings, options = {
             uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
         }))
     }
-    return RuledEdgeSampling.sampleEdgePoints(edge, surface, settings).map((position) => {
-        const parameter = curve.type === 'ellipse'
-            ? EllipseSampleParameters.getRetainedParameter(position, curve) : CircleSampleParameters.getRetainedParameter(position, curve)
+    const samples = RuledEdgeSampling.sampleEdgePoints(edge, surface, settings).map((position) => {
+        const parameter =
+            curve.type === 'ellipse'
+                ? EllipseSampleParameters.getRetainedParameter(position, curve)
+                : CircleSampleParameters.getRetainedParameter(position, curve)
         return {
-            position, parameter, pcurve,
-            uv: pcurve && parameter !== null ? ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
-                : AnalyticGeometry.projectToSurface(surface, position)
+            position,
+            parameter,
+            pcurve,
+            uv:
+                pcurve && parameter !== null
+                    ? ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
+                    : AnalyticGeometry.projectToSurface(surface, position)
         }
     })
+    // Loop sampling omits the closing vertex of an ellipse. Its pcurve ends there one period away from its first point,
+    // so that the vertex needs a sample of its own with the last parameter.
+    const [first, last] = [samples[0], samples.at(-1)]
+    const isOpen = samples.length > 1 && !PlanarGeometry.pointsEqual(first.position, last.position)
+    if (isOpen && pcurve?.domain && Number.isFinite(first.parameter) && PlanarGeometry.pointsEqual(edge.start, edge.end)) {
+        const parameter = pcurve.domain[last.parameter > first.parameter ? 1 : 0]
+        samples.push({ position: edge.end.slice(), parameter, pcurve, uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter) })
+    }
+    return samples
 }
 
 /** Builds dense sample strips for supported linear extrusions. */

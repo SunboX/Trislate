@@ -221,6 +221,7 @@ export class ClosedExtrusionShell {
                 samples[index].uv[0] += period
             }
         }
+        // Without its closing vertex, a rail does not reach the other side of the seam.
         if (samples.length > 1 && !PlanarGeometry.pointsEqual(samples[0].position, samples.at(-1).position)) {
             const first = samples[0]
             const pcurve = first.pcurve
