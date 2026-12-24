@@ -62,8 +62,8 @@ export function checkStoredPcurveTransfer(surface, uvs, surfacePoints, curvePoin
  * @param {object} settings Working units, read precision and projection continuation.
  * @param {object} original edge range alignment supplied pcurve in working parameters.
  * @param {object|null} [check=null] Private trial for a freshly segmented supplied representation.
- * @param {{measurement: {first: number, last: number, scale: number, tolerance: number|null}|null}|null} [transfer=null]
- *     Private record for this exact supplied 2D curve, updated with its most recent edge validation measurement.
+ * @param {import('../types.mjs').AlignedPcurve|null} [transfer=null] Private record for this exact supplied 2D curve, updated with its
+ *     most recent edge validation measurement.
  * @returns {boolean} Whether the importer retains the supplied representation.
  */
 function isStoredPcurvePreferred(edge, curve, surface, settings, original, check = null, transfer = null) {
@@ -131,6 +131,103 @@ function isStoredPcurvePreferred(edge, curve, surface, settings, original, check
 }
 
 /**
+ * Keeps supplied pcurves in the parameters of their 3D edge. The bounds, wires, tolerances and mesh of a face all read the same curve.
+ *
+ * A result belongs to the private description of a STEP record and to the edge that it was aligned with. It ends with the import.
+ */
+class AlignedPcurves {
+    static #EXACT_INPUTS = ['support', 'curve', 'precision', 'scale', 'first', 'last']
+
+    /**
+     * Lists the values that decide how a supplied pcurve is aligned.
+     * @param {object} edge Edge with its current vertices.
+     * @param {object} surface Support in document units.
+     * @param {object} curve Private description of the 3D curve.
+     * @param {number[]} domain Curve parameters in edge order.
+     * @param {{modelPrecision?: number, lengthUnitScale?: number}} settings Transfer settings.
+     * @returns {import('../types.mjs').PcurveAlignmentInputs} Inputs that refer to the vertices of the edge.
+     */
+    static describeInputs(edge, surface, curve, domain, settings) {
+        return {
+            support: StepGeometryScope.keySource(surface),
+            curve,
+            precision: settings.modelPrecision,
+            scale: settings.lengthUnitScale,
+            first: domain[0],
+            last: domain[1],
+            start: edge.start,
+            end: edge.end
+        }
+    }
+
+    /**
+     * Finds the result of an earlier alignment. Topology repair can replace a vertex or the interval of an edge in the meantime.
+     * @param {object} key Private state of the description of the supplied pcurve.
+     * @param {import('../types.mjs').PcurveAlignmentInputs} inputs Current inputs.
+     * @returns {import('../types.mjs').AlignedPcurve|null} Kept result, or null when an input has changed.
+     */
+    static find(key, inputs) {
+        const aligned = PcurveCache.getPreparedTransferStorage()?.get(key)
+        return aligned &&
+            AlignedPcurves.#EXACT_INPUTS.every((name) => Object.is(aligned[name], inputs[name])) &&
+            AlignedPcurves.#isSamePoint(aligned.start, inputs.start) &&
+            AlignedPcurves.#isSamePoint(aligned.end, inputs.end)
+            ? aligned
+            : null
+    }
+
+    /**
+     * Keeps the result of an alignment within the memory limit of the operation.
+     * @param {object} key Private state of the description of the supplied pcurve.
+     * @param {import('../types.mjs').PcurveAlignmentInputs} inputs Inputs of the alignment.
+     * @param {object|null} pcurve Aligned pcurve that no caller receives, or null when validation removed it.
+     * @returns {import('../types.mjs').AlignedPcurve|null} Kept result, or null without a store or without complete vertices.
+     */
+    static keep(key, inputs, pcurve) {
+        const storage = PcurveCache.getPreparedTransferStorage()
+        if (!storage || inputs.start?.length !== 3 || inputs.end?.length !== 3) {
+            return null
+        }
+        const aligned = { ...inputs, start: inputs.start.slice(), end: inputs.end.slice(), pcurve, measurement: null }
+        // Account for poles, knots and optional rational weights, plus the same fixed
+        // record and endpoint overhead used by EllipsePcurveTransfer.retainOriginal.
+        const bytes = pcurve?.controlPoints ? InterpolatedPcurveCopy.measure(pcurve) + (pcurve.weights?.length ?? 0) * 8 : 0
+        storage.set(key, aligned, 768 + bytes)
+        return aligned
+    }
+
+    /**
+     * Copies a kept pcurve for a caller. The wire healer can translate its origin or poles in place.
+     * @param {object} pcurve Line or B-spline. A supplied spline may also have rational weights and a separate trim interval beyond the
+     *     ordinary fit data.
+     * @returns {object} Independent pcurve with the same numbers.
+     */
+    static copy(pcurve) {
+        if (pcurve.type === 'line') {
+            return { ...pcurve, origin: pcurve.origin.slice(), direction: pcurve.direction.slice(), domain: pcurve.domain.slice() }
+        }
+        const copy = InterpolatedPcurveCopy.copy(pcurve)
+        if (pcurve.weights) {
+            copy.weights = pcurve.weights.slice()
+        }
+        if (pcurve.edgeDomain) {
+            copy.edgeDomain = pcurve.edgeDomain.slice()
+        }
+        return copy
+    }
+
+    /**
+     * Compares a transferred vertex with the coordinates used to orient the pcurve seeds.
+     * @param {number[]} saved Private snapshot of the three document-space coordinates.
+     * @param {number[]|undefined} point Current vertex, possibly replaced by topology repair.
+     * @returns {boolean} Whether all three coordinates agree, including signs of zero.
+     */
+    static #isSamePoint(saved, point) {
+        return point?.length === 3 && Object.is(point[0], saved[0]) && Object.is(point[1], saved[1]) && Object.is(point[2], saved[2])
+    }
+}
+
+/**
  * Unclamped surface point evaluation options shared by every evaluation in this module. The surface
  * evaluators only read `clampUv`, so one frozen record replaces a per-call literal.
  * @type {Readonly<{clampUv: false}>}
@@ -148,16 +245,15 @@ const UNCLAMPED_SURFACE_VALUE = Object.freeze({ clampUv: false })
  * @returns {object|null} Retained pcurve, domain and source-coordinate evaluator.
  */
 export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
-    let pcurve = StoredPcurveGeometry.describePcurve2d(edge.pcurve?.curve)
-    if (!pcurve || !['line', 'bspline_curve'].includes(pcurve.type)) {
+    const record = edge.pcurve?.curve
+    const source = StoredPcurveGeometry.retainedDescription(record)
+    const description = source ?? StoredPcurveGeometry.describePcurve2d(record)
+    if (!description || !['line', 'bspline_curve'].includes(description.type)) {
         return null
     }
-    if (pcurve.type === 'line') {
-        const direction = lineDirection2d(edge.pcurve.curve)
-        if (!direction) {
-            return null
-        }
-        pcurve = { ...pcurve, direction }
+    const direction = description.type === 'line' ? lineDirection2d(record) : null
+    if (description.type === 'line' && !direction) {
+        return null
     }
     const scale = Number(settings.lengthUnitScale) || 1
     const transfer = transferParametricEdge(edge, settings)
@@ -177,6 +273,52 @@ export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
         modelPrecision: (Number(settings.modelPrecision) || 1e-3) * scale
     }
     const curveDomain = edge.curveMatchesEdgeOrientation === false ? range.toReversed() : range.slice()
+    const isPrivate = source && [surface, transfer.sourceCurve].every((input) => StepMeshingScope.hasPrivateStepGeometryInput(input))
+    const key = isPrivate ? StepMeshingScope.getUnobservedGeometryState(source) : null
+    const inputs = key ? AlignedPcurves.describeInputs(edge, surface, transfer.sourceCurve, curveDomain, settings) : null
+    let aligned = key ? AlignedPcurves.find(key, inputs) : null
+    let pcurve = aligned?.pcurve
+    if (!aligned) {
+        // Only a kept pcurve is copied for its caller. Otherwise the caller owns a description of its own.
+        const supplied = key || !source ? description : StoredPcurveGeometry.describePcurve2d(record)
+        pcurve = alignStoredLinePcurve(
+            workingEdge,
+            workingSurface,
+            direction ? { ...supplied, direction } : supplied,
+            transfer,
+            curveDomain,
+            workingSettings
+        )
+        aligned = key ? AlignedPcurves.keep(key, inputs, pcurve) : null
+    }
+    if (!pcurve || !isStoredPcurvePreferred(workingEdge, transfer.curve, workingSurface, workingSettings, pcurve, null, aligned)) {
+        return null
+    }
+    return {
+        ...buildRetainedPcurveEvaluation(key ? AlignedPcurves.copy(pcurve) : pcurve),
+        domain: range,
+        /**
+         * Evaluates point.
+         * @param {number} parameter Parameter on the input curve, in its own parameterization.
+         * @returns {number[]} XYZ position at the requested parameter.
+         */
+        evaluatePoint: (parameter) => transfer.value3d(parameter).map((value) => value / scale)
+    }
+}
+
+/**
+ * Projects the ends of an edge onto its supplied pcurve and gives the pcurve the parameters of the 3D curve.
+ * @param {object} workingEdge Edge with its vertices in working units.
+ * @param {object} workingSurface B-spline support in working units.
+ * @param {object} pcurve Supplied line with its normalized direction, or supplied B-spline.
+ * @param {{curve: object, range: number[], value3d: (parameter: number) => number[]}} transfer 3D curve in working units.
+ * @param {number[]} curveDomain Curve parameters in edge order.
+ * @param {{modelPrecision: number}} workingSettings Transfer settings with the precision in working units.
+ * @returns {object|null} Pcurve with the parameters of the 3D curve, or null when the supplied one does not follow the edge.
+ */
+function alignStoredLinePcurve(workingEdge, workingSurface, pcurve, transfer, curveDomain, workingSettings) {
+    const { range } = transfer
+    const record = workingEdge.pcurve.curve
     let originalLine = pcurve.type === 'line' ? pcurve : null
     if (pcurve.type === 'line') {
         // Curve on a surface's initial edge interval belongs to 3D curve. A bounded
@@ -189,7 +331,7 @@ export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
         const lower = endpointsAgree ? pcurve.domain[0] : Math.min(range[0], pcurve.domain[0])
         const upper = endpointsAgree ? pcurve.domain[1] : Math.max(range[1], pcurve.domain[1])
         const searchDomain =
-            edge.pcurve.curve.name === 'LINE' ? (lineSurfaceSearchDomain(pcurve, workingSurface) ?? [lower, upper]) : pcurve.domain
+            record.name === 'LINE' ? (lineSurfaceSearchDomain(pcurve, workingSurface) ?? [lower, upper]) : pcurve.domain
         pcurve = {
             type: 'bspline_curve',
             degree: 1,
@@ -202,7 +344,7 @@ export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
     if (!rawDomain) {
         return null
     }
-    const rawLine = originalLine && edge.pcurve.curve.name === 'LINE'
+    const rawLine = originalLine && record.name === 'LINE'
     const projectLine = rawLine ? LiftedBsplinePcurve.createLiftedLinePcurveProjector({ ...originalLine, domain: pcurve.domain }, workingSurface, workingSettings.modelPrecision) : null
     const projected = projectLine ? curveDomain.map((parameter) => projectLine(transfer.value3d(parameter))?.parameter) : null
     let limits = projected?.every(Number.isFinite)
@@ -281,34 +423,15 @@ export function buildStoredLinePcurveEvaluation(edge, surface, settings) {
         return null
     }
     const sortedLimits = NumericOrder.ascending(limits)
-    let retained
     if (originalLine && Math.abs(sortedLimits[1] - sortedLimits[0] - range[1] + range[0]) <= 1e-9) {
         const shift = sortedLimits.every((value, index) => Math.abs(value - range[index]) <= 1e-9) ? 0 : sortedLimits[0] - range[0]
-        retained = {
+        return {
             ...originalLine,
             domain: range.slice(),
             origin: originalLine.origin.map((value, axis) => value + shift * originalLine.direction[axis])
         }
-    } else {
-        retained = trimMatchingDomainPcurve(pcurve, sortedLimits, range, 1e-9)
     }
-    const evaluation = buildRetainedPcurveEvaluation(retained)
-    if (!evaluation) {
-        return null
-    }
-    if (!isStoredPcurvePreferred(workingEdge, transfer.curve, workingSurface, workingSettings, retained)) {
-        return null
-    }
-    return {
-        ...evaluation,
-        domain: range,
-        /**
-         * Evaluates point.
-         * @param {number} parameter Parameter on the input curve, in its own parameterization.
-         * @returns {number[]} XYZ position at the requested parameter.
-         */
-        evaluatePoint: (parameter) => transfer.value3d(parameter).map((value) => value / scale)
-    }
+    return trimMatchingDomainPcurve(pcurve, sortedLimits, range, 1e-9)
 }
 
 /**
@@ -502,22 +625,11 @@ export function buildStoredPcurveEvaluation(edge, surface, settings = {}) {
     if (!edgeCurveDomain) {
         return null
     }
-    const storage = key ? PcurveCache.getPreparedTransferStorage() : null
-    const support = StepGeometryScope.keySource(surface)
-    let transfer = storage?.get(key)
+    const inputs = key ? AlignedPcurves.describeInputs(edge, surface, curve, edgeCurveDomain, settings) : null
+    let transfer = key ? AlignedPcurves.find(key, inputs) : null
     let orientedDomain
     let retainedPcurve
-    if (
-        transfer &&
-        transfer.support === support &&
-        transfer.curve === curve &&
-        Object.is(transfer.precision, settings.modelPrecision) &&
-        Object.is(transfer.scale, settings.lengthUnitScale) &&
-        Object.is(transfer.first, edgeCurveDomain[0]) &&
-        Object.is(transfer.last, edgeCurveDomain[1]) &&
-        samePoint(transfer.start, edge.start) &&
-        samePoint(transfer.end, edge.end)
-    ) {
+    if (transfer) {
         // Pcurve validation removes a failed endpoint representation or
         // attaches a corrected 2D curve. Pcurve lookup then reads that same result.
         retainedPcurve = transfer.pcurve
@@ -544,26 +656,10 @@ export function buildStoredPcurveEvaluation(edge, surface, settings = {}) {
         // Curve range alignment stores a segmented, reparameterized B-spline. Mapping parameters
         // into the original curve changes cached point evaluation rounding and can flip Delaunay diagonals.
         retainedPcurve = valid ? buildMatchingDomainStoredPcurve(pcurve, orientedDomain, edgeCurveDomain) : null
-        transfer = null
         // Failed projections return the original seed array by identity. Like the range
         // cache, keep only completed projections, bounded by the operation's byte budget.
-        if (storage && orientedDomain !== rawDomain && edge.start?.length === 3 && edge.end?.length === 3) {
-            transfer = {
-                support,
-                curve,
-                precision: settings.modelPrecision,
-                scale: settings.lengthUnitScale,
-                start: edge.start.slice(),
-                end: edge.end.slice(),
-                first: edgeCurveDomain[0],
-                last: edgeCurveDomain[1],
-                pcurve: retainedPcurve,
-                measurement: null
-            }
-            // Account for poles, knots and optional rational weights, plus the same fixed
-            // record and endpoint overhead used by EllipsePcurveTransfer.retainOriginal.
-            const bytes = retainedPcurve ? InterpolatedPcurveCopy.measure(retainedPcurve) + (retainedPcurve.weights?.length ?? 0) * 8 : 0
-            storage.set(key, transfer, 768 + bytes)
+        if (key && orientedDomain !== rawDomain) {
+            transfer = AlignedPcurves.keep(key, inputs, retainedPcurve)
         }
         if (!valid) {
             return null
@@ -574,16 +670,7 @@ export function buildStoredPcurveEvaluation(edge, surface, settings = {}) {
         return null
     }
     if (key) {
-        // The wire healer can translate poles in place. A supplied spline may also have
-        // rational weights and a separate trim interval beyond the ordinary fit data.
-        const copy = InterpolatedPcurveCopy.copy(retainedPcurve)
-        if (retainedPcurve.weights) {
-            copy.weights = retainedPcurve.weights.slice()
-        }
-        if (retainedPcurve.edgeDomain) {
-            copy.edgeDomain = retainedPcurve.edgeDomain.slice()
-        }
-        retainedPcurve = copy
+        retainedPcurve = AlignedPcurves.copy(retainedPcurve)
     }
 
     return {
@@ -608,16 +695,6 @@ export function buildStoredPcurveEvaluation(edge, surface, settings = {}) {
             return StoredPcurveGeometry.evaluatePcurve2d(pcurve, parameter2d)
         }
     }
-}
-
-/**
- * Compares a transferred vertex with the coordinates used to orient the pcurve seeds.
- * @param {number[]} saved Private snapshot of the three document-space coordinates.
- * @param {number[]|undefined} point Current vertex, possibly replaced by topology repair.
- * @returns {boolean} Whether all three coordinates agree, including signs of zero.
- */
-function samePoint(saved, point) {
-    return point?.length === 3 && Object.is(point[0], saved[0]) && Object.is(point[1], saved[1]) && Object.is(point[2], saved[2])
 }
 
 /**

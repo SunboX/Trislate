@@ -59,4 +59,31 @@
  * @property {WirePcurveValues|null} pcurves Stored pcurves of that moment, or null when none were given or they are not plain data.
  */
 
+/**
+ * Values that decide how a supplied pcurve is aligned with its edge.
+ * @typedef {object} PcurveAlignmentInputs
+ * @property {object} support Identity of the support in document units.
+ * @property {object|null} curve Private description of the 3D curve.
+ * @property {number|undefined} precision Precision of the file in document units.
+ * @property {number|undefined} scale Working units per document unit.
+ * @property {number} first Curve parameter at the start of the edge.
+ * @property {number} last Curve parameter at the end of the edge.
+ * @property {number[]} start First vertex of the edge in document units.
+ * @property {number[]} end Last vertex of the edge in document units.
+ */
+
+/**
+ * Supplied pcurve in the parameters of its 3D edge, with the inputs of its alignment.
+ * @typedef {PcurveAlignmentInputs & {pcurve: object|null, measurement: PcurveDeviation|null}} AlignedPcurve
+ */
+
+/**
+ * Largest distance between a supplied pcurve and its 3D edge.
+ * @typedef {object} PcurveDeviation
+ * @property {number} first Start of the measured interval of the 3D curve.
+ * @property {number} last End of the measured interval.
+ * @property {number} scale Working units per document unit.
+ * @property {number|null} tolerance Distance in working units, or null when it cannot be measured.
+ */
+
 export {}
