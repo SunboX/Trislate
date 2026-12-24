@@ -12,6 +12,7 @@
  * @property {{uv: number[], parameter: number, pcurve: object}[][]} chains Samples of each edge in the direction of the wire. The first
  *   and the last one lie at the ends of the edge.
  * @property {boolean} isReversed Whether the material lies on the right of the wire in the parameter plane, not on its left.
+ * @property {number[][]} [range] Lowest and highest U and V of the wire.
  */
 
 export {}

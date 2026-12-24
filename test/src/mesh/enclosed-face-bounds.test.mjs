@@ -180,7 +180,7 @@ test('a cone without edges stays unlimited inside of other faces', () => {
     assert.deepEqual({ min: box.min, max: box.max }, unite(boxes))
 })
 
-test('a band on a sphere leaves the exact box of the other faces when it lies inside', () => {
+test('a face without exact bounds leaves the exact box of the other faces when it lies inside', () => {
     for (const [offset, isInside] of [
         [0, true],
         [30, false]
@@ -192,10 +192,60 @@ test('a band on a sphere leaves the exact box of the other faces when it lies in
         }
         new PlacedFaces(file, [offset, 0, 0], identity).add('sphere', 3, random)
         const faces = transferFaces(file.bytes()).map(({ face }) => face)
+        faces[2].bounds.push({ ...faces[2].bounds[0], edges: [], loopType: 'vertex' })
         const boxes = resolveBoxes(faces)
-        // The exact bounds of such a band are not available. A caller then estimates the box from the edges.
+        // The exact bounds of a sphere with a point as a further bound are not available. A caller then estimates the box from the edges.
         assert.equal(boxes.faces[2], null)
         assert.deepEqual(boxes.shape && { min: boxes.shape.min, max: boxes.shape.max }, isInside ? unite(boxes.faces.slice(0, 2)) : null)
+    }
+})
+
+test('holes and the seam of a band do not change the box of a face', () => {
+    const patches = {
+        patch: ['patch with a hole', 'patch after its hole', 'patch with two holes'],
+        'wide patch': ['wide patch with a hole']
+    }
+    const bands = {
+        'band with a seam': [
+            'band',
+            'band with a hole',
+            'band after its hole',
+            'band with a seam and a hole',
+            'band with a seam and two holes',
+            'band with shifted edges',
+            'band with divided edges'
+        ]
+    }
+    const closed = { 'surface with a hole': ['surface with two holes'] }
+    const outlines = {
+        sphere: { ...patches, ...bands, ...closed },
+        'revolved line': { ...patches, ...bands },
+        'revolved circle': { ...patches, ...bands, ...closed },
+        'revolved spline': { ...patches, ...bands },
+        'revolved closed spline': { ...patches, ...bands, ...closed },
+        // This surface passes every place twice. A ring on it can be projected to either side, so only its patches have one range.
+        'revolved diameter circle': patches
+    }
+    for (const [support, groups] of Object.entries(outlines)) {
+        for (const start of [0.4, 2.2]) {
+            /**
+             * Bounds a face on the support.
+             * @param {string} name Name of its wires.
+             * @returns {number[]} Lowest and highest coordinates.
+             */
+            const bound = (name) => {
+                const { bytes } = WireCombinations.build(support, name, { start })
+                const { min, max } = resolveBoxes(transferFaces(bytes).map(({ face }) => face)).shape
+                return [...min, ...max]
+            }
+            for (const [outline, names] of Object.entries(groups)) {
+                const expected = bound(outline)
+                for (const name of names) {
+                    const step = Math.max(...bound(name).map((value, side) => Math.abs(value - expected[side])))
+                    assert.ok(step < 1e-9, `${support}, ${name}, ${start}: ${step}`)
+                }
+            }
+        }
     }
 })
 
@@ -204,6 +254,7 @@ test('the box of a revolved face with spline edges is not searched with projecti
     for (const support of ['revolved circle', 'revolved diameter circle', 'revolved spline']) {
         const [{ face, surface }] = transferFaces(WireCombinations.perforate(support, false, { count: 2, sides: 4 }).bytes)
         assert.equal(surface.type, 'surface_of_revolution')
+        projections.mock.resetCalls()
         assert.equal(resolveTrimmedRuledAnalyticFaceBoundingBox(face, surface, { modelPrecision: 1e-7, lengthUnitScale: 1 }), null)
         assert.equal(projections.mock.callCount(), 0, support)
     }

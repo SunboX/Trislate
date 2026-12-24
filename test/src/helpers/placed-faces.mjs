@@ -23,12 +23,12 @@ export class PlacedFaces {
      * @returns {string[]} Names of the kinds.
      */
     static kinds() {
-        return ['disk', 'cylinder', 'cone', 'cap', 'torus', 'patch', 'spline revolution', 'circle revolution', 'extruded circle']
+        return ['disk', 'cylinder', 'cone', 'cap', 'torus', 'patch', 'spline revolution', 'circle revolution', 'extruded circle', 'sphere']
     }
 
     /**
      * Writes one face.
-     * @param {string} kind Name of the kind, which can also be `sphere` for a band between two circles on a sphere.
+     * @param {string} kind Name of the kind.
      * @param {number} size Radius or half of the width in millimetres.
      * @param {() => number} random Source of numbers between 0 and 1 for the other measures.
      * @returns {void}

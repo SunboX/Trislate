@@ -19,6 +19,8 @@ import { resolveSharedLineOwnerParameters } from '../sampling/projected-line-sam
 import { buildRetainedPcurveEvaluation } from '../pcurves/owner-pcurves.mjs'
 import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
 import { projectBsplineEdgePcurve } from '../bspline/rails/rail-pcurves.mjs'
+import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 /**
  * Transfers and shifts a revolution wire before mesh allocation.
@@ -374,4 +376,49 @@ function projectRevolutionEdgeEndpoints(edge, surface, settings, transfer, endpo
         pcurve: evaluation.pcurve,
         uv: evaluation.evaluateUv(parameter)
     }))
+}
+
+/**
+ * Bounds the pcurves of one wire on a surface of revolution.
+ * @param {{parameter: number, uv: number[], pcurve: object}[][]} chains Samples at the ends of each edge.
+ * @param {{basisCurve: {domain?: number[], periodic?: boolean}}} source Surface of revolution.
+ * @returns {number[][]|null} Lowest and highest U and V, or null for an edge without a stored curve.
+ */
+export function boundRevolutionWire(chains, source) {
+    const [first, last] = source.basisCurve.domain ?? [-Infinity, Infinity]
+    const range = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] }
+    for (const samples of chains) {
+        const pcurve = samples[0]?.pcurve
+        const parameters = samples.map((sample) => sample.parameter).sort((a, b) => a - b)
+        if (!parameters.every(Number.isFinite)) {
+            return null
+        }
+        let box
+        if (pcurve?.type === 'bspline_curve') {
+            box = resolvePlanarBsplineBounds(pcurve, parameters[0], parameters.at(-1), 0)
+        } else if (pcurve?.type === 'line') {
+            const points = [parameters[0], parameters.at(-1)].map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
+            box = {
+                min: [0, 1].map((axis) => LongLists.minimum(points.map((point) => point[axis]))),
+                max: [0, 1].map((axis) => LongLists.maximum(points.map((point) => point[axis])))
+            }
+        }
+        if (!box) {
+            return null
+        }
+        // Clip a nonperiodic trim only when it crosses a natural bound. Keep wholly extrapolated trims.
+        if (!source.basisCurve.periodic) {
+            if (box.min[1] < first && first < box.max[1]) {
+                box.min[1] = first
+            }
+            if (box.min[1] < last && last < box.max[1]) {
+                box.max[1] = last
+            }
+        }
+        for (let axis = 0; axis < 2; axis++) {
+            range.min[axis] = Math.min(range.min[axis], box.min[axis])
+            range.max[axis] = Math.max(range.max[axis], box.max[axis])
+        }
+    }
+    return [0, 1].map((axis) => [range.min[axis], range.max[axis]])
 }

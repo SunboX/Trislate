@@ -14,6 +14,7 @@ import { wireArea } from '../../planar/loops/wire-area.mjs'
 import { resolveFaceRepairSettings } from '../../wires/shape-tolerances.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { MeshingBoundingGap } from './meshing-geometry-bounding-gap.mjs'
+import { NaturalRange } from './natural-bound-intervals.mjs'
 import {
     TorusFaceBounds,
     DEFAULT_BOUNDING_BOX_GAP,
@@ -115,13 +116,13 @@ export class SphericalFaceBounds {
      * @param {object} face Topology face.
      * @param {object} surface Spherical support.
      * @param {object} [options={}] STEP transfer scale, precision and complete edge-owner scope.
-     * @returns {object|null} Stored UV rectangle, or null when transfer needs unsupported curves or multiple open wires.
+     * @returns {object|null} Stored UV rectangle, or null when a wire has no pcurves.
      */
     static resolveFacePcurveRange(face, surface, options = {}) {
         if (surface?.type !== 'sphere' || !face?.bounds?.length) {
             return null
         }
-        const points = []
+        const wires = []
         const scale = Number(options.workingLengthScale) || 1
         const settings = resolveFaceRepairSettings(face, {
             ...options,
@@ -134,16 +135,17 @@ export class SphericalFaceBounds {
             if (!chains) {
                 return null
             }
+            const points = []
             // Wire validation detects a missing seam within ten percent
             // of a complete support period in either parameter direction.
             const periods = [Math.PI * 2, Math.PI]
             const displacement = [0, 1].map((axis) => chains.reduce((sum, chain) => sum + chain.at(-1).uv[axis] - chain[0].uv[axis], 0))
             const open = periods.map((period, axis) => Math.abs(Math.abs(displacement[axis]) - period) < 0.1 * period)
-            if (open.some(Boolean)) {
+            if (face.bounds.length === 1 && open.some(Boolean)) {
                 // Missing seam repair's single spherical wire branch adds the pole edge
                 // at latitude +π/2 or −π/2, then connects its endpoints by two meridians.
                 // UV bounding box expansion bounds those retained edges together with the trim.
-                if (face.bounds.length !== 1 || !open[0] || open[1]) {
+                if (!open[0] || open[1]) {
                     return null
                 }
                 const physical = SphericalFaceBounds.#resolveTransferredSphericalBounds(face, bound, settings)
@@ -205,8 +207,22 @@ export class SphericalFaceBounds {
                 }
                 SphericalFaceBounds.#addSphericalPcurveBounds(points, SphericalFaceBounds.#boundUvPoints(hull))
             }
+            const range = SphericalFaceBounds.#sphericalUvRange(points)
+            if (face.bounds.length === 1) {
+                return range
+            }
+            wires.push({
+                range: [
+                    [range.uMin, range.uMax],
+                    [range.vMin, range.vMax]
+                ],
+                chains: chains.map((chain) => chain.map((sample) => ({ ...sample, pcurve: sample.projectedUvEvaluator.surfacePcurve }))),
+                isReversed: reverse
+            })
         }
-        return SphericalFaceBounds.#sphericalUvRange(points)
+        // Two circles enclose the zone between them, and holes leave the rest of the sphere.
+        const [[uMin, uMax], [vMin, vMax]] = NaturalRange.unite(wires, surface, settings.repairPrecision)
+        return { uMin, uMax, vMin, vMax }
     }
 
     /**

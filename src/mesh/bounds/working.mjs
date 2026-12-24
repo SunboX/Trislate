@@ -17,7 +17,6 @@ import { NaturalRange } from '../sampler/geometry/bounds/natural-bound-intervals
 import { ExtrusionParameterTransfer } from '../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
 import { BsplineCurveGrid } from '../../brep/surfaces/bspline/evaluation/surface-grid-evaluation.mjs'
 import { WorkingExtrusionGeometry } from '../sampler/extrusion/working-geometry.mjs'
-import { StraightPcurve } from '../sampler/bspline/projected-pcurves/straight-pcurve.mjs'
 import { EdgePointAccess } from '../sampler/sampling/overrides/edge-point-access.mjs'
 import { LineRevolutionGeometry } from '../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import {
@@ -28,12 +27,11 @@ import {
 } from '../sampler/geometry/bounds/toroidal-and-extrusion-bounds.mjs'
 import { Trigonometry } from '../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
 import { isConicalApexVertex } from '../sampler/cone/wire-pcurves.mjs'
-import { createExactDataTupleKey, LongLists } from '../../runtime/data-utils.mjs'
+import { createExactDataTupleKey } from '../../runtime/data-utils.mjs'
 import { resolveCylinderFaceWireBoundingUvs, resolveCylinderFacePcurveBoundingUvs } from '../sampler/cylinder/boundary-pcurves.mjs'
 import { MeshingProgress } from '../../brep/transfer/step-meshing-scope.mjs'
 import { resolveTrimmedRuledAnalyticFaceBoundingUvs } from '../sampler/ruled-surfaces/face-bounds.mjs'
-import { buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
-import { resolvePlanarBsplineBounds } from '../../brep/planar/geometry/bspline-bounds.mjs'
+import { boundRevolutionWire, buildRevolutionWirePcurveContext } from '../sampler/bands/revolution-wire-pcurve-context.mjs'
 import { resolveNaturalRectangle } from '../../brep/surfaces/analytic/descriptors/trims-and-offsets.mjs'
 
 /**
@@ -286,13 +284,12 @@ class FaceEnclosure {
     }
 
     /**
-     * Tests whether the exact bounds of a face on a surface of revolution are supported. They need a single wire and project its edges.
-     * @param {object} face Transferred face.
-     * @returns {boolean} Whether the face has exactly one wire with edges and none of them has a stored pcurve.
+     * Tests whether the exact bounds of a face on a surface of revolution are supported. They project the edges of its wires.
+     * @param {object} face Transferred face with at least one wire.
+     * @returns {boolean} Whether every wire has edges and none of them has a stored pcurve.
      */
-    static hasProjectedWire(face) {
-        const edges = face.bounds.length === 1 ? face.bounds[0].edges : null
-        return Boolean(edges?.length) && !edges.some((edge) => edge.pcurve)
+    static hasProjectedWires(face) {
+        return face.bounds.every(({ edges }) => edges.length > 0 && !edges.some((edge) => edge.pcurve))
     }
 
     /**
@@ -304,7 +301,7 @@ class FaceEnclosure {
      */
     static #resolveCircles(face, surface) {
         if (surface.type === 'surface_of_revolution') {
-            return FaceEnclosure.hasProjectedWire(face) ? FaceEnclosure.#resolveMeridianCircles(surface) : null
+            return FaceEnclosure.hasProjectedWires(face) ? FaceEnclosure.#resolveMeridianCircles(surface) : null
         }
         if (surface.type !== 'cylinder' && surface.type !== 'cone') {
             return null
@@ -845,57 +842,23 @@ export class WorkingSurfaceBounds {
      * @returns {number[][][]|null} 33 rows of rotated meridian points in U order, or null for unsupported stored trims.
      */
     static #evaluateWorkingRevolutionGrid(face, surface, scale, options) {
-        if (!FaceEnclosure.hasProjectedWire(face)) {
+        if (!FaceEnclosure.hasProjectedWires(face)) {
             return null
         }
-        const copy = { ...face, bounds: face.bounds.map((bound) => ({ ...bound, edges: bound.edges.map((edge) => ({ ...edge })) })) }
-        const context = buildRevolutionWirePcurveContext(copy, surface, { ...options, lengthUnitScale: scale })
-        if (!context) {
-            return null
-        }
-        const source = surface.sourceSurfaceOfRevolution ?? surface
-        const [first, last] = source.basisCurve.domain ?? [-Infinity, Infinity]
-        const range = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] }
-        for (const samples of context.aligned) {
-            const pcurve = samples[0]?.pcurve
-            const parameters = samples.map((sample) => sample.parameter).sort((a, b) => a - b)
-            if (!parameters.every(Number.isFinite)) {
+        const wires = []
+        let working = null
+        for (const bound of face.bounds) {
+            const copy = { ...face, bounds: [{ ...bound, edges: bound.edges.map((edge) => ({ ...edge })) }] }
+            const context = buildRevolutionWirePcurveContext(copy, surface, { ...options, lengthUnitScale: scale })
+            const range = context && boundRevolutionWire(context.aligned, surface.sourceSurfaceOfRevolution ?? surface)
+            if (!range) {
                 return null
             }
-            let box
-            if (pcurve?.type === 'bspline_curve') {
-                box = resolvePlanarBsplineBounds(pcurve, parameters[0], parameters.at(-1), 0)
-            } else if (pcurve?.type === 'line') {
-                const points = [parameters[0], parameters.at(-1)].map((parameter) => StraightPcurve.evaluateSurfaceCurve(pcurve, parameter))
-                box = {
-                    min: [0, 1].map((axis) => LongLists.minimum(points.map((point) => point[axis]))),
-                    max: [0, 1].map((axis) => LongLists.maximum(points.map((point) => point[axis])))
-                }
-            }
-            if (!box) {
-                return null
-            }
-            // Clip a nonperiodic trim only when it crosses a natural bound. Keep wholly extrapolated trims.
-            if (!source.basisCurve.periodic) {
-                if (box.min[1] < first && first < box.max[1]) {
-                    box.min[1] = first
-                }
-                if (box.min[1] < last && last < box.max[1]) {
-                    box.max[1] = last
-                }
-            }
-            for (let axis = 0; axis < 2; axis++) {
-                range.min[axis] = Math.min(range.min[axis], box.min[axis])
-                range.max[axis] = Math.max(range.max[axis], box.max[axis])
-            }
+            wires.push({ chains: context.aligned, isReversed: false, range })
+            working = context.workingSurface
         }
-        const working = context.workingSurface
-        const [rangeU, rangeV] = NaturalRange.resolve(
-            [0, 1].map((axis) => [range.min[axis], range.max[axis]]),
-            [{ chains: context.aligned, isReversed: false }],
-            working,
-            (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale
-        )
+        const tolerance = (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale
+        const [rangeU, rangeV] = NaturalRange.unite(wires, working, tolerance)
         const parameters = Array.from({ length: 33 }, (_, index) => rangeV[0] + ((rangeV[1] - rangeV[0]) * index) / 32)
         const basis = working.basisCurve
         // Evaluate the meridian in a batch before rotation. Consecutive B-spline samples in the

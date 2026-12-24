@@ -13,6 +13,35 @@ const TAU = 2 * Math.PI
  */
 export class NaturalRange {
     /**
+     * Resolves the range of a face from the ranges of its wires.
+     *
+     * Every wire was projected for itself. Its parameters can lie in another period than those of the wire around it.
+     * @param {import('../types.mjs').RangeWire[]} wires Wires of the face with their ranges.
+     * @param {object} surface Support surface, in the parameters and the length unit of the wires.
+     * @param {number} tolerance Distance in the length unit of the surface below which two points count as the same.
+     * @returns {number[][]} Lowest and highest U and V of the face. Several wires cover one period at most.
+     */
+    static unite(wires, surface, tolerance) {
+        if (wires.length === 1) {
+            return NaturalRange.resolve(wires[0].range, wires, surface, tolerance)
+        }
+        const { periods } = new SurfaceChart(surface, tolerance)
+        const placed = wires.map((wire) => ({ ...wire, range: [] }))
+        const range = periods.map((period, axis) => {
+            const ranges = wires.map((wire) => wire.range[axis])
+            const [first, last] = ranges.reduce((widest, other) => (other[1] - other[0] > widest[1] - widest[0] ? other : widest))
+            for (const [index, [low, high]] of ranges.entries()) {
+                const shift = period ? adjustByPeriod(0.5 * (low + high), 0.5 * (first + last), period) : 0
+                placed[index].range[axis] = [low + shift, high + shift]
+            }
+            const low = LongLists.minimum(placed.map((wire) => wire.range[axis][0]))
+            const high = LongLists.maximum(placed.map((wire) => wire.range[axis][1]))
+            return [low, period ? Math.min(high, low + period) : high]
+        })
+        return NaturalRange.resolve(range, placed, surface, tolerance)
+    }
+
+    /**
      * Resolves the range that a face covers.
      * @param {number[][]} range Lowest and highest U and V of all wires.
      * @param {import('../types.mjs').RangeWire[]} wires Wires of the face.
@@ -39,7 +68,8 @@ export class NaturalRange {
         const isNarrow = range.every(([low, high], axis) => high - low < 0.999 * extents[axis])
         const chart = isNarrow ? new SurfaceChart(surface, tolerance) : null
         // A surface that passes every place twice shows its other side at the second time. The direction of a loop then tells nothing.
-        return chart?.isClosed && !chart.isDoubled && NaturalRange.#isHole(wires) ? chart.limits : range
+        const isRest = chart?.isClosed && (chart.isDoubled ? NaturalRange.#areApart(wires) : NaturalRange.#isHole(wires))
+        return isRest ? chart.limits : range
     }
 
     /**
@@ -119,6 +149,22 @@ export class NaturalRange {
             }
             return Math.abs(distance) > 0.5 * extent ? Math.sign(distance) * (isReversed ? -1 : 1) : 0
         })
+    }
+
+    /**
+     * Tests whether several wires lie beside each other, so that none of them can be the outer border.
+     * @param {import('../types.mjs').RangeWire[]} wires Closed wires. Without their ranges, nothing is known.
+     * @returns {boolean} Whether the middle of another wire lies outside of every wire.
+     */
+    static #areApart(wires) {
+        return wires.every(({ range }) =>
+            wires.some((other) =>
+                range?.some(([low, high], axis) => {
+                    const middle = 0.5 * (other.range[axis][0] + other.range[axis][1])
+                    return middle < low || middle > high
+                })
+            )
+        )
     }
 
     /**
