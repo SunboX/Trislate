@@ -103,8 +103,9 @@ test('retained geometry tokens release source descriptors and their coefficient 
     const retentionUrl = new URL('../../../src/mesh/sampler/bspline/projected-pcurves/cache/pcurve-retention.mjs', import.meta.url).href
     const scopeUrl = new URL('../../../src/brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs', import.meta.url).href
     const ownershipUrl = new URL('../../../src/step/linker.mjs', import.meta.url).href
+    const releaseUrl = new URL('../helpers/storage-check.mjs', import.meta.url).href
     const script = `
-        import { setImmediate } from 'node:timers/promises'
+        import { awaitRelease } from ${JSON.stringify(releaseUrl)}
         import { ExactOperationGeometryKeys as PcurveGeometryKeys } from ${JSON.stringify(keysUrl)}
         import { PcurveRetentionCache } from ${JSON.stringify(retentionUrl)}
         import { StepGeometryScope } from ${JSON.stringify(scopeUrl)}
@@ -122,10 +123,8 @@ test('retained geometry tokens release source descriptors and their coefficient 
             return { keys, references, token }
         }
         const probe = createProbe()
-        for (let index = 0; index < 8; index += 1) { await setImmediate(); global.gc() }
-        await setImmediate()
         console.log(JSON.stringify({
-            collected: probe.references.map(reference => reference.deref() === undefined),
+            collected: await awaitRelease(probe.references),
             tokenValid: JSON.stringify(probe.keys.resolve({ type: 'line', origin: [0, 1, 2], direction: [1, 0, 0] })) === JSON.stringify(probe.token)
         }))
     `

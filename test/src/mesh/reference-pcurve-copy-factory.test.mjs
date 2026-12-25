@@ -89,7 +89,7 @@ test('retained copy factories release the original curve and all original pole a
     ).href
     const script = `
         import { PcurveCopyFactory } from ${JSON.stringify(moduleUrl)}
-        import { setImmediate } from 'node:timers/promises'
+        import { awaitRelease } from ${JSON.stringify(new URL('../helpers/storage-check.mjs', import.meta.url).href)}
         import { WorkingUv } from ${JSON.stringify(new URL('../../../src/mesh/sampler/geometry/working-point.mjs', import.meta.url).href)}
         /** Leaves the retained factory as the only possible owner of the original source. */
         function createProbe() {
@@ -107,16 +107,11 @@ test('retained copy factories release the original curve and all original pole a
             return { references, copy }
         }
         const probe = createProbe()
-        // WeakRef targets stay alive through the current job. Collect only after
-        // crossing event-loop turns, while keeping the factory itself live.
-        for (let index = 0; index < 8; index += 1) {
-            await setImmediate()
-            global.gc()
-        }
-        await setImmediate()
+        // The factory itself stays alive, because it is used again afterwards.
+        const collected = await awaitRelease(probe.references)
         const result = probe.copy()
         console.log(JSON.stringify({
-            collected: probe.references.map(reference => reference.deref() === undefined),
+            collected,
             poles: result.controlPoints.length,
             negativeZero: Object.is(result.controlPoints[0][0], -0),
             workingUvRetained: WorkingUv.read(result.controlPoints[0], [1, 1 / 304.8])?.[1] === 0.91
