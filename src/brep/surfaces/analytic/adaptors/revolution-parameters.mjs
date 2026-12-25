@@ -1,6 +1,40 @@
 import { CircularCurveParameters } from '../../../curves/curve-projection.mjs'
 import { Trigonometry, InverseTrigonometry } from '../numeric/elementary-functions.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
+import { CurveGeometry } from '../vector-utils.mjs'
+
+/**
+ * Normalizes a coordinate triple with its explicit square-root arithmetic.
+ * @param {number[]} vector Nonzero direction.
+ * @returns {number[]} Unit direction.
+ */
+function toUnitLength(vector) {
+    const length = Math.sqrt(Vector3.dot(vector, vector))
+    return vector.map((value) => value / length)
+}
+
+/**
+ * Computes the signed angle between two directions after normalizing them.
+ * @param {number[]} first Direction with the angle zero.
+ * @param {number[]} second Direction to measure.
+ * @param {number[]} axis Direction around which the angle grows counterclockwise.
+ * @returns {number} Angle from -PI to PI.
+ */
+function angleAround(first, second, axis) {
+    return CircularCurveParameters.directionAngleWithReference(toUnitLength(first), toUnitLength(second), toUnitLength(axis))
+}
+
+/**
+ * Splits a vector into its parts perpendicular to and along the axis of revolution.
+ * @param {number[]} vector Direction, or the offset of a point from the origin of the axis.
+ * @param {number[]} axis Unit direction of the axis.
+ * @returns {{radial: number[], radius: number, height: number}} Perpendicular part, its length and the height along the axis.
+ */
+function splitAtAxis(vector, axis) {
+    const height = Vector3.dot(vector, axis)
+    const radial = vector.map((value, i) => value - height * axis[i])
+    return { radial, radius: Math.sqrt(Vector3.dot(radial, radial)), height }
+}
 
 /** Evaluates line-based revolved geometry and its parameter mapping. */
 export class LineRevolutionGeometry {
@@ -181,31 +215,35 @@ export class LineRevolutionGeometry {
         if (Vector3.dot(normal, normal) < 1e-24) {
             return null
         }
-        const z = LineRevolutionGeometry.#normalize(normal)
+        const z = toUnitLength(normal)
         // Analytic solvability test for a surface of revolution requires the revolution axis
         // to lie in the basis-curve plane within 100 times the angular tolerance, tested in squared units.
-        const planeDistance = Vector3.dot(LineRevolutionGeometry.#subtract(surface.origin, surface.basisCurve.origin), z)
+        const planeDistance = Vector3.dot(Vector3.subtract(surface.origin, surface.basisCurve.origin), z)
         if (planeDistance * planeDistance >= 1e-20) {
             return null
         }
-        const delta = LineRevolutionGeometry.#subtract(point, surface.origin)
+        const delta = Vector3.subtract(point, surface.origin)
         const axial = Vector3.dot(delta, axis)
         const pp = point.map((value, index) => value + axis[index] * -axial)
-        const ppDelta = LineRevolutionGeometry.#subtract(pp, surface.origin)
+        const ppDelta = Vector3.subtract(pp, surface.origin)
         const normalDistance = Vector3.dot(ppDelta, z)
         const ppp = Math.abs(normalDistance) <= Number.MIN_VALUE ? pp : pp.map((value, index) => value + z[index] * -normalDistance)
-        const pppDelta = LineRevolutionGeometry.#subtract(ppp, surface.origin)
-        if (Vector3.dot(ppDelta, ppDelta) < 1e-14) {
+        const pppDelta = Vector3.subtract(ppp, surface.origin)
+        const squaredRadius = Vector3.dot(ppDelta, ppDelta)
+        if (squaredRadius < 1e-14) {
             return null
         }
-        let u =
-            Math.abs(normalDistance) <= Number.MIN_VALUE ? 0 : Vector3.dot(pppDelta, pppDelta) < 1e-14 ? Math.PI / 2 : LineRevolutionGeometry.#angle(pppDelta, ppDelta, axis)
+        // Less than 1e-7 beside the quarter turn counts as a quarter. Next to a tip, such a distance is a large angle.
+        const isQuarter = Vector3.dot(pppDelta, pppDelta) < 1e-14 * Math.min(1, squaredRadius)
+        let u = Math.abs(normalDistance) <= Number.MIN_VALUE ? 0 : isQuarter ? Math.PI / 2 : angleAround(pppDelta, ppDelta, axis)
+        // The start of the line, turned by a quarter, tells the side of the axis on which the line lies. A line that starts on the axis
+        // lies on the side to which it runs.
         const quarter = LineRevolutionGeometry.rotateRevolutionPoint(surface, surface.basisCurve.origin, Math.PI / 2)
-        const quarterDelta = LineRevolutionGeometry.#subtract(quarter, surface.origin)
+        let quarterDelta = Vector3.subtract(quarter, surface.origin)
         if (Vector3.dot(quarterDelta, quarterDelta) <= Number.MIN_VALUE) {
-            return null
+            quarterDelta = LineRevolutionGeometry.rotateRevolutionPoint({ ...surface, origin: [0, 0, 0] }, direction, Math.PI / 2)
         }
-        if (u !== Math.PI / 2 && LineRevolutionGeometry.#angle(pppDelta, quarterDelta, axis) < 0) {
+        if (u !== Math.PI / 2 && angleAround(pppDelta, quarterDelta, axis) < 0) {
             u += Math.PI
         }
         let best = null
@@ -216,10 +254,10 @@ export class LineRevolutionGeometry {
         for (let index = 0; index < extremaPoints.length; index += 1) {
             const candidateU = u + index * Math.PI
             const unrotated = extremaPoints[index]
-            const v = Vector3.dot(LineRevolutionGeometry.#subtract(unrotated, surface.basisCurve.origin), direction)
+            const v = Vector3.dot(Vector3.subtract(unrotated, surface.basisCurve.origin), direction)
             const basis = surface.basisCurve.origin.map((value, index) => direction[index] * v + value)
             const evaluated = LineRevolutionGeometry.rotateRevolutionPoint(surface, basis, candidateU)
-            const residual = LineRevolutionGeometry.#subtract(evaluated, point)
+            const residual = Vector3.subtract(evaluated, point)
             const distance = Vector3.dot(residual, residual)
             if (!best || distance < best.distance) {
                 best = { u: candidateU, v, distance }
@@ -232,6 +270,61 @@ export class LineRevolutionGeometry {
             best.u -= Math.PI * 2
         }
         return [best.u, best.v]
+    }
+
+    /**
+     * Projects onto any turned line.
+     * @param {object} surface Line revolution in one consistent working coordinate system.
+     * @param {number[]} point Point in that coordinate system.
+     * @param {number} [axisAngle=0] Angle for a point on the axis, which is equally far from all angles.
+     * @param {number} [tolerance=0] Distance from the axis up to which a point lies on it. Without it, only rounding errors count.
+     * @returns {number[]|null} Closest U and V, or null for another profile.
+     */
+    static projectOntoLine(surface, point, axisAngle = 0, tolerance = 0) {
+        if (surface.basisCurve?.type !== 'line') {
+            return null
+        }
+        const coplanar = LineRevolutionGeometry.projectLineRevolutionParameters(surface, point)
+        return coplanar ?? LineRevolutionGeometry.#projectBetweenRings(surface, point, axisAngle, tolerance)
+    }
+
+    /**
+     * Projects onto a turned line wherever it lies.
+     * A line that passes the axis at a distance forms a hyperboloid or a plane with a round hole, and a line along the axis forms a cylinder.
+     * A rotation keeps the distance to the axis and the height along it, so the closest point minimizes the distance in these two
+     * coordinates. The surface widens evenly from its narrowest ring to both sides. The closest point lies on the side of the target. There,
+     * the slope of the squared distance along the line changes its sign only once.
+     * @param {object} surface Line revolution with a unit axis and a unit line direction.
+     * @param {number[]} point Point in the coordinates of the surface.
+     * @param {number} axisAngle Angle for a point on the axis.
+     * @param {number} tolerance Distance from the axis up to which a point lies on it.
+     * @returns {number[]} Closest U and V.
+     */
+    static #projectBetweenRings(surface, point, axisAngle, tolerance) {
+        const { origin, zAxis, basisCurve } = surface
+        const target = splitAtAxis(Vector3.subtract(point, origin), zAxis)
+        const start = splitAtAxis(Vector3.subtract(basisCurve.origin, origin), zAxis)
+        const { radial: widening, height: climb } = splitAtAxis(basisCurve.direction, zAxis)
+        const growth = Vector3.dot(widening, widening)
+        const narrowest = growth > 1e-24 ? -Vector3.dot(start.radial, widening) / growth : 0
+        const waist = start.radial.map((value, i) => value + narrowest * widening[i])
+        const rise = climb * (target.height - start.height - narrowest * climb)
+        let lower = 0
+        let upper = Math.abs(rise) + target.radius * Math.sqrt(growth)
+        for (let iteration = 0; iteration < MERIDIAN_SEARCH_ITERATIONS; iteration += 1) {
+            const middle = (lower + upper) / 2
+            const radius = Math.sqrt(Vector3.dot(waist, waist) + growth * middle * middle)
+            if ((middle - Math.abs(rise)) * radius < target.radius * growth * middle) {
+                lower = middle
+            } else {
+                upper = middle
+            }
+        }
+        const distance = ((rise < 0 ? -1 : 1) * (lower + upper)) / 2
+        const radial = waist.map((value, i) => value + distance * widening[i])
+        const isOnAxis = target.radius <= Math.max(tolerance, 1e-12 * Math.abs(target.height))
+        const u = isOnAxis || !radial.some(Boolean) ? axisAngle : angleAround(radial, target.radial, zAxis)
+        return [u < 0 ? u + TAU : u, narrowest + distance]
     }
 
     /**
@@ -256,12 +349,12 @@ export class LineRevolutionGeometry {
         const zAxis = surface.zAxis
         const firstBasis = basisOrigin.map((value, axis) => direction[axis] * v + value)
         const firstEvaluated = LineRevolutionGeometry.rotateRevolutionPoint(surface, firstBasis, u)
-        const firstSquaredResidual = LineRevolutionGeometry.#squaredDifference(point, firstEvaluated)
+        const firstSquaredResidual = Vector3.squareDistance(point, firstEvaluated)
         /**
          * Projects the point independently when Newton reports failure.
-         * @returns {number[]} Independent projection, or a copy of the seed.
+         * @returns {number[]} Independent projection. A point on the axis keeps the angle of the seed.
          */
-        const fallback = () => LineRevolutionGeometry.projectLineRevolutionParameters(surface, point) ?? seed.slice()
+        const fallback = () => LineRevolutionGeometry.projectOntoLine(surface, point, seed[0], precision)
         // The point and the derivative vectors share one 3D transformation rotation per iterate. Derivatives
         // rotate about a placement at the origin, as the former {...surface, origin: [0, 0, 0] } did.
         const axis = LineRevolutionGeometry.#axisCoefficients(zAxis, new Float64Array(9))
@@ -357,50 +450,6 @@ export class LineRevolutionGeometry {
             return [u, v]
         }
         return fallback()
-    }
-
-    /**
-     * Computes `Vector3.dot(delta, delta)` for `delta = first.map((value, axis) => value - second[axis])`.
-     * @param {number[]} first Minuend point.
-     * @param {number[]} second Subtrahend point.
-     * @returns {number} Squared distance from the first three component differences.
-     */
-    static #squaredDifference(first, second) {
-        const x = first[0] - second[0]
-        const y = first[1] - second[1]
-        const z = first[2] - second[2]
-        return x * x + y * y + z * z
-    }
-
-    /**
-     * Computes the signed angle after normalizing both vectors.
-     * @param {unknown} first First operand in the calculation.
-     * @param {unknown} second Second operand in the calculation.
-     * @param {unknown} reference Reference used by the operation.
-     * @returns {number} Value.
-     */
-    static #angle(first, second, reference) {
-        return CircularCurveParameters.directionAngleWithReference(LineRevolutionGeometry.#normalize(first), LineRevolutionGeometry.#normalize(second), LineRevolutionGeometry.#normalize(reference))
-    }
-
-    /**
-     * Normalizes a coordinate triple with its explicit square-root arithmetic.
-     * @param {number[]} vector Direction or displacement components used by the computation.
-     * @returns {number[]} Value produced by the current operation.
-     */
-    static #normalize(vector) {
-        const length = Math.sqrt(Vector3.dot(vector, vector))
-        return vector.map((value) => value / length)
-    }
-
-    /**
-     * Constructs a point-to-point vector.
-     * @param {number[]} first First sequence in the calculation.
-     * @param {number[]} second Second sequence in the calculation.
-     * @returns {number[]} Value produced by the current operation.
-     */
-    static #subtract(first, second) {
-        return first.map((value, axis) => value - second[axis])
     }
 }
 
@@ -578,25 +627,25 @@ export class CircularRevolutionParameters {
         const z = curve.zAxis
         // Test two axis points against the square of 100 times the angular tolerance.
         const axisPoint = surface.origin.map((value, i) => value + 100 * axis[i])
-        if ([surface.origin, axisPoint].some((p) => Vector3.dot(CircularRevolutionParameters.#subtract(p, curve.origin), z) ** 2 >= 1e-20)) {
+        if ([surface.origin, axisPoint].some((p) => Vector3.dot(Vector3.subtract(p, curve.origin), z) ** 2 >= 1e-20)) {
             return CircularRevolutionParameters.#projectOntoTiltedMeridian(surface, point)
         }
-        const pp = point.map((value, i) => value + axis[i] * -Vector3.dot(CircularRevolutionParameters.#subtract(point, surface.origin), axis))
-        const ppDelta = CircularRevolutionParameters.#subtract(pp, surface.origin)
+        const pp = point.map((value, i) => value + axis[i] * -Vector3.dot(Vector3.subtract(point, surface.origin), axis))
+        const ppDelta = Vector3.subtract(pp, surface.origin)
         if (Vector3.dot(ppDelta, ppDelta) <= 1e-14) {
             return null
         }
         const normalDistance = Vector3.dot(ppDelta, z)
         const ppp = Math.abs(normalDistance) <= Number.MIN_VALUE ? pp : pp.map((value, i) => value + z[i] * -normalDistance)
-        const pppDelta = CircularRevolutionParameters.#subtract(ppp, surface.origin)
+        const pppDelta = Vector3.subtract(ppp, surface.origin)
         let u =
-            Math.abs(normalDistance) <= Number.MIN_VALUE ? 0 : Vector3.dot(pppDelta, pppDelta) <= 1e-14 ? Math.PI / 2 : CircularRevolutionParameters.#angle(pppDelta, ppDelta, axis)
+            Math.abs(normalDistance) <= Number.MIN_VALUE ? 0 : Vector3.dot(pppDelta, pppDelta) <= 1e-14 ? Math.PI / 2 : angleAround(pppDelta, ppDelta, axis)
         let quarter = LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, 0).point, Math.PI / 2)
         if (u !== Math.PI / 2) {
-            if (Math.sqrt(Vector3.dot(CircularRevolutionParameters.#subtract(quarter, surface.origin), CircularRevolutionParameters.#subtract(quarter, surface.origin))) <= Number.MIN_VALUE) {
+            if (Math.sqrt(Vector3.dot(Vector3.subtract(quarter, surface.origin), Vector3.subtract(quarter, surface.origin))) <= Number.MIN_VALUE) {
                 quarter = LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, (curve.domain?.[1] ?? Math.PI * 2) / 10).point, Math.PI / 2)
             }
-            if (CircularRevolutionParameters.#angle(pppDelta, CircularRevolutionParameters.#subtract(quarter, surface.origin), axis) < 0) {
+            if (angleAround(pppDelta, Vector3.subtract(quarter, surface.origin), axis) < 0) {
                 u += Math.PI
             }
         }
@@ -643,14 +692,14 @@ export class CircularRevolutionParameters {
                 }
                 const candidateU = u + index * Math.PI
                 const evaluated = LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, v).point, candidateU)
-                const residual = CircularRevolutionParameters.#subtract(evaluated, point)
+                const residual = Vector3.subtract(evaluated, point)
                 const distance = Vector3.dot(residual, residual)
                 if (upper || lower) {
                     // Distance extremum test on a surface of revolution probes one unit on either side
                     // in U and one unit toward the interior in V after clipping.
                     const probes = [[candidateU + 1, v], [candidateU - 1, v], [candidateU, upper ? v - 1 : v + 1]]
                     if (!probes.every(([pu, pv]) => {
-                        const r = CircularRevolutionParameters.#subtract(LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, pv).point, pu), point)
+                        const r = Vector3.subtract(LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, pv).point, pu), point)
                         return extremumIndex === 0 ? distance < Vector3.dot(r, r) : distance > Vector3.dot(r, r)
                     })) {
                         continue
@@ -670,47 +719,7 @@ export class CircularRevolutionParameters {
         while (best.u > Math.PI * 2) {
             best.u -= Math.PI * 2
         }
-        const half = CircularRevolutionParameters.resolveSphericalHalf(surface, precision)
-        const [halfU, halfV] = half ? CircularRevolutionParameters.moveIntoHalf([best.u, best.v], half) : [best.u, best.v]
-        return [halfU, half && halfV < 0 ? halfV + TAU : halfV]
-    }
-
-    /**
-     * Finds the part of a full circle that is enough when the circle turns around one of its diameters.
-     * Both halves then reach every point of the sphere at the same distance, and only rounding would choose between them.
-     * @param {object} surface Revolution.
-     * @param {number} precision Distance below which a point lies on the axis.
-     * @returns {number[]|null} Parameters of the two points on the axis with the start of the circle between them, or null for every
-     *     other revolution.
-     */
-    static resolveSphericalHalf({ basisCurve, origin, zAxis }, precision) {
-        const [first, last] = basisCurve?.domain ?? [0, TAU]
-        if (basisCurve?.type !== 'circle' || last - first < TAU - ANGULAR_RESOLUTION) {
-            return null
-        }
-        const axis = CircularRevolutionParameters.#normalize(zAxis)
-        const offset = CircularRevolutionParameters.#subtract(basisCurve.origin, origin)
-        const height = Vector3.dot(offset, axis)
-        const radial = offset.map((value, i) => value - height * axis[i])
-        const tilt = basisCurve.radius * Vector3.dot(axis, basisCurve.zAxis)
-        if (Vector3.dot(radial, radial) > precision * precision || Math.abs(tilt) > precision) {
-            return null
-        }
-        const pole = Math.atan2(Vector3.dot(axis, basisCurve.yAxis), Vector3.dot(axis, basisCurve.xAxis))
-        const start = pole > 0 ? pole - Math.PI : pole
-        return start + Math.PI <= ANGULAR_RESOLUTION ? [0, Math.PI] : [start, start + Math.PI]
-    }
-
-    /**
-     * Replaces parameters on the second half of a circle around a point of the axis by those of the same place on the first half.
-     * @param {number[]} uv Surface parameters in any period.
-     * @param {number[]} half Range of the first half.
-     * @returns {number[]} Parameters with V in this range.
-     */
-    static moveIntoHalf([u, v], [first, last]) {
-        const inside = v - Math.floor((v - first) / TAU) * TAU
-        // Beyond a point on the axis, the surface continues on the opposite side of the axis.
-        return inside <= last ? [u, inside] : [u < Math.PI ? u + Math.PI : u - Math.PI, 2 * last - inside]
+        return [best.u, best.v]
     }
 
     /**
@@ -722,20 +731,21 @@ export class CircularRevolutionParameters {
      * @returns {number[]} Closest surface parameters.
      */
     static #projectOntoTiltedMeridian(surface, point) {
-        const target = CircularRevolutionParameters.#cylindricalState(surface, point)
+        const { origin, zAxis, basisCurve } = surface
+        const target = splitAtAxis(Vector3.subtract(point, origin), zAxis)
         /**
          * Measures how the squared distance to the target changes along the circle.
          * @param {number} v Circle parameter.
          * @returns {{distance: number, slope: number, radial: number[]}} Squared distance, half its derivative and the radial offset from the axis.
          */
         const measure = (v) => {
-            const circle = CircularRevolutionParameters.#circleState(surface.basisCurve, v)
-            const { radial, radius, height } = CircularRevolutionParameters.#cylindricalState(surface, circle.point)
+            const circle = CircularRevolutionParameters.#circleState(basisCurve, v)
+            const { radial, radius, height } = splitAtAxis(Vector3.subtract(circle.point, origin), zAxis)
             const [radiusError, heightError] = [radius - target.radius, height - target.height]
             const radiusSlope = radius > 0 ? Vector3.dot(radial, circle.first) / radius : 0
             return {
                 distance: radiusError * radiusError + heightError * heightError,
-                slope: radiusError * radiusSlope + heightError * Vector3.dot(surface.zAxis, circle.first),
+                slope: radiusError * radiusSlope + heightError * Vector3.dot(zAxis, circle.first),
                 radial
             }
         }
@@ -754,24 +764,8 @@ export class CircularRevolutionParameters {
         }
         const v = (lower + upper) / 2
         const { radial } = measure(v)
-        const u =
-            target.radius > 0 && Vector3.dot(radial, radial) > 0
-                ? CircularRevolutionParameters.#angle(radial, target.radial, surface.zAxis)
-                : 0
+        const u = target.radius > 0 && Vector3.dot(radial, radial) > 0 ? angleAround(radial, target.radial, zAxis) : 0
         return [u, v].map((parameter) => (parameter < 0 ? parameter + TAU : parameter))
-    }
-
-    /**
-     * Splits a point into its offsets from and along the axis of revolution.
-     * @param {object} surface Revolution in working coordinates.
-     * @param {number[]} point Working point.
-     * @returns {{radial: number[], radius: number, height: number}} Offset perpendicular to the axis, its length and the height along the axis.
-     */
-    static #cylindricalState(surface, point) {
-        const offset = CircularRevolutionParameters.#subtract(point, surface.origin)
-        const height = Vector3.dot(offset, surface.zAxis)
-        const radial = offset.map((value, i) => value - height * surface.zAxis[i])
-        return { radial, radius: Math.sqrt(Vector3.dot(radial, radial)), height }
     }
 
     /**
@@ -790,7 +784,10 @@ export class CircularRevolutionParameters {
         const domain = curve.domain ?? [0, Math.PI * 2]
         const vectors = { ...surface, origin: [0, 0, 0] }
         let [u, v] = seed
-        const initial = CircularRevolutionParameters.#subtract(point, LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, v).point, u))
+        const initial = Vector3.subtract(
+            point,
+            LineRevolutionGeometry.rotateRevolutionPoint(surface, CircularRevolutionParameters.#circleState(curve, v).point, u)
+        )
         /**
          * Projects the point independently after the continuation step fails.
          * @returns {unknown} Value produced by the current operation.
@@ -798,8 +795,8 @@ export class CircularRevolutionParameters {
         const fallback = () => CircularRevolutionParameters.projectOntoGeometry(surface, point, options) ?? seed.slice()
         for (let iteration = 0; iteration < 25; iteration += 1) {
             const basis = CircularRevolutionParameters.#circleState(curve, v)
-            const radial = CircularRevolutionParameters.#subtract(basis.point, surface.origin)
-            const residual = CircularRevolutionParameters.#subtract(point, LineRevolutionGeometry.rotateRevolutionPoint(surface, basis.point, u))
+            const radial = Vector3.subtract(basis.point, surface.origin)
+            const residual = Vector3.subtract(point, LineRevolutionGeometry.rotateRevolutionPoint(surface, basis.point, u))
             const du = LineRevolutionGeometry.rotateRevolutionPoint(vectors, Vector3.cross(surface.zAxis, radial), u)
             const dv = LineRevolutionGeometry.rotateRevolutionPoint(vectors, basis.first, u)
             const axial = Vector3.dot(surface.zAxis, radial)
@@ -868,37 +865,6 @@ export class CircularRevolutionParameters {
     }
 
     /**
-     * Normalizes the vectors before measuring their signed angle about a reference direction.
-     * @param {unknown} first First operand in the calculation.
-     * @param {unknown} second Second operand in the calculation.
-     * @param {unknown} reference Reference used by the operation.
-     * @returns {number} Value.
-     */
-    static #angle(first, second, reference) {
-        return CircularCurveParameters.directionAngleWithReference(CircularRevolutionParameters.#normalize(first), CircularRevolutionParameters.#normalize(second), CircularRevolutionParameters.#normalize(reference))
-    }
-
-    /**
-     * Converts a vector to unit direction coordinates.
-     * @param {number[]} vector Direction or displacement components used by the computation.
-     * @returns {number[]} Value produced by the current operation.
-     */
-    static #normalize(vector) {
-        const magnitude = Math.sqrt(Vector3.dot(vector, vector))
-        return vector.map((value) => value / magnitude)
-    }
-
-    /**
-     * Forms an ordered point-to-point vector.
-     * @param {number[]} a First sequence in the calculation.
-     * @param {number[]} b Second sequence in the calculation.
-     * @returns {number[]} Value produced by the current operation.
-     */
-    static #subtract(a, b) {
-        return a.map((value, i) => value - b[i])
-    }
-
-    /**
      * Applies periodic parameter wrapping, including its inclusive lower-bound correction.
      * @param {number} parameter Parameter on the input curve, in its own parameterization.
      * @param {number} first First scalar in the calculation.
@@ -908,5 +874,80 @@ export class CircularRevolutionParameters {
     static #inPeriod(parameter, first, last) {
         const period = last - first
         return Math.max(first, parameter + period * Math.ceil((first - parameter) / period))
+    }
+}
+
+/** Finds the tips of a turned line or circle. A tip is a point in which the profile meets the axis. */
+export class RevolutionTips {
+    /**
+     * Collects the places in which the profile comes closest to the axis.
+     * At a tip, the rings of the surface shrink to a point, as at the apex of a cone or the pole of a sphere. A spline ends there, and the
+     * natural boundary of its surface shows the tip. A line has no end, and a circle crosses the axis somewhere on its way.
+     * @param {{origin: number[], zAxis: number[], basisCurve: object}} surface Revolution.
+     * @returns {{parameter: number, position: number[], gap: number}[]} Profile parameters with their points, narrowest ring first. The gap
+     *     is the diameter of the ring, which the caller compares with its tolerance. Empty for a line along the axis and for other profiles.
+     */
+    static collect({ origin, zAxis, basisCurve }) {
+        const axis = Vector3.normalize(zAxis)
+        const offset = Vector3.subtract(basisCurve?.origin ?? origin, origin)
+        const parameters =
+            basisCurve?.type === 'line'
+                ? RevolutionTips.#approachAlongLine(basisCurve, offset, axis)
+                : basisCurve?.type === 'circle'
+                  ? RevolutionTips.#approachAlongCircle(basisCurve, offset, axis)
+                  : []
+        return parameters
+            .map((parameter) => ({
+                parameter,
+                position: CurveGeometry.evaluatePoint(basisCurve, parameter),
+                gap: RevolutionTips.ringDiameter({ origin, zAxis, basisCurve }, parameter)
+            }))
+            .sort((first, second) => first.gap - second.gap)
+    }
+
+    /**
+     * Measures the ring that a point of the profile sweeps around the axis.
+     * @param {{origin: number[], zAxis: number[], basisCurve: object}} surface Revolution of any profile.
+     * @param {number} parameter Profile parameter of the point.
+     * @returns {number} Diameter of the ring, zero in a tip.
+     */
+    static ringDiameter({ origin, zAxis, basisCurve }, parameter) {
+        const offset = Vector3.subtract(CurveGeometry.evaluatePoint(basisCurve, parameter), origin)
+        return 2 * splitAtAxis(offset, Vector3.normalize(zAxis)).radius
+    }
+
+    /**
+     * Finds the point of a line that is closest to the axis.
+     * @param {{direction: number[]}} line Turned line.
+     * @param {number[]} offset Its origin, seen from a point of the axis.
+     * @param {number[]} axis Unit direction of the axis.
+     * @returns {number[]} Its parameter, or nothing for a line that keeps its distance.
+     */
+    static #approachAlongLine({ direction }, offset, axis) {
+        const { radial: slope } = splitAtAxis(direction, axis)
+        const square = Vector3.dot(slope, slope)
+        return square > 1e-24 * Vector3.dot(direction, direction) ? [-Vector3.dot(splitAtAxis(offset, axis).radial, slope) / square] : []
+    }
+
+    /**
+     * Finds the points in which a circle crosses the axis.
+     * One direction lies in the plane of the circle and leaves the axis at a right angle. In this direction, the offset of the circle
+     * changes with the cosine of the angle, so that it vanishes twice, or is smallest once. A circle that crosses the axis anywhere does it
+     * at one of these angles.
+     * @param {{xAxis: number[], yAxis: number[], zAxis: number[], radius: number, domain?: number[]}} circle Turned circle.
+     * @param {number[]} offset Center of the circle, seen from a point of the axis.
+     * @param {number[]} axis Unit direction of the axis.
+     * @returns {number[]} Angles from the start of the circle on, or nothing for a circle around the axis.
+     */
+    static #approachAlongCircle({ xAxis, yAxis, zAxis, radius, domain }, offset, axis) {
+        const cross = Vector3.cross(axis, zAxis)
+        if (Vector3.dot(cross, cross) <= 1e-24) {
+            return []
+        }
+        const side = Vector3.normalize(cross)
+        const start = domain?.[0] ?? 0
+        const middle = Trigonometry.atan2(Vector3.dot(yAxis, side), Vector3.dot(xAxis, side))
+        const half = InverseTrigonometry.acos(Math.min(1, Math.max(-1, -Vector3.dot(offset, side) / radius)))
+        return [middle - half, middle + half].map((angle) => angle - Math.floor((angle - start + ANGULAR_RESOLUTION) / TAU) * TAU)
     }
 }

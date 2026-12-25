@@ -1,8 +1,8 @@
-import { CircularRevolutionParameters } from '../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { CurveGeometry, GeometryMath } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
 import { resolveBsplineSurfaceClosure } from '../../../brep/surfaces/bspline/surface-domain.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 
 const TAU = Math.PI * 2
 const MERIDIAN_SAMPLES = 64
@@ -18,13 +18,14 @@ const SLANTED_DIRECTION = [0.48, 0.6, 0.64]
 export class SurfaceChart {
     #surface
     #tolerance
-    #sphericalHalf
     #limits
     #periods
     #poles = null
     /** Whether collapsed lines leave rounding noise in the derivatives, as splines and profiles do. */
     #hasNoisyPoles
     #isMirrored
+    /** @type {number[]} Parameters of a place inside the face. */
+    #interior
 
     /**
      * Reads the parameterization of a surface.
@@ -36,10 +37,22 @@ export class SurfaceChart {
         this.#tolerance = tolerance
         this.#hasNoisyPoles = ['bspline_surface', 'surface_of_revolution'].includes(surface.type)
         this.#isMirrored = AnalyticGeometry.isMirrored(surface)
-        this.#sphericalHalf =
-            surface.type === 'surface_of_revolution' ? CircularRevolutionParameters.resolveSphericalHalf(surface, tolerance) : null
-        this.#limits = this.#sphericalHalf ? [[0, TAU], this.#sphericalHalf] : SurfaceChart.#resolveLimits(surface)
+        this.#limits = SurfaceChart.#resolveLimits(surface)
         this.#periods = [0, 1].map((axis) => this.#resolvePeriod(axis))
+        this.#interior = this.#limits.map((limits) => (limits ? 0.5 * (limits[0] + limits[1]) : 0))
+    }
+
+    /**
+     * Tells on which side of the collapsed lines the face lies. A profile can go on behind the axis, and the surface has another normal
+     * there.
+     * @param {number[][]} uvs Nodes around the face in one period.
+     * @returns {void}
+     */
+    enter(uvs) {
+        this.#interior = [0, 1].map((axis) => {
+            const values = uvs.map((uv) => uv[axis])
+            return 0.5 * (LongLists.minimum(values) + LongLists.maximum(values))
+        })
     }
 
     /**
@@ -79,11 +92,6 @@ export class SurfaceChart {
         )
     }
 
-    /** @returns {boolean} Whether the surface passes every place twice, as a full circle does that turns around its diameter. */
-    get isDoubled() {
-        return this.#sphericalHalf !== null
-    }
-
     /** @returns {import('./types.mjs').SurfacePole[]} Parameter lines that collapse to a point, such as the apex of a cone. */
     get poles() {
         this.#poles ??= this.#collectPoles()
@@ -94,7 +102,7 @@ export class SurfaceChart {
      * Evaluates the surface at a point of the unrolled parameter plane.
      * @param {number[]} uv Surface parameters, which can lie in any period.
      * @returns {{position: number[], normal: number[]}} Position and unit normal. The normal of a collapsed line is that of its
-     *     surroundings.
+     *     surroundings on the side of the face.
      */
     evaluate(uv) {
         const sample = this.#evaluateSide(uv)
@@ -104,10 +112,8 @@ export class SurfaceChart {
             return sample
         }
         for (const axis of pole ? [pole.axis] : [1, 0]) {
-            const limits = this.#limits[axis]
-            const middle = limits ? 0.5 * (limits[0] + limits[1]) : 0
             const beside = uv.slice()
-            beside[axis] += (middle - beside[axis]) * STEP_ASIDE
+            beside[axis] += (this.#interior[axis] - beside[axis]) * STEP_ASIDE
             const { normal } = this.#evaluateSide(beside)
             if (SurfaceChart.#isUnit(normal)) {
                 return { position: sample.position, normal }
@@ -257,8 +263,10 @@ export class SurfaceChart {
      */
     #poleLineAt(uv) {
         return this.poles.find(({ axis, value }) => {
-            const limits = this.#limits[axis]
-            return Math.abs(uv[axis] - value) <= COLLAPSE_WIDTH * (limits ? limits[1] - limits[0] : 1)
+            const [limits, period] = [this.#limits[axis], this.#periods[axis]]
+            const distance = uv[axis] - value
+            const inPeriod = period ? distance - Math.round(distance / period) * period : distance
+            return Math.abs(inPeriod) <= COLLAPSE_WIDTH * (limits ? limits[1] - limits[0] : 1)
         })
     }
 
@@ -308,26 +316,7 @@ export class SurfaceChart {
      * @returns {number[]} Surface parameters in the natural period.
      */
     project(position) {
-        const uv = AnalyticGeometry.projectToSurface(this.#surface, position)
-        return this.#sphericalHalf ? CircularRevolutionParameters.moveIntoHalf(uv, this.#sphericalHalf) : uv
-    }
-
-    /**
-     * Finds the second parameters of a place on a doubled surface.
-     * @param {number[]} uv Surface parameters.
-     * @returns {number[]} Parameters beyond the upper pole, where the surface has the opposite normal.
-     */
-    mirror([u, v]) {
-        return [u + Math.PI, 2 * this.#sphericalHalf[1] - v]
-    }
-
-    /**
-     * Tests whether a place lies on the half of a doubled surface that the natural limits leave out.
-     * @param {number[]} uv Surface parameters in any period.
-     * @returns {boolean} Whether the surface shows its other side there, so that the left of a path is its right on the first half.
-     */
-    showsOtherSide([, v]) {
-        return this.#sphericalHalf !== null && CircularRevolutionParameters.moveIntoHalf([0, v], this.#sphericalHalf)[0] !== 0
+        return AnalyticGeometry.projectToSurface(this.#surface, position)
     }
 
     /**
@@ -424,9 +413,6 @@ export class SurfaceChart {
             return null
         }
         const length = limits[1] - limits[0]
-        if (this.#sphericalHalf) {
-            return axis === 0 ? length : null
-        }
         if (type === 'bspline_surface') {
             return resolveBsplineSurfaceClosure(this.#surface, axis, this.#tolerance, this.#tolerance).closed ? length : null
         }

@@ -20,6 +20,7 @@
  * @typedef {object} ParameterLoop
  * @property {ChartNode[]} nodes Nodes without the repeated first one.
  * @property {number[]} turns Turns around the surface in U and V. Both are zero when the wire closes in the parameter plane.
+ * @property {boolean} [isSeam] Whether the wire runs there and straight back or is a single point, with the face on all sides.
  */
 
 /**

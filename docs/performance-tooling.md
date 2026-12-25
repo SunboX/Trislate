@@ -61,7 +61,11 @@ The tests for [shared rings](../test/src/mesh/shared-rings.test.mjs) and [neighb
 join two generated faces at a ring of circles or spline curves. The ring crosses the cuts of both surfaces, and no gap may be left between them.
 Whole solids must be closed and have the right area and volume in every notation that a file allows. The tests write
 [turned solids](../test/src/mesh/turned-solids.test.mjs), [drilled blocks](../test/src/mesh/drilled-blocks.test.mjs),
-[columns with an elliptic outline](../test/src/mesh/extruded-ellipse-walls.test.mjs) and [oblique cuts](../test/src/mesh/oblique-cuts.test.mjs).
+[columns with an elliptic outline](../test/src/mesh/extruded-ellipse-walls.test.mjs), [columns with arcs](../test/src/mesh/extruded-arcs.test.mjs)
+and [oblique cuts](../test/src/mesh/oblique-cuts.test.mjs). Turned bodies get special attention where they
+[reach their axis](../test/src/mesh/turned-tips.test.mjs), use a [circle around its own diameter](../test/src/mesh/turned-diameters.test.mjs), have
+a [notch between two tips](../test/src/mesh/notched-turned-bodies.test.mjs) or
+[end in an oblique plane](../test/src/mesh/oblique-turned-cuts.test.mjs).
 
 ## Exact output across the gallery
 

@@ -263,6 +263,20 @@ export class CurveGeometry {
     }
 
     /**
+     * Evaluates a point of a profile together with its derivative.
+     *
+     * @param {object} curve Analytic or B-spline curve descriptor.
+     * @param {number} parameter Curve parameter.
+     * @returns {[number[], number[]]} New point and new derivative by the parameter.
+     * @internal
+     */
+    static evaluateFirstDerivative(curve, parameter) {
+        return curve.type === 'bspline_curve'
+            ? BsplineCurve.evaluateFirstDerivative(curve, parameter)
+            : [CurveGeometry.evaluatePoint(curve, parameter), CurveGeometry.evaluateTangent(curve, parameter)]
+    }
+
+    /**
      * Finds the closest supported curve parameter for one target point.
      *
      * @param {object} curve Analytic or B-spline curve descriptor.
@@ -279,12 +293,14 @@ export class CurveGeometry {
         }
 
         if (curve?.type === 'circle' && (!extrusionVector || CurveGeometry.#isAnalyticExtrusionNormal(curve, extrusionVector))) {
-            return CurveGeometry.#resolveSeededPeriodicAnalyticParameter(curve, AnalyticGeometry.pointAngleOnCircle(curve, point), seedParameter)
+            return CurveGeometry.#continueAngle(curve, AnalyticGeometry.pointAngleOnCircle(curve, point), seedParameter, point)
         }
 
         if (curve?.type === 'ellipse' && (!extrusionVector || CurveGeometry.#isAnalyticExtrusionNormal(curve, extrusionVector))) {
-            const closestParameter = CurveGeometry.refineClosestParameter(curve, point, AnalyticGeometry.pointAngleOnEllipse(curve, point), extrusionVector)
-            return CurveGeometry.#resolveSeededPeriodicAnalyticParameter(curve, closestParameter, seedParameter)
+            // The refinement stays within the trim. An angle in another period would leave it at the wrong end.
+            const angle = CurveGeometry.limitAngle(curve, AnalyticGeometry.pointAngleOnEllipse(curve, point), point)
+            const closestParameter = CurveGeometry.refineClosestParameter(curve, point, angle, extrusionVector)
+            return CurveGeometry.#continueAngle(curve, closestParameter, seedParameter, point)
         }
 
         if (curve?.type === 'hyperbola') {
@@ -339,6 +355,30 @@ export class CurveGeometry {
         }
 
         return CurveGeometry.refineClosestParameter(curve, point, bestParameter, extrusionVector)
+    }
+
+    /**
+     * Moves the angle of a circle or ellipse into the part of the curve that a trim keeps.
+     *
+     * @param {object} curve Curve descriptor. Without a domain, and for every other curve, the parameter stays as it is.
+     * @param {number} parameter Angle in any period.
+     * @param {number[]} point Point to which the angle belongs.
+     * @returns {number} The same angle within the domain, or the end that is closer to the point.
+     * @internal
+     */
+    static limitAngle(curve, parameter, point) {
+        if (!curve.domain || !['circle', 'ellipse'].includes(curve.type)) {
+            return parameter
+        }
+        const [first, last] = curve.domain
+        const inside = parameter - Math.floor((parameter - first) / (Math.PI * 2)) * Math.PI * 2
+        if (inside <= last) {
+            return inside
+        }
+        const [toFirst, toLast] = curve.domain.map((end) =>
+            CurveGeometry.projectionDistanceSquared(CurveGeometry.evaluatePoint(curve, end), point, null)
+        )
+        return toFirst < toLast ? first : last
     }
 
     /**
@@ -473,7 +513,7 @@ export class CurveGeometry {
     static domain(curve) {
         switch (curve?.type) {
             case 'circle':
-                return [-Math.PI, Math.PI]
+                return curve.domain?.slice() ?? [-Math.PI, Math.PI]
             case 'ellipse':
                 return curve.domain?.slice() ?? [0, Math.PI * 2]
             case 'hyperbola':
@@ -484,6 +524,20 @@ export class CurveGeometry {
             default:
                 return [0, 1]
         }
+    }
+
+    /**
+     * Evaluates a curve at three places between its ends.
+     *
+     * @param {object} curve Curve descriptor, with or without the limits of a trim.
+     * @returns {number[][]} Points at a quarter, the half and three quarters of its parameter range. An open conic without limits gives
+     *     points beside its vertex.
+     * @internal
+     */
+    static evaluateInside(curve) {
+        const range = CurveGeometry.domain(curve)
+        const [first, last] = range.every(Number.isFinite) ? range : [-1, 1]
+        return [0.25, 0.5, 0.75].map((part) => CurveGeometry.evaluatePoint(curve, GeometryMath.lerp(first, last, part)))
     }
 
     /**
@@ -618,21 +672,23 @@ export class CurveGeometry {
     }
 
     /**
-     * Moves an analytic periodic parameter onto the branch nearest a continuation seed.
+     * Moves an angle of a circle or ellipse next to that of the previous projection. A trim keeps only a part of the curve, but a full turn
+     * still leads back to the same place.
      *
      * @param {object} curve Circle or ellipse descriptor.
-     * @param {number} parameter Canonical analytic parameter.
-     * @param {number|null} seedParameter Optional continued parameter from the previous projection.
-     * @returns {number} Canonical or seed-adjacent periodic parameter.
+     * @param {number} parameter Angle in any period.
+     * @param {number|null} seedParameter Angle of the previous projection, or null for the first one.
+     * @param {number[]} point Point to which the angle belongs.
+     * @returns {number} The same angle in the period next to the previous one. Without a previous one, it stays as it is. An angle beyond a
+     *     trim is moved into it.
      * @private
      */
-    static #resolveSeededPeriodicAnalyticParameter(curve, parameter, seedParameter) {
+    static #continueAngle(curve, parameter, seedParameter, point) {
         if (!Number.isFinite(seedParameter)) {
-            return parameter
+            return CurveGeometry.limitAngle(curve, parameter, point)
         }
 
-        const domain = curve?.domain ?? [0, Math.PI * 2]
-        const period = Math.abs((Number(domain[1]) || 0) - (Number(domain[0]) || 0)) || Math.PI * 2
+        const period = Math.PI * 2
         let resolved = parameter
         while (resolved - seedParameter > period * 0.5) {
             resolved -= period
@@ -640,7 +696,9 @@ export class CurveGeometry {
         while (resolved - seedParameter < -period * 0.5) {
             resolved += period
         }
-        return resolved
+        const [first, last] = curve.domain ?? [0, period]
+        const isPart = last - first < period - 1e-9
+        return isPart && (resolved < first || resolved > last) ? CurveGeometry.limitAngle(curve, resolved, point) : resolved
     }
 }
 

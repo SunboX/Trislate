@@ -5,6 +5,7 @@ import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { resolveTransferredLineDirection, StepMeshingScope } from '../../../brep/transfer/step-meshing-scope.mjs'
 import { WirePcurveSupport, buildDegeneratedPcurveSamples } from '../pcurves/wire-pcurves.mjs'
 import { Trigonometry } from '../../../brep/surfaces/analytic/numeric/elementary-functions.mjs'
+import { RevolutionTips } from '../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 
 /**
  * Applies the STEP transfer projection tolerance for one shared topological vertex.
@@ -195,9 +196,9 @@ export function insertDegeneratedSurfaceWireEdges(edges, chains, surface, settin
 /**
  * Computes bounded-surface singularity gaps from corner and midpoint probes.
  *
- * @param {object} surface B-spline or conical support surface.
+ * @param {object} surface B-spline, conical or revolution support surface.
  * @param {object} settings Working-unit context.
- * @returns {{position: number[], gap: number}[]} The four natural boundary singularity candidates.
+ * @returns {{position: number[], gap: number}[]} The four natural boundary singularity candidates and the tips of a turned line or circle.
  * @private
  */
 function collectBoundedSurfaceSingularities(surface, settings) {
@@ -207,10 +208,11 @@ function collectBoundedSurfaceSingularities(surface, settings) {
     }
     const [uFirst, uLast] = surface.type === 'surface_of_revolution' ? [0, Math.PI * 2] : (surface.uDomain ?? [])
     const [vFirst, vLast] = surface.type === 'surface_of_revolution' ? (surface.basisCurve.domain ?? []) : (surface.vDomain ?? [])
+    const tips = surface.type === 'surface_of_revolution' ? RevolutionTips.collect(surface) : []
     if (![uFirst, uLast, vFirst, vLast].every(Number.isFinite)) {
-        return []
+        return tips
     }
-    return [
+    const boundaries = [
         [
             [uFirst, vFirst],
             [uFirst, vLast]
@@ -237,6 +239,7 @@ function collectBoundedSurfaceSingularities(surface, settings) {
         )
         return { position, gap: Math.max(distance(first, last), distance(position, first), distance(position, last)) }
     })
+    return [...boundaries, ...tips]
 }
 
 /**

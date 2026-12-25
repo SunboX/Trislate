@@ -165,7 +165,7 @@ test('a closed profile starts again after its parameter range, whether or not th
         assert.equal(ProjectionGeometry.resolveProfilePeriod(transferProfile(writeOverlappingCircle, isMarked)), 64)
     }
     assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'circle' }), TAU)
-    assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'ellipse', domain: [0, 4] }), 4)
+    assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'ellipse', domain: [1, 1 + TAU] }), TAU)
 })
 
 test('a profile that does not close keeps its ends', () => {
@@ -184,6 +184,9 @@ test('a profile that does not close keeps its ends', () => {
         assert.ok(!profile.periodic && !profile.parameterPeriodic, name)
         assert.equal(ProjectionGeometry.resolveProfilePeriod(profile), null, name)
     }
+    // A part of an ellipse ends at two different places. Its length is no period.
+    assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'ellipse', domain: [0, 4] }), null)
+    assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'circle', domain: [5, 8] }), null)
     assert.equal(ProjectionGeometry.resolveProfilePeriod({ type: 'line' }), null)
     assert.equal(ProjectionGeometry.resolveProfilePeriod(undefined), null)
 })

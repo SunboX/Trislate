@@ -4,6 +4,7 @@ import { LineRevolutionGeometry } from '../../analytic/adaptors/revolution-param
 import { StepMeshingScope } from '../../../transfer/step-meshing-scope.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
 import { regularNormalFromSurfaceTangents } from '../../analytic/evaluation/surface-sample.mjs'
+import { CurveGeometry } from '../../analytic/vector-utils.mjs'
 import { CachedSurfaceEvaluation } from '../evaluation/surface-evaluation-cache.mjs'
 import { BsplineSurfaceBasisCache } from '../evaluation/surface-evaluation-basis-cache.mjs'
 
@@ -216,17 +217,19 @@ export class BsplineRevolution {
     }
 
     /**
-     * Computes the regular surface normal for angular refinement.
-     * First-order evaluation of a surface of revolution nulls the angular derivative on the axis;
-     * nonzero surface normal estimation statuses must not generate angular control points.
-     * @param {object} surface Working revolution with a B-spline meridian.
-     * @param {number[]} uv Surface parameters.
-     * @param {[number, number]} uv Rotation angle and meridian parameter at the regular surface point.
+     * Computes the normal that the angular refinement compares at a node of a revolved face.
+     * A profile sweeps no area on its axis. There is no tangent around the axis, and the surface beside the tip of a cone faces every
+     * direction. Any normal assumed for such a point would divide each link that ends there again and again.
+     * @param {object} surface Working revolution of a B-spline, a line or a conic.
+     * @param {[number, number]} uv Rotation angle and meridian parameter of the node.
      * @returns {number[]|null} Regular unit normal, or null at a singularity.
      */
     static evaluateRegularNormal(surface, [u, v]) {
-        const derivatives = BsplineCurve.evaluateFirstDerivative(surface.basisCurve, v)
-        const { tangentU, tangentV } = BsplineRevolution.#calculateRevolutionDerivatives(surface, u, derivatives)
+        const { tangentU, tangentV } = BsplineRevolution.#calculateRevolutionDerivatives(
+            surface,
+            u,
+            CurveGeometry.evaluateFirstDerivative(surface.basisCurve, v)
+        )
         return regularNormalFromSurfaceTangents(tangentU, tangentV)
     }
 

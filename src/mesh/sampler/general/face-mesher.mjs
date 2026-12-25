@@ -17,6 +17,8 @@ const MAX_FLIPS_PER_EDGE = 64
 const COVER_TOLERANCE = 1e-6
 const FLAT_TOLERANCE = 1e-12
 const RELATIVE_MINIMUM_SPAN = 2 ** -11
+// Triangles of a regular face are never this flat. The nodes beside a wrong side of a wire reach the limit after 20 divisions.
+const RELATIVE_FLATNESS = 2 ** -20
 const RELATIVE_CLEARANCE = 0.25
 // States of an edge that is not divided.
 const WIRE_SIDE = 1
@@ -34,8 +36,8 @@ export class GeneralFaceMesher {
      * @param {object} face Face topology.
      * @param {object|null} surface Support surface.
      * @param {{faceChordTolerance: number, angularDeflection?: number}} settings Meshing settings of the face in document units.
-     * @param {{positions: number[][], normals: number[][], indices: ArrayLike<number>}} sample Mesh of another sampler, which can be
-     *     empty.
+     * @param {{positions: number[][], normals: number[][], indices: ArrayLike<number>, isUnrefined?: boolean}} sample Mesh of another
+     *     sampler, which can be empty. One without refinement only serves when there is no better one.
      * @returns {{positions: number[][], normals: number[][], indices: ArrayLike<number>}} The given mesh when it covers the face or
      *     when there is no better one, otherwise a new mesh.
      */
@@ -45,7 +47,7 @@ export class GeneralFaceMesher {
         }
         const check = new BoundaryCheck(face, surface, settings)
         const result = sample.indices.length > 0 ? check.compare(sample) : null
-        if (result?.endsAtWires && !result.hasReversedWire) {
+        if (result?.endsAtWires && !result.hasReversedWire && !sample.isUnrefined) {
             // The wires confirm the direction. The normals of the other samplers do not know about a reversed trim.
             return AnalyticGeometry.isMirrored(surface) ? { ...sample, preserveWinding: true } : sample
         }
@@ -58,7 +60,7 @@ export class GeneralFaceMesher {
         const isFilled = result?.endsAtWires && generalResult.gap < RELATIVE_GAP_TOLERANCE * result.gap
         const [area, generalArea] = [sample, generalSample].map((mesh) => BoundaryCheck.measureArea(mesh))
         const isOtherArea = Math.abs(area - generalArea) > RELATIVE_AREA_TOLERANCE * generalArea
-        return !result?.endsAtWires || (isFilled && isOtherArea) ? generalSample : sample
+        return !result?.endsAtWires || sample.isUnrefined || (isFilled && isOtherArea) ? generalSample : sample
     }
 
     /**
@@ -129,7 +131,8 @@ export class GeneralFaceMesher {
      * @param {RegionMesh} mesh Refined mesh.
      * @param {boolean} sameSense Whether the face has the direction of its surface.
      * @returns {{
-     *     positions: number[][], normals: number[][], indices: number[], preserveVertices: boolean, retainedBoundaryVertexCount: number
+     *     positions: number[][], normals: number[][], indices: number[], preserveVertices: boolean, preserveWinding: boolean,
+     *     retainedBoundaryVertexCount: number
      * }} Sample with the used nodes only.
      */
     static #buildSample(mesh, sameSense) {
@@ -164,6 +167,8 @@ export class GeneralFaceMesher {
             normals: used.map((node) => (sameSense ? nodes[node].normal : nodes[node].normal.map((value) => -value))),
             indices: corners.map((node) => vertexByNode[node]),
             preserveVertices: true,
+            // The parameter plane gives every triangle its direction. A sliver beside a pole would give it by chance.
+            preserveWinding: true,
             retainedBoundaryVertexCount: used.filter((node) => node < mesh.boundaryNodeCount).length
         }
     }
@@ -213,8 +218,10 @@ export class RegionMesh {
         this.#chart = chart
         this.#limits = limits
         this.#limitsBesideWires = { ...limits, angle: Math.PI }
-        const step = Math.ceil(region.outer.length / 32)
-        this.#scale = chart.measureScale(region.outer.filter((node, index) => index % step === 0).map((node) => node.uv))
+        // A line around a pole has no length. It would let the whole face seem narrow and its triangles become much too short.
+        const places = region.outer.filter((node) => !node.pole)
+        const step = Math.ceil(places.length / 32)
+        this.#scale = chart.measureScale(places.filter((node, index) => index % step === 0).map((node) => node.uv))
         const registry = new Map()
         const [outer, ...holes] = [region.outer, ...region.holes].map((wire) => wire.map((node) => this.#registerWireNode(node, registry)))
         this.boundaryNodeCount = this.#nodes.length
@@ -296,8 +303,11 @@ export class RegionMesh {
             if (this.#isSettled[index]) {
                 continue
             }
-            const edge = this.#findLongestMissingEdge(index)
-            const middle = edge ? null : this.#findMissingCenter(index)
+            // Three nodes on a line of the parameter plane have no place for another one between them. They lie along a side of a wire that
+            // is not on the surface, because its end got the parameters of another place. Their edges could be divided forever.
+            const height = this.#measureHeight(index)
+            const edge = height > RELATIVE_FLATNESS ? this.#findLongestMissingEdge(index) : null
+            const middle = edge || height <= RELATIVE_MINIMUM_SPAN ? null : this.#findMissingCenter(index)
             if (edge) {
                 this.#divideEdge(...edge)
             } else if (middle) {
@@ -409,7 +419,9 @@ export class RegionMesh {
         const from = this.#surfacePoints[first]
         const to = this.#surfacePoints[second]
         const clearance = this.#measureClearance(first, second)
-        if (!(clearance > this.#limits.deflection)) {
+        // The way around a closed surface can start and end at the same seam. The chord lies beside this wire then, but not the surface.
+        const leadsAround = this.#chart.periods.some((period, axis) => period && Math.abs(to.uv[axis] - from.uv[axis]) >= 0.5 * period)
+        if (!(clearance > this.#limits.deflection) && !leadsAround) {
             return null
         }
         // The sides of the wires stay as they are. An edge that leaves one of them at a small angle would be halved again and again
@@ -471,24 +483,30 @@ export class RegionMesh {
     }
 
     /**
-     * Tests a triangle against the surface at its center.
+     * Measures how far the nodes of a triangle are from a common line of the parameter plane.
      * @param {number} index Triangle index.
-     * @returns {import('./types.mjs').SurfacePoint|null} Surface point at the center when it is needed, otherwise null.
+     * @returns {number} Height above the longest side in proportion to the span of the face.
      */
-    #findMissingCenter(index) {
-        const corners = this.#corners.slice(3 * index, 3 * index + 3)
-        const [start, side, apex] = corners.map((node) => this.#points[node])
+    #measureHeight(index) {
+        const start = this.#points[this.#corners[3 * index]]
+        const side = this.#points[this.#corners[3 * index + 1]]
+        const apex = this.#points[this.#corners[3 * index + 2]]
         const longest = Math.max(
             Math.hypot(side[0] - start[0], side[1] - start[1]),
             Math.hypot(apex[0] - side[0], apex[1] - side[1]),
             Math.hypot(start[0] - apex[0], start[1] - apex[1])
         )
         const doubleArea = (side[0] - start[0]) * (apex[1] - start[1]) - (side[1] - start[1]) * (apex[0] - start[0])
-        // Three nodes on a line of the parameter plane have no place for another one between them.
-        if (doubleArea <= RELATIVE_MINIMUM_SPAN * this.#span * longest) {
-            return null
-        }
-        const [first, second, third] = corners.map((node) => this.#surfacePoints[node])
+        return longest > 0 ? doubleArea / (this.#span * longest) : 0
+    }
+
+    /**
+     * Tests a triangle against the surface at its center.
+     * @param {number} index Triangle index.
+     * @returns {import('./types.mjs').SurfacePoint|null} Surface point at the center when it is needed, otherwise null.
+     */
+    #findMissingCenter(index) {
+        const [first, second, third] = [0, 1, 2].map((corner) => this.#surfacePoints[this.#corners[3 * index + corner]])
         // Beside a coarse side of a wire, only the height of the triangle becomes smaller with every division. It is measured along the
         // surface, because the side stays below or above it.
         const height = Math.min(

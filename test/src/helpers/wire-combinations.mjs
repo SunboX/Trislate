@@ -15,7 +15,7 @@ const TORUS_RADII = [5, 1.2]
  * @property {number[]} range Profile parameters between which the wires run.
  * @property {number[]} [whole] Profile parameters of the whole surface when it has no border.
  * @property {number[]} [cap] Profile parameters between a pole and one parallel.
- * @property {boolean} [isDoubled] Whether the surface passes every place twice.
+ * @property {boolean} [isDoubled] Whether the surface passes every place twice, once with each of its normals.
  */
 
 /**
@@ -292,7 +292,9 @@ export class WireCombinations {
         // One reversed parameter turns the surface around. The face keeps its side, and so do its wires.
         const isTurned = trim !== undefined && trim.senses[0] !== trim.senses[1]
         file.face(carrier, sameSense ? wires : wires.map(GeneratedStepFaces.reverse), { sameSense: sameSense !== isTurned })
-        return { bytes: file.bytes(), ...WireCombinations.#measure(surface, variant, start, holes, sameSense ? 1 : -1) }
+        // A trim states one of both sides of a doubled surface.
+        const part = trim ? { ...surface, isDoubled: false } : surface
+        return { bytes: file.bytes(), ...WireCombinations.#measure(part, variant, start, holes, sameSense ? 1 : -1) }
     }
 
     /**
@@ -316,9 +318,8 @@ export class WireCombinations {
      */
     static listPerforated() {
         return Object.keys(supports).flatMap((support) => {
-            const { whole, isDoubled } = supports[support](new GeneratedStepFaces())
-            // A doubled surface has both normals at every place, so that the direction of its holes would not tell the inner side.
-            return [[support, false], ...(whole && !isDoubled ? [[support, true]] : [])]
+            const { whole } = supports[support](new GeneratedStepFaces())
+            return [[support, false], ...(whole ? [[support, true]] : [])]
         })
     }
 
@@ -371,11 +372,15 @@ export class WireCombinations {
     }
 
     /**
-     * Lists the surfaces without a border on which a slot leaves a face.
+     * Lists the surfaces without a border on which a single wire can leave out a hole or a slot.
      * @returns {string[]} Names of the surfaces.
      */
     static listClosed() {
-        return WireCombinations.listPerforated().flatMap(([support, isWhole]) => (isWhole ? [support] : []))
+        return Object.keys(supports).filter((support) => {
+            const { whole, isDoubled } = supports[support](new GeneratedStepFaces())
+            // Both directions of a single wire fit the part inside when the surface has both normals.
+            return whole && !isDoubled
+        })
     }
 
     /**
@@ -654,9 +659,9 @@ export class WireCombinations {
         const parts = holes.map(({ us, vs }) => patch.measure(us, vs))
         const holeBorder = parts.reduce((sum, { parallels, meridian }) => sum + parallels[0] + parallels[1] + 2 * meridian, 0)
         if (isDoubled && !variant.width && holes.length === 1) {
-            // Such a surface has both normals at every place. A single wire then bounds its inner part, whatever direction it has.
+            // A single wire bounds the part inside. The wire of a hole runs around this part when it is seen from the other side.
             const [{ area, vector }] = parts
-            return { area, vector: vector.map((value) => direction * value), border: holeBorder }
+            return { area, vector: vector.map((value) => -direction * value), border: holeBorder }
         }
         const vs = variant.cap ? cap : variant.width ? range : whole
         const outer = patch.measure([start, start + (variant.width ?? TAU)], vs)

@@ -90,6 +90,21 @@ for (const support of WireCombinations.listClosed()) {
     })
 }
 
+test('a single wire on a circle around its diameter bounds the part inside', async () => {
+    // A face that covers the rest of the ball would have a seam. Without it, the wire tells which side of the surface the face shows.
+    for (const turns of [0.3, 1.4, 2.3]) {
+        const strip = WireCombinations.wind('revolved diameter circle', { turns, isInside: true })
+        const { bytes } = WireCombinations.wind('revolved diameter circle', { turns })
+        const [front, back] = await Promise.all(
+            [strip.bytes, bytes].map(async (file) => {
+                await assertFace({ ...strip, bytes: file }, `Strip with ${turns} turns`)
+                return MeshMeasures.ofResult(await ReadStepFile(file, fine())).vector
+            })
+        )
+        assert.ok(Math.hypot(...front.map((value, axis) => value + back[axis])) < 0.01 * strip.area, `${front} and ${back}`)
+    }
+})
+
 for (const [support, name] of WireCombinations.list().filter(([, wires]) => wires.startsWith('band with a seam'))) {
     test(`a wire with a seam encloses its face even if the file states the wrong direction: ${support}, ${name}`, async () => {
         for (const start of [0.4, -0.6]) {

@@ -1,6 +1,9 @@
 import { adjustPeriodicParameterRange, reverseBsplineCurve } from '../../../curves/curve-transfer.mjs'
 import { Vector3 } from '../../../placement/vector3-utils.mjs'
-import { GeometryMath } from '../vector-utils.mjs'
+import { CurveGeometry, GeometryMath } from '../vector-utils.mjs'
+
+// Sine of the largest angle between directions that count as parallel or perpendicular.
+const ANGULAR_TOLERANCE = 1e-12
 
 /**
  * Applies a STEP `TRIMMED_CURVE` numeric domain to an already described basis curve.
@@ -206,6 +209,66 @@ export function describeRectangularAnalyticTrim(basis, entity) {
 }
 
 /**
+ * Limits a circle or ellipse that turns around one of its diameters to one half.
+ * Both halves sweep the same points, one of them with the outer and the other one with the inner normal of the surface. The wires of a
+ * face usually show which half it means. Otherwise, a curve that starts at its largest distance from the axis stands for the half around
+ * its start. Any other start says nothing about the half. The one that runs towards the end of the axis then counts. It has the outer
+ * normal, whichever direction the curve has.
+ * @param {object} surface Surface of revolution whose profile can be a whole curve.
+ * @param {number} tolerance Distance from the axis below which a point lies on it.
+ * @param {-1|0|1} [side=0] Side of the axis on which the half lies in the plane of the curve. 1 stands for the direction of the cross
+ *     product of the curve normal and the axis, and 0 for an unknown side.
+ * @returns {object} Surface with half of the profile, like that of a trimmed curve. The half for an unknown side also refers to the
+ *     stated curve. Any other surface stays as it is.
+ */
+export function describeHalfProfile(surface, tolerance, side = 0) {
+    const { basisCurve: profile, origin, zAxis } = surface
+    const [first, last] = profile.domain ?? [0, Math.PI * 2]
+    if (!isConicProfile(profile) || last - first < Math.PI * 2 - ANGULAR_TOLERANCE) {
+        return surface
+    }
+    /**
+     * Tests whether a direction of the curve is perpendicular to the axis, so that turning it there would move no point any further.
+     * @param {number[]} direction Unit direction.
+     * @returns {boolean} Whether the largest distance stays within the tolerance.
+     */
+    const isAcross = (direction) => (profile.radius ?? profile.majorRadius) * Math.abs(Vector3.dot(direction, zAxis)) <= tolerance
+    const offset = Vector3.subtract(profile.origin, origin)
+    if (Math.hypot(...Vector3.cross(offset, zAxis)) >= tolerance || !isAcross(profile.zAxis)) {
+        return surface
+    }
+    const statement = side === 0 ? { statedProfile: profile } : {}
+    if (isAcross(profile.xAxis)) {
+        const isBehind = side * Vector3.dot(profile.xAxis, Vector3.cross(profile.zAxis, zAxis)) < 0
+        const domain = [-Math.PI / 2, Math.PI / 2].map((parameter) => parameter + (isBehind ? Math.PI : 0))
+        return { ...surface, basisCurve: { ...profile, domain, ...statement } }
+    }
+    if (profile.type === 'ellipse' && !isAcross(profile.yAxis)) {
+        return surface
+    }
+    const xAxis = Vector3.scale(zAxis, side || -1)
+    const half = { ...profile, xAxis, yAxis: Vector3.cross(profile.zAxis, xAxis), domain: [0, Math.PI], ...statement }
+    return { ...surface, basisCurve: half }
+}
+
+/**
+ * Tests whether a profile runs from one point of the axis to another one. The surface of revolution then closes without any edge.
+ * @param {object} surface Surface of revolution.
+ * @param {number} tolerance Distance from the axis below which a point lies on it.
+ * @returns {boolean} Whether both ends of a limited profile lie on the axis at different places.
+ */
+export function closesAtAxis({ basisCurve: profile, origin, zAxis }, tolerance) {
+    if (!profile.domain?.every(Number.isFinite)) {
+        return false
+    }
+    const ends = profile.domain.map((parameter) => Vector3.subtract(CurveGeometry.evaluatePoint(profile, parameter), origin))
+    return (
+        ends.every((end) => Math.hypot(...Vector3.cross(end, zAxis)) <= tolerance) &&
+        Math.abs(Vector3.dot(Vector3.subtract(ends[1], ends[0]), zAxis)) > tolerance
+    )
+}
+
+/**
  * Applies rectangular trimming to a surface of revolution. The first parameter turns the profile around the axis, the second one runs
  * along the profile.
  * @param {object} source Surface of revolution.
@@ -216,21 +279,37 @@ export function describeRevolutionTrim(source, entity) {
     const angleScale = Number(entity.planeAngleUnitScale) || 1
     const [uFirst, uLast, vFirst, vLast] = entity.linkedArgs.slice(2, 6).map(Number)
     const senses = [6, 7].map((index) => entity.linkedArgs[index] !== '.F.' && entity.linkedArgs[index] !== false)
-    const profile = source.basisCurve
+    // The trim counts from the start of the stated curve.
+    const profile = source.basisCurve.statedProfile ?? source.basisCurve
     const period = resolveProfilePeriod(profile)
     // An open profile runs backwards between limits in descending order.
     const isReversed = senses[0] !== (period || vFirst < vLast ? senses[1] : !senses[1])
     const uDomain = trimPeriodic([uFirst * angleScale, uLast * angleScale], [0, Math.PI * 2])
     const profileScale = isConicProfile(profile) ? angleScale : 1
     const vRange = [vFirst * profileScale, vLast * profileScale]
+    const vDomain = period ? trimPeriodic(vRange, period) : [Math.min(...vRange), Math.max(...vRange)]
     // Reversing one of both directions turns the normal around, like the opposite axis does.
     const direction = isReversed ? { yAxis: source.yAxis.map((value) => -value), zAxis: source.zAxis.map((value) => -value) } : null
     return {
         ...source,
+        basisCurve: source.basisCurve.statedProfile ? limitToHalf(profile, source.zAxis, vDomain) : profile,
         ...direction,
         uDomain: isReversed ? [Math.PI * 2 - uDomain[1], Math.PI * 2 - uDomain[0]] : uDomain,
-        vDomain: period ? trimPeriodic(vRange, period) : [Math.min(...vRange), Math.max(...vRange)]
+        vDomain
     }
+}
+
+/**
+ * Limits a whole circle or ellipse that turns around one of its diameters to the half that a trim covers.
+ * @param {object} profile Whole curve.
+ * @param {number[]} zAxis Unit direction of the axis.
+ * @param {number[]} range First and last parameter of the trim.
+ * @returns {object} The half between two points of the axis that contains the middle of the trim.
+ */
+function limitToHalf(profile, zAxis, [first, last]) {
+    const end = Math.atan2(Vector3.dot(profile.yAxis, zAxis), Vector3.dot(profile.xAxis, zAxis))
+    const start = end + Math.floor((0.5 * (first + last) - end) / Math.PI) * Math.PI
+    return { ...profile, domain: [start, start + Math.PI] }
 }
 
 /**

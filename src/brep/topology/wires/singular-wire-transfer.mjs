@@ -259,16 +259,40 @@ function wireCenter(wire, axis) {
 }
 
 /**
+ * Moves an end of an edge to a pole of the sphere if the vertex at this end reaches the pole with its tolerance.
+ * The file then means the pole, and a rest of the edge beyond it would be shorter than the tolerance.
+ * @param {{first: number, last: number, cuts: {parameter: number, point: number[]}[]}} edge Parameter interval of the edge and the poles on it, in
+ *     working units.
+ * @param {({point: number[], tolerance: number}|undefined)[]} vertices First and last vertex along the curve. An edge without topology has none.
+ * @returns {number[]} First and last parameter of the edge.
+ */
+function limitToPoles({ first, last, cuts }, vertices) {
+    const range = [first, last]
+    for (const { parameter, point } of cuts) {
+        const end = parameter - first < last - parameter ? 0 : 1
+        const vertex = vertices[end]
+        // The margin of 1 % covers a vertex whose tolerance only just reaches its edge.
+        if (vertex && Math.hypot(...point.map((value, axis) => value - vertex.point[axis])) < vertex.tolerance * 1.01) {
+            range[end] = parameter
+        }
+    }
+    return range
+}
+
+/**
  * Splits circular edges crossing spherical singularities before pcurve regeneration.
  * Edge curve repair projects each surface singularity onto a curve
  * reported as crossing a degenerate boundary, installs physical child edges in
  * Topology replacement, then retries missing pcurve construction separately on those children. All owners
  * receive the same 3D curve intervals and vertices through that shared context.
+ * A pole within the tolerance of a vertex splits nothing. The edge then ends at the pole and keeps this vertex.
  * @param {object[]} faces Transferred shell faces.
  * @param {object} options Source-to-working unit conversion.
+ * @param {function(): Map<number, {point: number[], tolerance: number}>} collectVertices Reads the vertices of the shell by their identity, in
+ *     working units. It runs only if an edge crosses a pole.
  * @returns {object[]} Faces with shared singularity replacements.
  */
-export function splitSphericalSingularEdges(faces, options = {}) {
+export function splitSphericalSingularEdges(faces, options, collectVertices) {
     const scale = Number(options.lengthUnitScale) || 1
     const replacements = new Map()
     let identity = 0
@@ -334,10 +358,18 @@ export function splitSphericalSingularEdges(faces, options = {}) {
             replacements.set(edge.id, replacement)
         }
     }
+    const vertices = replacements.size ? collectVertices() : null
     for (const replacement of replacements.values()) {
-        const { edge, first, last } = replacement
-        const cuts = replacement.cuts.map((cut) => ({ ...cut, vertexId: identity-- })).sort((a, b) => a.parameter - b.parameter)
+        const { edge } = replacement
         const forward = edge.curveMatchesEdgeOrientation !== false
+        const [first, last] = limitToPoles(
+            replacement,
+            (forward ? [edge.startVertexId, edge.endVertexId] : [edge.endVertexId, edge.startVertexId]).map((id) => vertices.get(id))
+        )
+        const cuts = replacement.cuts
+            .filter(({ parameter }) => parameter > first && parameter < last)
+            .map((cut) => ({ ...cut, vertexId: identity-- }))
+            .sort((a, b) => a.parameter - b.parameter)
         const endpoints = [
             { parameter: first, position: forward ? edge.start : edge.end, vertexId: forward ? edge.startVertexId : edge.endVertexId },
             ...cuts.map((cut) => ({

@@ -86,7 +86,7 @@ export class PcurveEvaluation {
             // cache. The tolerances are still resolved before the wire's endpoint cache is read.
             settings = {
                 ...settings,
-                computedProjectionEndpointTolerances: PcurveEvaluation.#projectionEndpointTolerances(edge, settings),
+                computedProjectionEndpointTolerances: PcurveEvaluation.projectionEndpointTolerances(edge, settings),
                 ...resolveProjection()
             }
         } else {
@@ -692,13 +692,13 @@ export class PcurveEvaluation {
         if (projectionFields === null) {
             return {
                 ...settings,
-                computedProjectionEndpointTolerances: PcurveEvaluation.#projectionEndpointTolerances(edge, settings)
+                computedProjectionEndpointTolerances: PcurveEvaluation.projectionEndpointTolerances(edge, settings)
             }
         }
         return {
             ...settings,
             ...projectionFields,
-            computedProjectionEndpointTolerances: PcurveEvaluation.#projectionEndpointTolerances(edge, settings)
+            computedProjectionEndpointTolerances: PcurveEvaluation.projectionEndpointTolerances(edge, settings)
         }
     }
 
@@ -710,9 +710,8 @@ export class PcurveEvaluation {
      * @param {object} edge Rail edge descriptor with vertex ids and optional per-endpoint tolerances.
      * @param {{lengthUnitScale?: number, vertexToleranceById?: Map<*, number>}} settings Owner meshing settings; not mutated.
      * @returns {number[]} New two-entry tolerance array in curve order.
-     * @private
      */
-    static #projectionEndpointTolerances(edge, settings) {
+    static projectionEndpointTolerances(edge, settings) {
         const scale = Number(settings.lengthUnitScale) || 1
         const vertexIds =
             edge.curveMatchesEdgeOrientation === false ? [edge.endVertexId, edge.startVertexId] : [edge.startVertexId, edge.endVertexId]

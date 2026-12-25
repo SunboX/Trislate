@@ -99,6 +99,16 @@ wires of its face. When a specialized sampler missed a part of the face, the gen
 Its triangles differ from those of the [comparison builds](#comparison-builds), so it never takes over a face that is already covered.
 The [wire combinations](../test/src/compat/generated-wire-combinations.test.mjs) test bands, patches, caps and holes on every support.
 
+A profile that meets its axis forms a tip, such as the top of a cone or a ball. All angles around the axis are the same point there, and the
+surface beside it faces every direction. A line does not end at its tip, and a circle goes on behind it, so the importer
+[looks for the tips](../src/brep/surfaces/analytic/adaptors/revolution-parameters.mjs) itself. An edge that ends in a tip
+[keeps the angle](../src/mesh/sampler/bspline/projected-pcurves/revolution-interpolation.mjs) that it has beside it. The
+[refinement](../src/mesh/sampler/bspline/refinement/candidate-collection.mjs) compares no normals in a tip and takes no angle from it, so that a cone
+becomes a fan of triangles from its tip to its rim. A circle that turns around its own diameter passes every place twice, once with each side of
+the surface. The [wires of the face](../src/brep/topology/wires/wire-vertices.mjs) show which half it means, and the mesher only gets this one. A
+face without a border covers the whole surface and looks outwards. The [note on tips](plans/2026-12-25-tips-of-turned-faces-1.3.3.md) lists the
+rules and the results.
+
 Two faces that meet at an edge need the same points on it, or a gap opens between them. The cut of a closed surface divides the edges that
 it crosses, and only one of the two faces may know this cut. The sampler therefore collects the
 [cuts of all faces on an edge](../src/mesh/sampler/periodic/seam-cuts.mjs) and gives each face the points of the same parts. It visits the faces

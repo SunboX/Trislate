@@ -4,7 +4,8 @@ import { PlanarWirePublication } from '../planar/wires/wire-publication.mjs'
 import { FaceColors } from './colors.mjs'
 import { CircleConstruction, retainDisplacedLineTransfers, retainClosedCurveTransferRanges } from '../curves/curve-transfer.mjs'
 import { AnalyticGeometry } from '../surfaces/analytic/core.mjs'
-import { StepEdgeGeometry, bindPolyloopCurves, publishPolyloopTolerances } from './wires/edge-curves.mjs'
+import { StepEdgeGeometry, bindPolyloopCurves, isSeamWire, publishPolyloopTolerances } from './wires/edge-curves.mjs'
+import { ProfileHalf } from './wires/wire-vertices.mjs'
 import { StepUnits } from '../../assembly/semantic-builder/units.mjs'
 import { indexShapeRepresentationLinks } from '../../assembly/shape-representations.mjs'
 import { MeshingProgress, isStepLineTransferValid } from '../transfer/step-meshing-scope.mjs'
@@ -12,7 +13,7 @@ import { retainCollapsedPeriodicPcurve } from '../pcurves/pcurve-wire-repair.mjs
 import { collectShellFaceGroups, createVoidSolidGroups, hasFreeShellBoundary } from './shells.mjs'
 import { retainPeriodicVertexReplacementRanges } from '../placement/shared-edge-replacements.mjs'
 import { LengthUnitUtils } from '../../mesh/settings/length-unit-utils.mjs'
-import { hasInfiniteParameterDomain, resolveNaturalRectangle } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
+import { closesAtAxis, hasInfiniteParameterDomain, resolveNaturalRectangle } from '../surfaces/analytic/descriptors/trims-and-offsets.mjs'
 import { LongLists } from '../../runtime/data-utils.mjs'
 
 /**
@@ -626,20 +627,32 @@ export class PlanarTopology {
         if (!Array.isArray(bounds)) {
             return null
         }
+        const isReversed = oriented?.reversed === true
+        const sameSense = StepEdgeGeometry.tokenToBoolean(face.linkedArgs?.[3]) !== isReversed
+        const wires = bounds.map((bound) => {
+            const wire = PlanarTopology.#isReadableFaceBound(bound) ? PlanarTopology.#extractFaceBound(bound, surface, options) : null
+            if (wire && isReversed) {
+                wire.sameSense = !wire.sameSense
+            }
+            return wire
+        })
+        const faceSurface = ProfileHalf.select(transferredSurface, wires, sameSense, options)
+        const support = AnalyticGeometry.describeSurface(faceSurface)
+        // A ball closes without its seam, and so does a profile that is turned from one point of the axis to another one.
+        const closesAtTips =
+            support.type === 'sphere' ||
+            (support.type === 'surface_of_revolution' && closesAtAxis(support, 1e-7 / (options.lengthUnitScale ?? 1)))
         // STEP face transfer continues after a null bound or a failed loop transfer.
         // Retain readable wires and report each omission instead of discarding the
         // entire face (or pretending the damaged wire was successfully read).
-        const extractedBounds = bounds.flatMap((bound) => {
-            const extracted = PlanarTopology.#isReadableFaceBound(bound) ? PlanarTopology.#extractFaceBound(bound, surface, options) : null
+        const extractedBounds = wires.flatMap((readable) => {
+            const extracted = closesAtTips && readable && isSeamWire(readable.edges) ? PlanarTopology.#shrinkToVertex(readable) : readable
             // A point-only wire on a plane has no material boundary. Face repair
             // removes it; curved supports can instead retain degenerate pole wires.
-            if (extracted?.loopType === 'vertex' && AnalyticGeometry.describeSurface(transferredSurface).type === 'plane') {
+            if (extracted?.loopType === 'vertex' && support.type === 'plane') {
                 return []
             }
             if (extracted) {
-                if (oriented?.reversed) {
-                    extracted.sameSense = !extracted.sameSense
-                }
                 return [extracted]
             }
             options?.diagnostics?.push({ stage: 'topology', entityId: face.id, message: 'Skipped an unreadable face bound' })
@@ -648,7 +661,6 @@ export class PlanarTopology {
         // STEP face transfer retains the supporting face after failed wire transfer.
         // Natural boundary insertion rebuilds an empty face when its support
         // has finite UV bounds. Reuse the natural-domain samplers for finite supports.
-        const support = AnalyticGeometry.describeSurface(transferredSurface)
         const finiteRectangle = resolveNaturalRectangle(support) !== null
         // Topology repair removes the 3D curve-less point wires on a bounded support and
         // Natural boundary insertion then builds its finite supporting rectangle. Whole spheres and tori keep their point.
@@ -686,10 +698,10 @@ export class PlanarTopology {
 
         return {
             id: occurrence.id,
-            sameSense: StepEdgeGeometry.tokenToBoolean(face.linkedArgs?.[3]) !== (oriented?.reversed === true),
+            sameSense,
             surface: {
                 type: surface.name,
-                entity: transferredSurface
+                entity: faceSurface
             },
             bounds: finitePointWire ? [] : extractedBounds,
             ...(computedNaturalBoundary ? { computedNaturalBoundary: true } : {}),
@@ -801,6 +813,18 @@ export class PlanarTopology {
             sourceLoopId: loop.id,
             edges
         }
+    }
+
+    /**
+     * Replaces a wire that does not limit its face with a point-only face bound.
+     *
+     * @param {object} bound Bound descriptor with at least one edge.
+     * @returns {object} Descriptor of the first vertex.
+     * @private
+     */
+    static #shrinkToVertex(bound) {
+        const [{ start, startVertexId }] = bound.edges
+        return { ...bound, loopType: 'vertex', vertex: start, startVertexId, endVertexId: startVertexId, edges: [] }
     }
 
     /**

@@ -23,6 +23,8 @@ const SHIFT_TOLERANCE = 1e-6
 export class TrimmedRegions {
     #chart
     #limits
+    /** @type {import('./types.mjs').ParameterLoop[]} Wires without a border. They only show where the face lies. */
+    #seams = []
 
     /**
      * Prepares the assembly for one surface.
@@ -41,8 +43,10 @@ export class TrimmedRegions {
      * @returns {import('./types.mjs').TrimmedRegion|null} Region with its holes, or null when the wires do not bound exactly one.
      */
     assemble(loops) {
-        const rings = loops.filter((loop) => loop.turns.some(Boolean))
-        const holes = loops.filter((loop) => !rings.includes(loop))
+        this.#seams = loops.filter((loop) => loop.isSeam)
+        const borders = loops.filter((loop) => !loop.isSeam)
+        const rings = borders.filter((loop) => loop.turns.some(Boolean))
+        const holes = borders.filter((loop) => !rings.includes(loop))
         if (rings.length === 0) {
             return this.#encloseHoles(holes)
         }
@@ -61,6 +65,7 @@ export class TrimmedRegions {
      *     seam or a pole.
      */
     enclose(domains) {
+        this.#chart.enter([domains.map(([first]) => first), domains.map(([, last]) => last)])
         const [bottom, top] = [0, 1].map((end) => this.#sampleSide(0, domains, end))
         const [left, right] = [0, 1].map((end) => this.#sampleSide(1, domains, end))
         if (this.#isRepeated(0, domains)) {
@@ -122,10 +127,13 @@ export class TrimmedRegions {
         const polygons = loops.map((loop) => loop.nodes.map((node) => node.uv))
         const outerIndex = MultiwireFrontier.selectOuterWire(polygons)
         if (loops.length === 0 || PlanarGeometry.signedArea2D(polygons[outerIndex]) < 0) {
-            // On a doubled surface, a loop that looks like a hole encloses the face from the other side.
-            const mirrored = loops.length > 0 && this.#chart.isDoubled ? this.#encloseHoles(this.#mirror(loops)) : null
-            if (mirrored) {
-                return mirrored
+            const outlines = loops.map((loop) => this.#surroundPoles(loop))
+            const dividing = outlines.findIndex(Boolean)
+            if (dividing >= 0) {
+                return this.#placeHoles(
+                    outlines[dividing],
+                    loops.filter((loop, index) => index !== dividing)
+                )
             }
             const isHole = loops.length === 0 || !this.#containsSeam(loops[outerIndex])
             const natural = isHole ? this.#naturalBand(TrimmedRegions.#directHoles(loops)) : null
@@ -139,6 +147,45 @@ export class TrimmedRegions {
                   loops.filter((loop, index) => index !== outerIndex)
               )
             : null
+    }
+
+    /**
+     * Leads a loop around both poles the other way. A loop through both of them divides the surface into two parts, such as a ball from
+     * which a slice is cut out. In the parameter plane, only the way along the collapsed lines tells these parts apart. The loop looks like
+     * a hole when it takes the short way around the slice.
+     * @param {import('./types.mjs').ParameterLoop} loop Closed loop with the material on its left.
+     * @returns {import('./types.mjs').ChartNode[]|null} Outer polygon of the part on the left, or null for a loop that meets fewer poles or
+     *     already runs around its part.
+     */
+    #surroundPoles({ nodes }) {
+        // The loop has two nodes in a pole. It arrives with the first one and leaves with the second one.
+        const [first, second, ...others] = nodes.flatMap((node, index) => (node.pole && nodes.at(index - 1).pole ? [index] : []))
+        if (second === undefined || others.length > 0 || PlanarGeometry.signedArea2D(nodes.map(({ uv }) => uv)) >= 0) {
+            return null
+        }
+        const [across, other] = [first, second].map((index) => this.#chart.poleAt(nodes[index].position)?.axis)
+        const period = this.#chart.periods[1 - across]
+        const height = nodes[second].uv[across] - nodes[first].uv[across]
+        if (across !== other || !period || Math.abs(height) <= SHIFT_TOLERANCE) {
+            return null
+        }
+        // The part of the loop between the poles moves by a period to the side on which this adds area.
+        const shift = Math.sign(across === 1 ? height : -height) * period
+        const moved = nodes.map((node, index) =>
+            index >= first && index < second ? TrimmedRegions.#translateNode(node, 1 - across, shift) : node
+        )
+        return moved.flatMap((node, index) => {
+            if (index !== first && index !== second) {
+                return [node]
+            }
+            const from = moved.at(index - 1)
+            const way = node.uv[1 - across] - from.uv[1 - across]
+            const parts = Math.max(1, Math.ceil((POLE_NODES * Math.abs(way)) / period - SHIFT_TOLERANCE))
+            const between = Array.from({ length: parts - 1 }, (unused, part) =>
+                TrimmedRegions.#translateNode(from, 1 - across, (way * (part + 1)) / parts)
+            )
+            return [...between, node]
+        })
     }
 
     /**
@@ -169,15 +216,6 @@ export class TrimmedRegions {
             }
         }
         return false
-    }
-
-    /**
-     * Moves loops to the other side of a doubled surface.
-     * @param {import('./types.mjs').ParameterLoop[]} loops Closed loops.
-     * @returns {import('./types.mjs').ParameterLoop[]} Loops with the same positions and the opposite direction in the parameter plane.
-     */
-    #mirror(loops) {
-        return loops.map(({ nodes, turns }) => ({ nodes: nodes.map((node) => ({ ...node, uv: this.#chart.mirror(node.uv) })), turns }))
     }
 
     /**
@@ -214,9 +252,21 @@ export class TrimmedRegions {
      */
     #closeAtPole(ring, axis) {
         const mean = TrimmedRegions.#meanAcross(ring, axis)
+        const period = this.#chart.periods[1 - axis]
         const poles = this.#chart.poles
             .filter((pole) => pole.axis === 1 - axis)
-            .map((pole) => ({ pole, distance: (axis === 0 ? pole.value : -pole.value) - mean }))
+            .flatMap((pole) => {
+                const distance = (axis === 0 ? pole.value : -pole.value) - mean
+                if (!period) {
+                    return [{ pole, distance }]
+                }
+                // A closed profile leads to the same pole on both sides of the ring.
+                const above = Math.floor(distance / period) * period
+                return [above, above + period].map((shift) => ({
+                    pole: { ...pole, value: pole.value - (axis === 0 ? shift : -shift) },
+                    distance: distance - shift
+                }))
+            })
             .sort((first, second) => Math.abs(first.distance) - Math.abs(second.distance))
         // The material side of the ring decides between two poles. A cone has only one.
         const { pole, distance } = poles.find((entry) => Math.sign(entry.distance) === ring.turns[axis]) ?? poles[0] ?? {}
@@ -249,6 +299,16 @@ export class TrimmedRegions {
             let rings = null
             const poles = this.#chart.poles.filter((pole) => pole.axis === 1 - axis).sort((first, second) => first.value - second.value)
             if (poles.length === 2) {
+                const mark = [...this.#seams, ...holes].find((loop) => loop.nodes.some((node) => !node.pole))
+                if (across && mark) {
+                    // The axis divides a closed profile into two parts. A seam or a hole shows which of them is the face.
+                    const [low, high] = TrimmedRegions.#rangeOf([mark], 1 - axis)
+                    const height = 0.5 * (low + high) - poles[0].value
+                    if (height - Math.floor(height / across) * across > poles[1].value - poles[0].value) {
+                        const [first] = poles.splice(0, 1)
+                        poles.push({ ...first, value: first.value + across })
+                    }
+                }
                 rings = poles.map((pole) => ({
                     nodes: Array.from({ length: POLE_NODES }, (unused, index) =>
                         TrimmedRegions.#poleNode(pole, start + (along * index) / POLE_NODES)
@@ -316,6 +376,7 @@ export class TrimmedRegions {
      * @returns {import('./types.mjs').TrimmedRegion|null} Region between both sides of the seam, or null when there is no free seam.
      */
     #cutBand({ lower, upper }, holes, axis) {
+        this.#chart.enter([...lower.nodes, ...upper.nodes].map((node) => node.uv))
         const { periods } = this.#chart
         const period = periods[axis]
         const stops =
@@ -417,6 +478,7 @@ export class TrimmedRegions {
      */
     #placeHoles(outer, loops) {
         const polygon = outer.map((node) => node.uv)
+        this.#chart.enter(polygon)
         const direction = PlanarGeometry.resolveDirection(polygon)
         if (direction === 0) {
             return null
@@ -768,7 +830,7 @@ export class TrimmedRegions {
      * Moves a node in the parameter plane. Its place on the surface stays the same.
      * @param {import('./types.mjs').ChartNode} node Node.
      * @param {0|1} axis Parameter to change.
-     * @param {number} shift Translation, a whole number of periods.
+     * @param {number} shift Translation, a whole number of periods, or any distance along a collapsed line.
      * @returns {import('./types.mjs').ChartNode} Moved copy.
      */
     static #translateNode(node, axis, shift) {

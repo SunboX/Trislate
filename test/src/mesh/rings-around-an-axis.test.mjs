@@ -178,3 +178,36 @@ test('a pierced cone below a wave ends at its tip', async () => {
         await assertFace(file.bytes(), { area, border: measureLength(wave) + measureLength(loop) }, `Start ${start}`)
     }
 })
+
+test('a handle is closed when its turned circle lies slightly beside a plane through the axis', async () => {
+    const [major, minor] = [1.45, 0.3]
+    for (const tilt of [0, 4.5e-7, 2e-5, 1e-3]) {
+        for (const angle of [1.2, Math.PI, 5]) {
+            const file = new GeneratedStepFaces()
+            /** @type {(point: number[], turn: number) => number[]} Turns a point around the Z axis. */
+            const turn = ([x, y, z], by) => [x * Math.cos(by) - y * Math.sin(by), x * Math.sin(by) + y * Math.cos(by), z]
+            // The circle starts next to the axis. Its plane is turned around the direction of the axis through its center.
+            const reference = [-Math.cos(tilt), Math.sin(tilt), 0]
+            const normal = [Math.sin(tilt), Math.cos(tilt), 0]
+            const center = [major, 0, 1]
+            const start = center.map((value, axis) => value + minor * reference[axis])
+            /** @type {(by: number) => string} Writes the plane of the turned circle. */
+            const place = (by) => file.placement(turn(center, by), turn(normal, by), turn(reference, by))
+            /** @type {(by: number) => string} Writes the turned circle. */
+            const circle = (by) => file.add(`CIRCLE('',${place(by)},${minor.toFixed(12)})`)
+            const ends = [0, angle].map((by) => file.edge(circle(by), turn(start, by), turn(start, by)))
+            const seam = file.arc([0, 0, 1], Math.hypot(start[0], start[1]), start, turn(start, angle))
+            const axis = file.add(`AXIS1_PLACEMENT('',${file.point([0, 0, 0])},${file.direction([0, 0, 1])})`)
+            const surface = file.add(`SURFACE_OF_REVOLUTION('',${circle(0)},${axis})`)
+            // The normal of the surface looks into the handle.
+            file.face(surface, [[ends[0], seam, ...GeneratedStepFaces.reverse([seam, ends[1]])]], { sameSense: false })
+            file.face(file.plane(place(angle)), [[ends[1]]])
+            file.face(file.plane(place(0)), [GeneratedStepFaces.reverse([ends[0]])], { sameSense: false })
+            const mesh = MeshMeasures.ofResult(await ReadStepFile(file.bytes(), fine))
+            const volume = Math.PI * minor ** 2 * major * angle
+            const message = JSON.stringify({ tilt, angle, volume, mesh })
+            assert.equal(mesh.borderSides, 0, message)
+            assert.ok(Math.abs(mesh.volume / volume - 1) < 0.05, message)
+        }
+    }
+})

@@ -780,12 +780,10 @@ export class ProjectionGeometry {
      * @returns {number|null} Period, or `null` for a profile without a period.
      */
     static resolveProfilePeriod(basisCurve) {
-        const isConic = basisCurve?.type === 'circle' || basisCurve?.type === 'ellipse'
-        if (!isConic && !basisCurve?.periodic && !basisCurve?.parameterPeriodic) {
-            return null
+        if (basisCurve?.type === 'circle' || basisCurve?.type === 'ellipse') {
+            return ProjectionGeometry.resolveMeridianPeriod(basisCurve)
         }
-        const [first, last] = basisCurve.domain ?? [0, Math.PI * 2]
-        return last - first
+        return basisCurve?.periodic || basisCurve?.parameterPeriodic ? basisCurve.domain[1] - basisCurve.domain[0] : null
     }
 
     /**
@@ -799,11 +797,9 @@ export class ProjectionGeometry {
             return [true, true]
         }
 
-        if (
-            surface?.type === 'linear_extrusion' &&
-            (surface?.basisCurve?.type === 'circle' || surface?.basisCurve?.type === 'ellipse' || surface?.basisCurve?.periodic === true)
-        ) {
-            return [true, false]
+        if (surface?.type === 'linear_extrusion') {
+            // The profile of a partial arc is open.
+            return [ProjectionGeometry.resolveMeridianPeriod(surface.basisCurve) !== null, false]
         }
 
         if (surface?.type === 'surface_of_revolution') {

@@ -22,7 +22,7 @@ async function assertSolid(name, notation) {
     assert.ok(Math.abs(mesh.volume / volume - 1) < 0.02, message)
 }
 
-for (const name of TurnedSolids.names) {
+for (const name of TurnedSolids.names.filter((shape) => !TurnedSolids.tipped.includes(shape))) {
     test(`all faces look outwards, wherever the turned curves run: ${name}`, async () => {
         for (const axis of [1, -1]) {
             for (const directions of [[1], [-1], [1, -1]]) {

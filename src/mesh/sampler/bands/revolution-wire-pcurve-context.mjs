@@ -1,13 +1,12 @@
-import { BsplineRevolutionParameters } from '../../../brep/surfaces/analytic/adaptors/swept-surfaces.mjs'
-import { CircularRevolutionParameters, LineRevolutionGeometry } from '../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { LineRevolutionIsoPcurve } from '../bspline/projected-pcurves/pcurve-interpolation.mjs'
 import { BsplineWireShifts } from '../bspline/wires/shifts.mjs'
 import { RevolutionPcurveInterpolation } from '../bspline/projected-pcurves/revolution-interpolation.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
-import { unwrapRevolutionEndpointProbes, checkProjectedEndpointLineSamples } from '../bspline/projected-pcurves/endpoints/line-check.mjs'
+import { checkProjectedEndpointLineSamples } from '../bspline/projected-pcurves/endpoints/line-check.mjs'
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
+import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { BsplineRailSampling } from '../bspline/rails/sampling-core.mjs'
-import { CircleSampleParameters, EdgeSampleChainUtils } from '../sampling/edge-sample-parameters.mjs'
+import { CircleSampleParameters, EdgeSampleChainUtils, EllipseSampleParameters } from '../sampling/edge-sample-parameters.mjs'
 import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
 import { WorkingPoint } from '../geometry/working-point.mjs'
 import { CircularRailSampling } from './circular-rail-parameters.mjs'
@@ -19,6 +18,7 @@ import { resolveSharedLineOwnerParameters } from '../sampling/projected-line-sam
 import { buildRetainedPcurveEvaluation } from '../pcurves/owner-pcurves.mjs'
 import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
 import { projectBsplineEdgePcurve } from '../bspline/rails/rail-pcurves.mjs'
+import { PcurveEvaluation } from '../bspline/rails/curve-on-surface-evaluation.mjs'
 import { resolvePlanarBsplineBounds } from '../../../brep/planar/geometry/bspline-bounds.mjs'
 import { LongLists } from '../../../runtime/data-utils.mjs'
 
@@ -42,27 +42,29 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
     if (source.basisCurve.type === 'line') {
         workingSurface.basisCurve.direction = resolveTransferredLineDirection(source.basisCurve, scale)
     }
-    const refineParameters =
-        source.basisCurve.type === 'circle'
-            ? CircularRevolutionParameters.refineProjection
-            : source.basisCurve.type === 'bspline_curve'
-              ? BsplineRevolutionParameters.refineProjection
-              : LineRevolutionGeometry.refineLineRevolutionParameters
+    const projectionPrecision = (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
     /**
-     * Projects an uncached endpoint through the support's analytic extrema.
-     * @param {number[]} point Point used for this evaluation or geometric test.
-     * @returns {number[]|null} Parameters, or null when unavailable.
+     * Projects the ends of an edge and tests whether its parameter curve is the straight line between them.
+     * Projected line construction projects the ends and the adjacent lattice probes before it repairs periodic jumps. The repaired ends stay
+     * in the endpoint cache for the following edge.
+     * @param {{parameter: number, point: number[]}[]} probes Lattice of the edge in working units.
+     * @param {(number[]|null)[]} seeds Projections of the preceding edge at the first and the last point.
+     * @returns {{projected: number[][], check: {accepted: boolean}}|null} Projections of the first two and the last two probes with the result of
+     *     the test, or null if a probe has no projection.
      */
-    const projectParameters = (point) =>
-        source.basisCurve.type === 'circle' || source.basisCurve.type === 'bspline_curve'
-            ? (source.basisCurve.type === 'circle' ? CircularRevolutionParameters.projectOntoGeometry : BsplineRevolutionParameters.projectOntoGeometry)(
-                  workingSurface,
-                  point,
-                  {
-                      precision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
-                  }
-              )
-            : AnalyticGeometry.projectToSurface(workingSurface, point)
+    const projectEdge = (probes, seeds) => {
+        const points = [0, 1, probes.length - 2, probes.length - 1].map((index) => probes[index].point)
+        const projected = RevolutionPcurveInterpolation.projectEnds(workingSurface, points, seeds, projectionPrecision)?.uvs
+        return projected
+            ? {
+                  projected,
+                  check: checkProjectedEndpointLineSamples(workingSurface, projected[0], projected[3], probes, {
+                      modelPrecision: projectionPrecision,
+                      lengthUnitScale: 1
+                  })
+              }
+            : null
+    }
     const edges = face.bounds[0].edges
     const sourceIndexes = edges.map((unused, index) => index)
     const reverseWire = ((face.sameSense === false) !== face.bounds[0].sameSense) === false
@@ -79,13 +81,24 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
         const edge = edges[sourceIndex]
         const transfer = transferParametricEdge(edge, settings)
         const curvePoints = transfer.range.map(transfer.value3d)
-        const projectionPrecision = (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
         const endpointSeeds = curvePoints.map(
             (point) =>
                 endpointCache.find(
                     (cached) => point.reduce((sum, value, axis) => sum + (value - cached.point[axis]) ** 2, 0) < projectionPrecision ** 2
                 )?.uv ?? null
         )
+        /**
+         * Interpolates the parameter curve of an edge that is not straight in the parameter plane.
+         * @param {object} curve Line or conic in source units with the parameter interval of the edge.
+         * @returns {object|null} Parameter curve, or null if a point has no projection.
+         */
+        const interpolate = (curve) =>
+            RevolutionPcurveInterpolation.buildInterpolatedProjectedSurfaceOfRevolutionCurveOnSurface(curve, source, {
+                ...settings,
+                endpointProjectionSeeds: endpointSeeds,
+                // A vertex can lie beside the tip of the surface. Its edge then ends beyond the axis, at the opposite angle.
+                computedProjectionEndpointTolerances: PcurveEvaluation.projectionEndpointTolerances(edge, settings)
+            })
         // The projection starts at the end of the curve when only this end continues the preceding edge.
         const reverseCache = isReversedContinuation(endpointCache[0]?.point, curvePoints)
         const polygon = replay?.edgePolygons[allocationIndex]
@@ -148,31 +161,16 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                 const first = Math.min(range.startParameter, range.endParameter)
                 const last = Math.max(range.startParameter, range.endParameter)
                 const workingCircle = { ...circle, origin: circle.origin.map((value) => value * scale), radius: circle.radius * scale }
-                // Projected line construction projects the endpoints and the adjacent
-                // lattice probes before repairing periodic discontinuities. Keep the
-                // repaired projections in its endpoint cache for the following edge.
                 const step = (last - first) / 22
                 const probes = Array.from({ length: 23 }, (unused, index) => {
                     const parameter = index === 22 ? last : first + index * step
                     return { parameter, point: AnalyticGeometry.evaluateCirclePoint(workingCircle, parameter) }
                 })
-                const projected = [0, 1, 21, 22].map((index, probeIndex) => {
-                    const seed = endpointSeeds[probeIndex === 3 ? 1 : 0]
-                    return (probeIndex === 0 || probeIndex === 3) && seed
-                        ? refineParameters(workingSurface, probes[index].point, seed, {
-                              precision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
-                          })
-                        : projectParameters(probes[index].point)
-                })
-                if (projected.some((uv) => !uv)) {
+                const projection = projectEdge(probes, endpointSeeds)
+                if (!projection) {
                     return null
                 }
-                unwrapRevolutionEndpointProbes(projected, source.basisCurve, endpointSeeds)
-                const [firstUv, lastUv] = [projected[0], projected[3]]
-                const check = checkProjectedEndpointLineSamples(workingSurface, firstUv, lastUv, probes, {
-                    modelPrecision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale,
-                    lengthUnitScale: 1
-                })
+                const { projected, check } = projection
                 if (globalThis.process?.env?.TRACE_CAD_REVOLUTION_PCURVE === '1') {
                     console.error(
                         'TRACE_REVOLUTION_PCURVE',
@@ -186,11 +184,8 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                     )
                 }
                 const pcurve = check.accepted
-                    ? StraightPcurve.buildOrderedPcurve(firstUv, lastUv, first, last)
-                    : RevolutionPcurveInterpolation.buildInterpolatedProjectedSurfaceOfRevolutionCurveOnSurface({ ...circle, domain: [first, last] }, source, {
-                          ...settings,
-                          endpointProjectionSeeds: endpointSeeds
-                      })
+                    ? StraightPcurve.buildOrderedPcurve(projected[0], projected[3], first, last)
+                    : interpolate({ ...circle, domain: [first, last] })
                 if (!pcurve) {
                     return null
                 }
@@ -211,34 +206,18 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                     const parameter = index === 22 ? domain[1] : domain[0] + index * step
                     return { parameter, point: origin.map((value, axis) => parameter * direction[axis] + value) }
                 })
-                const projected = [0, 1, 21, 22].map((index, probeIndex) => {
-                    const seed = endpointSeeds[probeIndex === 3 ? 1 : 0]
-                    return (probeIndex === 0 || probeIndex === 3) && seed
-                        ? refineParameters(workingSurface, probes[index].point, seed, {
-                              precision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
-                          })
-                        : projectParameters(probes[index].point)
-                })
-                if (projected.some((uv) => !uv)) {
+                const projection = projectEdge(probes, endpointSeeds)
+                if (!projection) {
                     return null
                 }
-                unwrapRevolutionEndpointProbes(projected, source.basisCurve, endpointSeeds)
-                const check = checkProjectedEndpointLineSamples(workingSurface, projected[0], projected[3], probes, {
-                    modelPrecision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale,
-                    lengthUnitScale: 1
-                })
+                const { projected, check } = projection
                 if (globalThis.process?.env?.TRACE_CAD_REVOLUTION_PCURVE === '1' && !check.accepted) {
                     console.error('TRACE_REVOLUTION_PCURVE', JSON.stringify({ edgeId: edge.id, domain, projected, check }))
                 }
                 const pcurve = check.accepted
                     ? StraightPcurve.buildOrderedPcurve(projected[0], projected[3], ...domain)
-                    : (LineRevolutionIsoPcurve.buildLineRevolutionIsoPcurve(workingSurface, probes, {
-                          precision: (Number(settings.repairPrecision ?? settings.modelPrecision) || 1e-7) * scale
-                      }) ??
-                      RevolutionPcurveInterpolation.buildInterpolatedProjectedSurfaceOfRevolutionCurveOnSurface({ ...circle, domain }, source, {
-                          ...settings,
-                          endpointProjectionSeeds: endpointSeeds
-                      }))
+                    : (LineRevolutionIsoPcurve.buildLineRevolutionIsoPcurve(workingSurface, probes, { precision: projectionPrecision }) ??
+                      interpolate({ ...circle, domain }))
                 if (!pcurve) {
                     return null
                 }
@@ -275,6 +254,18 @@ export function buildRevolutionWirePcurveContext(face, surface, settings, replay
                                 )
                     return { position, parameter, pcurve, uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter) }
                 })
+            } else if (circle) {
+                // An ellipse, hyperbola or parabola is neither a ring nor a meridian. Its parameter curve is always interpolated.
+                const pcurve = interpolate({ ...circle, domain: transfer.range })
+                if (!pcurve) {
+                    return null
+                }
+                samples = resolveConicParameters(transfer, positions, scale).map((parameter, index) => ({
+                    position: positions[index],
+                    parameter,
+                    pcurve,
+                    uv: ProjectedPcurveEvaluation.evaluateUv(pcurve, parameter)
+                }))
             } else {
                 samples = positions.map((position) => ({
                     position,
@@ -348,6 +339,34 @@ function isReversedContinuation(previous, curvePoints) {
     }
     const [first, last] = curvePoints.map((point) => Math.hypot(...point.map((value, axis) => value - previous[axis])))
     return last < 1e-7 && first > last
+}
+
+/**
+ * Finds the parameters of the nodes on an ellipse, hyperbola or parabola.
+ * @param {{sourceCurve: object, curve: object, range: number[]}} transfer Edge with its curve in source and in working units and its increasing
+ *     parameter interval.
+ * @param {number[][]} positions Nodes in source units in the order of the curve. The first and the last one are the ends of the edge.
+ * @param {number} scale Working units per source unit.
+ * @returns {number[]} Increasing parameters from the start to the end of the interval.
+ */
+function resolveConicParameters({ sourceCurve, curve, range }, positions, scale) {
+    let previous = range[0]
+    return positions.map((position, index) => {
+        if (index === 0 || index === positions.length - 1) {
+            return range[index === 0 ? 0 : 1]
+        }
+        const retained = curve.type === 'ellipse' ? EllipseSampleParameters.getRetainedParameter(position, sourceCurve) : null
+        const parameter =
+            retained ??
+            CurveGeometry.findClosestParameter(
+                curve,
+                position.map((value) => value * scale)
+            )
+        // The angle of a node on an ellipse belongs to the first turn after the preceding node.
+        const turns = curve.type === 'ellipse' ? Math.max(0, Math.ceil((previous - parameter) / (Math.PI * 2))) : 0
+        previous = parameter + turns * Math.PI * 2
+        return previous
+    })
 }
 
 /**

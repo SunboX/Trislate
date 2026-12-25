@@ -26,19 +26,18 @@ export class NaturalRange {
             return NaturalRange.resolve(wires[0].range, wires, surface, tolerance)
         }
         const { periods } = new SurfaceChart(surface, tolerance)
-        const placed = wires.map((wire) => ({ ...wire, range: [] }))
         const range = periods.map((period, axis) => {
             const ranges = wires.map((wire) => wire.range[axis])
             const [first, last] = ranges.reduce((widest, other) => (other[1] - other[0] > widest[1] - widest[0] ? other : widest))
-            for (const [index, [low, high]] of ranges.entries()) {
+            const placed = ranges.map(([low, high]) => {
                 const shift = period ? adjustByPeriod(0.5 * (low + high), 0.5 * (first + last), period) : 0
-                placed[index].range[axis] = [low + shift, high + shift]
-            }
-            const low = LongLists.minimum(placed.map((wire) => wire.range[axis][0]))
-            const high = LongLists.maximum(placed.map((wire) => wire.range[axis][1]))
+                return [low + shift, high + shift]
+            })
+            const low = LongLists.minimum(placed.map((limits) => limits[0]))
+            const high = LongLists.maximum(placed.map((limits) => limits[1]))
             return [low, period ? Math.min(high, low + period) : high]
         })
-        return NaturalRange.resolve(range, placed, surface, tolerance)
+        return NaturalRange.resolve(range, wires, surface, tolerance)
     }
 
     /**
@@ -67,9 +66,7 @@ export class NaturalRange {
         // A loop as wide as the surface contains its seam or winds around it.
         const isNarrow = range.every(([low, high], axis) => high - low < 0.999 * extents[axis])
         const chart = isNarrow ? new SurfaceChart(surface, tolerance) : null
-        // A surface that passes every place twice shows its other side at the second time. The direction of a loop then tells nothing.
-        const isRest = chart?.isClosed && (chart.isDoubled ? NaturalRange.#areApart(wires) : NaturalRange.#isHole(wires))
-        return isRest ? chart.limits : range
+        return chart?.isClosed && NaturalRange.#isHole(wires) ? chart.limits : range
     }
 
     /**
@@ -116,8 +113,7 @@ export class NaturalRange {
         const position = 0.5 * (low + high)
         const chart = new SurfaceChart(surface, tolerance)
         // The left side of a path towards higher U has higher V. That of a path towards higher V has lower U.
-        const left = along === 0 ? turns[0] : -turns[1]
-        const side = along === 0 && chart.showsOtherSide([range[0][0], position]) ? -left : left
+        const side = along === 0 ? turns[0] : -turns[1]
         // A circle that crosses the axis meets it again after each turn.
         const period = chart.periods[across] ?? (surface.basisCurve?.type === 'circle' ? TAU : 0)
         const distances = chart.poles
@@ -149,22 +145,6 @@ export class NaturalRange {
             }
             return Math.abs(distance) > 0.5 * extent ? Math.sign(distance) * (isReversed ? -1 : 1) : 0
         })
-    }
-
-    /**
-     * Tests whether several wires lie beside each other, so that none of them can be the outer border.
-     * @param {import('../types.mjs').RangeWire[]} wires Closed wires. Without their ranges, nothing is known.
-     * @returns {boolean} Whether the middle of another wire lies outside of every wire.
-     */
-    static #areApart(wires) {
-        return wires.every(({ range }) =>
-            wires.some((other) =>
-                range?.some(([low, high], axis) => {
-                    const middle = 0.5 * (other.range[axis][0] + other.range[axis][1])
-                    return middle < low || middle > high
-                })
-            )
-        )
     }
 
     /**

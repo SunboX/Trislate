@@ -106,8 +106,19 @@ test('a wire that only cuts a hole into a closed surface leaves the whole surfac
     }
 })
 
-test('a wire on a surface with a border or with two sides at every place keeps its range', () => {
-    for (const support of ['revolved line', 'revolved diameter circle', 'spline cylinder']) {
+test('a wire on a circle around its diameter cuts a hole into the half that the face means', () => {
+    // This half ends at both poles, a quarter turn from the start of the circle.
+    const loop = rectangle(supports['revolved diameter circle'].extents, [0.3, 0.5], [-0.1, 0.15])
+    const { before, after } = resolve('revolved diameter circle', [loop])
+    assert.deepEqual(after, before)
+    assert.deepEqual(resolve('revolved diameter circle', [reverse(loop)]).after, [
+        [0, 1],
+        [-0.25, 0.25]
+    ])
+})
+
+test('a wire on a surface with a border keeps its range', () => {
+    for (const support of ['revolved line', 'spline cylinder']) {
         const loop = rectangle(supports[support].extents, [0.3, 0.5], [0.2, 0.4])
         for (const wires of [[loop], [reverse(loop)]]) {
             const { before, after } = resolve(support, wires)
@@ -180,21 +191,6 @@ test('a circle around the axis meets the next pole in both directions', () => {
         assert.deepEqual(downward, [
             [0, 1],
             [previous, height]
-        ])
-        // Beyond a pole, the circle passes the same places again and shows their other side. The left of the ring becomes its right.
-        const beyond = 0.5 - height
-        const mirrored = wire(extents, [
-            [0, beyond],
-            [1, beyond]
-        ])
-        const [upper, lower] = [0.5 - previous, 0.5 - next]
-        assert.deepEqual(resolve('revolved diameter circle', [mirrored]).after, [
-            [0, 1],
-            [lower, beyond]
-        ])
-        assert.deepEqual(resolve('revolved diameter circle', [reverse(mirrored)]).after, [
-            [0, 1],
-            [beyond, upper]
         ])
     }
 })

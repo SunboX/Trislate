@@ -223,8 +223,8 @@ test('holes and the seam of a band do not change the box of a face', () => {
         'revolved circle': { ...patches, ...bands, ...closed },
         'revolved spline': { ...patches, ...bands },
         'revolved closed spline': { ...patches, ...bands, ...closed },
-        // This surface passes every place twice. A ring on it can be projected to either side, so only its patches have one range.
-        'revolved diameter circle': patches
+        // A single wire on this surface always bounds the part inside, so that no surface with a hole can be compared.
+        'revolved diameter circle': { ...patches, ...bands }
     }
     for (const [support, groups] of Object.entries(outlines)) {
         for (const start of [0.4, 2.2]) {

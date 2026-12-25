@@ -11,6 +11,7 @@ import { Vector3 } from '../../placement/vector3-utils.mjs'
 import {
     applyTrimmedCurveDomain,
     describeRectangularAnalyticTrim,
+    describeHalfProfile,
     describeRevolutionTrim,
     exceedsSplineTrimBounds,
     describeOffsetSurface,
@@ -27,6 +28,8 @@ export class AnalyticGeometry {
     // sinCosInto() writes the sine and cosine of one conic angle to [0, 1]. Each evaluator copies
     // both into locals before it calls anything else, so the slots never outlive a call.
     static #trigonometry = new Float64Array(2)
+    // Distance in working units below which two points are the same.
+    static #POINT_TOLERANCE = 1e-7
 
     /**
      * Marks one STEP surface as passing through the face-transfer pipeline.
@@ -227,7 +230,11 @@ export class AnalyticGeometry {
                 // so skipping the normal changes no state; B-spline bases keep the complete path.
                 const basisType = surface.basisCurve?.type
                 if (basisType === 'line' || basisType === 'circle' || basisType === 'ellipse') {
-                    return AnalyticGeometry.#rotatePointAroundAxis(surface, CurveGeometry.evaluatePoint(surface.basisCurve, uv[1]), uv[0])
+                    return LineRevolutionGeometry.rotateRevolutionPoint(
+                        surface,
+                        CurveGeometry.evaluatePoint(surface.basisCurve, uv[1]),
+                        uv[0]
+                    )
                 }
                 return AnalyticGeometry.evaluateSurface(surface, uv, options).position
             }
@@ -534,7 +541,8 @@ export class AnalyticGeometry {
             basisCurve,
             ...axisFrame
         }
-        return AnalyticGeometry.#describeRevolvedLine(surface) ?? surface
+        const tolerance = AnalyticGeometry.#POINT_TOLERANCE / (Number(surfaceEntity.faceTransferLengthScale) || 1)
+        return AnalyticGeometry.#describeRevolvedLine(surface) ?? describeHalfProfile(surface, tolerance, surfaceEntity.profileSide)
     }
 
     /**
@@ -830,7 +838,7 @@ export class AnalyticGeometry {
      * @private
      */
     static #projectPointToSurfaceOfRevolution(surface, point) {
-        const lineParameters = LineRevolutionGeometry.projectLineRevolutionParameters(surface, point)
+        const lineParameters = LineRevolutionGeometry.projectOntoLine(surface, point)
         if (lineParameters) {
             return lineParameters
         }
@@ -845,7 +853,7 @@ export class AnalyticGeometry {
                 const { u } = step
                 step = steps.get(u)
                 if (!step) {
-                    const unrotatedPoint = AnalyticGeometry.#rotatePointAroundAxis(surface, point, -u)
+                    const unrotatedPoint = LineRevolutionGeometry.rotateRevolutionPoint(surface, point, -u)
                     const v = CurveGeometry.findClosestParameter(surface.basisCurve, unrotatedPoint)
                     const basePoint = CurveGeometry.evaluatePoint(surface.basisCurve, v)
                     step = { u: AnalyticGeometry.#signedRevolutionAngle(surface, basePoint, point), v }
@@ -887,12 +895,20 @@ export class AnalyticGeometry {
      * @param {object} surface Surface of revolution descriptor.
      * @param {number[]} basePoint Point on the unrotated basis curve.
      * @param {number[]} targetPoint Target point on the revolved surface.
-     * @returns {number} Signed rotation angle.
+     * @returns {number} Signed rotation angle, or 0 for a target on the axis.
      * @private
      */
     static #signedRevolutionAngle(surface, basePoint, targetPoint) {
-        const baseRadial = Vector3.normalize(Vector3.subtract(basePoint, AnalyticGeometry.#projectPointOntoAxis(surface, basePoint)))
-        const targetRadial = Vector3.normalize(Vector3.subtract(targetPoint, AnalyticGeometry.#projectPointOntoAxis(surface, targetPoint)))
+        const target = AnalyticGeometry.#offsetFromAxis(surface, targetPoint)
+        let base = AnalyticGeometry.#offsetFromAxis(surface, basePoint)
+        if (GeometryMath.vectorLength(base) < 1e-9 * GeometryMath.vectorLength(target)) {
+            // A tip lies on no side of the axis. Its rounding error would lead the search to any side, where it stays in the tip. The rest of
+            // the profile shows the right side.
+            base = CurveGeometry.evaluateInside(surface.basisCurve)
+                .map((place) => AnalyticGeometry.#offsetFromAxis(surface, place))
+                .reduce((widest, offset) => (Vector3.dot(offset, offset) > Vector3.dot(widest, widest) ? offset : widest))
+        }
+        const [baseRadial, targetRadial] = [base, target].map((offset) => Vector3.normalize(offset))
         if (GeometryMath.vectorLength(baseRadial) < 1e-12 || GeometryMath.vectorLength(targetRadial) < 1e-12) {
             return 0
         }
@@ -901,29 +917,16 @@ export class AnalyticGeometry {
     }
 
     /**
-     * Rotates one point around a surface axis.
+     * Measures how far one point lies beside a surface axis.
      *
      * @param {object} surface Surface frame.
      * @param {number[]} point Input point.
-     * @param {number} angle Rotation angle.
-     * @returns {number[]} Rotated point.
+     * @returns {number[]} Vector from the axis to the point, at a right angle to the axis.
      * @private
      */
-    static #rotatePointAroundAxis(surface, point, angle) {
-        return LineRevolutionGeometry.rotateRevolutionPoint(surface, point, angle)
-    }
-
-    /**
-     * Projects one point onto a surface axis.
-     *
-     * @param {object} surface Surface frame.
-     * @param {number[]} point Input point.
-     * @returns {number[]} Axis projection.
-     * @private
-     */
-    static #projectPointOntoAxis(surface, point) {
+    static #offsetFromAxis(surface, point) {
         const delta = Vector3.subtract(point, surface.origin)
-        return Vector3.add(surface.origin, Vector3.scale(surface.zAxis, Vector3.dot(delta, surface.zAxis)))
+        return Vector3.subtract(point, Vector3.add(surface.origin, Vector3.scale(surface.zAxis, Vector3.dot(delta, surface.zAxis))))
     }
 
     /**

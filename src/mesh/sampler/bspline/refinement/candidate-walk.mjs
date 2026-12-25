@@ -90,7 +90,7 @@ export class ControlSurfaceEvaluation {
         if (surface?.type === 'bspline_surface') {
             return evaluateBsplineRegularNormal(surface, uv, evaluationOptions?.workingUnitScale)
         }
-        if (surface?.type === 'surface_of_revolution' && surface.basisCurve?.type === 'bspline_curve') {
+        if (surface?.type === 'surface_of_revolution') {
             return BsplineRevolution.evaluateRegularNormal(surface, uv)
         }
         if (surface?.type === 'linear_extrusion' && surface.basisCurve?.type === 'bspline_curve') {

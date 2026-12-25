@@ -13,6 +13,7 @@ import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { StructuredBsplinePolygon } from '../polygons/sample.mjs'
 import { TriangleRefinement, TrimmedUvKeyIndex } from '../../triangulation/triangle-refinement.mjs'
 import { vectorAngle } from '../segment-sampling.mjs'
+import { RevolutionTips } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 
 /** Collects control and surface-insertion candidates. */
 export class BsplineRefinementCandidates {
@@ -173,15 +174,45 @@ export class BsplineRefinementCandidates {
         } else {
             evaluations = triangulation.positions.map(evaluateNode)
         }
+        const isTurned = surface?.type === 'surface_of_revolution'
+        /**
+         * Tells whether a node lies in a tip of a turned profile.
+         * There, all angles are the same point, and the angle that the node stores means nothing.
+         * @param {{uv: number[], inTip?: boolean}} node Evaluated node, which keeps the answer.
+         * @returns {boolean} Whether the ring through the node is not wider than the shortest edge of the mesh.
+         */
+        function isInTip(node) {
+            return (node.inTip ??= isTurned && RevolutionTips.ringDiameter(surface, node.uv[1]) <= minSize)
+        }
+        /**
+         * Finds the parameters at which a link or a triangle is compared with the surface.
+         * This is the middle of its nodes. A node in a tip has no angle of its own, so that only the other nodes give the angle: a link from
+         * the tip of a cone to its rim follows the ruling through the node on the rim, and has no deviation.
+         * @param {{uv: number[]}[]} nodes Two or three evaluated nodes.
+         * @returns {number[]} New surface parameters.
+         */
+        function middleUv(nodes) {
+            const uv =
+                nodes.length === 2
+                    ? BsplineRefinementCandidates.#midpointUvPair(nodes[0].uv, nodes[1].uv)
+                    : TriangleRefinement.averageUv3(nodes[0].uv, nodes[1].uv, nodes[2].uv)
+            if (isTurned) {
+                const angles = nodes.filter((node) => !isInTip(node)).map((node) => node.uv[0])
+                if (angles.length > 0 && angles.length < nodes.length) {
+                    uv[0] = angles.reduce((sum, angle) => sum + angle, 0) / angles.length
+                }
+            }
+            return uv
+        }
         /**
          * Retains one pure surface normal estimation result per stored UV during this immutable control pass.
          * @param {number} index Zero-based index in the current sequence.
-         * @returns {unknown} Value produced by the current operation.
+         * @returns {number[]|null} Unit normal, or null in a tip or another singular point, which has no direction to compare.
          */
         function nodeNormal(index) {
             const entry = evaluations[index]
             if (entry.normal === undefined) {
-                entry.normal = ControlSurfaceEvaluation.evaluateControlNormal(surface, entry.uv, evaluationOptions)
+                entry.normal = isInTip(entry) ? null : ControlSurfaceEvaluation.evaluateControlNormal(surface, entry.uv, evaluationOptions)
             }
             return entry.normal
         }
@@ -380,7 +411,7 @@ export class BsplineRefinementCandidates {
                 continue
             }
 
-            const centerUv = TriangleRefinement.averageUv3(first.uv, second.uv, third.uv)
+            const centerUv = middleUv([first, second, third])
             // The solver constructs the triangle plane and evaluates the surface in its working units.
             const centerPosition =
                 !useWorkingPoints || decisionEntries
@@ -462,7 +493,7 @@ export class BsplineRefinementCandidates {
 
                 const start = evaluations[startIndex]
                 const end = evaluations[endIndex]
-                const midpointUv = BsplineRefinementCandidates.#midpointUvPair(start.uv, end.uv)
+                const midpointUv = middleUv([start, end])
                 const hasWorkingLink = start.workingPosition && end.workingPosition && options.storedWorkingSurface
                 const midpointPosition =
                     !hasWorkingLink || decisionEntries

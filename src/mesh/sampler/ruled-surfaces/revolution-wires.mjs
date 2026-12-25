@@ -60,7 +60,25 @@ export class RevolutionWireTolerance {
             alignedBySource[index] = reverseWire ? aligned[allocationIndex].toReversed() : aligned[allocationIndex]
         })
         const degenerated = insertDegeneratedSurfaceWireEdges(edges, alignedBySource, source, wireSettings)
-        return PcurveWireHealing.fixOrderedLackingPcurveJunctions(degenerated.chains, degenerated.edges, source, wireSettings, reverseWire)
+        const repairSettings = { ...wireSettings, periodOpenWire: RevolutionWireTolerance.#circlesAxis(degenerated.chains) }
+        return PcurveWireHealing.fixOrderedLackingPcurveJunctions(
+            degenerated.chains,
+            degenerated.edges,
+            source,
+            repairSettings,
+            reverseWire
+        )
+    }
+
+    /**
+     * Tests whether a wire goes once around the axis, such as the rim of a cap. It ends one turn after its start. Only a seam can join
+     * these ends. A bend would move one of them away from the edge and raise the tolerance of the vertex to the size of the face.
+     * @param {{uv: number[]}[][]} chains Samples of all edges in the direction of the wire, with the degenerated edges at the tips.
+     * @returns {boolean} Whether the angle changes by one turn along the wire, to within a tenth as in the search for a missing seam.
+     */
+    static #circlesAxis(chains) {
+        const angle = chains.reduce((sum, chain) => sum + chain.at(-1).uv[0] - chain[0].uv[0], 0)
+        return Math.abs(Math.abs(angle) - 2 * Math.PI) < 0.2 * Math.PI
     }
 
     /**

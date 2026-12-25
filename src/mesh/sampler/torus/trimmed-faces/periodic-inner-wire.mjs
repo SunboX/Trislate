@@ -759,7 +759,16 @@ export class TrimmedTorusPatches {
             return PlanarGeometry.createEmptySample()
         }
 
-        return TriangleRefinement.refineTrimmedSurfaceTriangles(surface, face.sameSense, orientedLoop, orientedLoopUvs, indices, settings)
+        const sample = TriangleRefinement.refineTrimmedSurfaceTriangles(
+            surface,
+            face.sameSense,
+            orientedLoop,
+            orientedLoopUvs,
+            indices,
+            settings
+        )
+        // No step above divides the triangles of a turned profile that the exact sampler does not know. They run from wire to wire as chords.
+        return surface?.type === 'surface_of_revolution' ? { ...sample, isUnrefined: true } : sample
     }
 
     /**
@@ -835,6 +844,10 @@ export class TrimmedTorusPatches {
             return PlanarGeometry.createEmptySample()
         }
 
-        return DelaunayTriangles.buildTrimmedSurfacePolygonSample(surface, face.sameSense, normalizedLoop, triangulation)
+        // The grid follows the nodes of the wire. Nothing here measures how far the triangles between them are from the surface.
+        return {
+            ...DelaunayTriangles.buildTrimmedSurfacePolygonSample(surface, face.sameSense, normalizedLoop, triangulation),
+            isUnrefined: true
+        }
     }
 }

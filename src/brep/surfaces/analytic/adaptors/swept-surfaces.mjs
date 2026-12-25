@@ -11,6 +11,7 @@ import {
     evaluateBsplineExtrusionAdaptorDerivativeState
 } from '../../bspline/adaptors/surface-adaptor.mjs'
 import { AnalyticGeometry } from '../core.mjs'
+import { CurveGeometry } from '../vector-utils.mjs'
 import { LineRevolutionGeometry } from './revolution-parameters.mjs'
 import { BsplineIsoProjection } from '../../bspline/projection/surface-iso-curve-projection.mjs'
 import { BsplineCurveProjection } from '../../bspline/projection/curve-projection.mjs'
@@ -264,10 +265,11 @@ export class ExtrusionIsoProjection {
             point.length === 3
                 ? [point[0] + alpha * projectionX, point[1] + alpha * projectionY, point[2] + alpha * projectionZ]
                 : point.map((value, axis) => value + alpha * [projectionX, projectionY, projectionZ][axis])
-        const u =
+        const angle =
             curve.type === 'ellipse'
                 ? EllipseExtrema.resolveEllipseClosestParameter(curve, projected)
                 : CircularCurveParameters.projectPointParameter(curve, projected)
+        const u = CurveGeometry.limitAngle(curve, angle, projected)
         const basisPoint = evaluateEllipsePosition(curve, u)
         const deltaX = point[0] - basisPoint[0]
         const deltaY = point[1] - basisPoint[1]
@@ -417,12 +419,13 @@ export class ExtrusionIsoProjection {
         }
         const curve = { ...basis, origin: basis.origin.map((value, coordinate) => value + fixed * direction[coordinate]) }
         const first = evaluateEllipsePosition(curve, 0)
-        const u =
+        const angle =
             ExtrusionIsoProjection.#computedPointDistance(first, point) <= 1e-7
                 ? 0
                 : basis.type === 'ellipse'
                   ? EllipseExtrema.resolveEllipseClosestParameter(curve, point)
                   : CircularCurveParameters.projectPointParameter(curve, point)
+        const u = CurveGeometry.limitAngle(curve, angle, point)
         return { uv: [u, fixed], point: evaluateEllipsePosition(curve, u) }
     }
 

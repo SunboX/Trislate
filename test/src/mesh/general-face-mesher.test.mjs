@@ -46,9 +46,7 @@ for (const [support, name] of WireCombinations.list()) {
             const measures = MeshMeasures.ofSample(sample)
             const message = JSON.stringify({ orientation, expected: { area, vector, border }, measures })
             assert.ok(Math.abs(measures.area - area) < 0.01 * area, message)
-            // A doubled sphere has both normals at every place. The general mesher takes the one for which the wire runs the right way.
-            const direction = support === 'revolved diameter circle' && name === 'surface with a hole' ? -1 : 1
-            assert.ok(Math.hypot(...vector.map((value, axis) => direction * value - measures.vector[axis])) < 0.01 * area, message)
+            assert.ok(Math.hypot(...vector.map((value, axis) => value - measures.vector[axis])) < 0.01 * area, message)
             assert.ok(Math.abs(measures.border - border) < 0.005 * border, message)
             assert.equal(measures.folded, 0, message)
             const chart = new SurfaceChart(surface, 1e-3 * DEFLECTION)

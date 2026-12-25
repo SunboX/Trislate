@@ -1,6 +1,7 @@
 import { PlanarWireIntersectionCuts } from '../../../../brep/planar/healing/wire-intersection-cuts.mjs'
 import { StepMeshingScope, resolveTransferredLineDirection } from '../../../../brep/transfer/step-meshing-scope.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
+import { RevolutionTips } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { createPrivateBsplineCurvePointEvaluator } from '../../../../brep/surfaces/bspline/curves/step-curves.mjs'
@@ -779,7 +780,7 @@ export class BsplineWireShifts {
     }
 
     /**
-     * Computes and selection-sorts the four singularities of a bounded surface.
+     * Computes and selection-sorts the four singularities of a bounded surface and the tips of a turned line or circle.
      * @param {object} surface Support surface descriptor for this operation with `radius`, `semiAngle`, `uDomain`.
      * @param {object} settings Meshing settings for the current face or occurrence with `lengthUnitScale`.
      * @returns {{ point: number[]|null, axis: number, gap: number }[]} Singularities, or null when unavailable.
@@ -828,6 +829,9 @@ export class BsplineWireShifts {
                 gap: Math.sqrt(Math.max(BsplineWireShifts.#squareDistance(first, last), BsplineWireShifts.#squareDistance(point, first), BsplineWireShifts.#squareDistance(point, last)))
             }
         })
+        if (surface.type === 'surface_of_revolution') {
+            result.push(...RevolutionTips.collect(surface).map(({ position, gap }) => ({ point: position, axis: 0, gap })))
+        }
         for (let index = 0; index < result.length - 1; index += 1) {
             let minimum = index
             for (let candidate = index + 1; candidate < result.length; candidate += 1) {

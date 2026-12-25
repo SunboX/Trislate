@@ -17,6 +17,25 @@ import { transferPolyloopLine } from '../../curves/line-segments.mjs'
 import { measureSharedParameterPcurveTolerance } from '../../../mesh/sampler/pcurves/shared-parameters.mjs'
 
 /**
+ * Tests whether a wire only runs along a seam. Its edges lead there and straight back, as on a whole ball. The face lies on both sides of
+ * such a wire, so the wire does not limit it.
+ * @param {{id: number|null, sameSense: boolean}[]} edges Edge occurrences in the order of the wire.
+ * @returns {boolean} Whether each edge cancels out with an occurrence in the other direction. False for a wire without edges.
+ */
+export function isSeamWire(edges) {
+    const open = []
+    for (const edge of edges) {
+        const previous = open.at(-1)
+        if (Number.isFinite(edge.id) && previous?.id === edge.id && previous.sameSense !== edge.sameSense) {
+            open.pop()
+        } else {
+            open.push(edge)
+        }
+    }
+    return edges.length > 0 && open.length === 0
+}
+
+/**
  * Applies shared vertex lookup, including shared vertex tolerances.
  * A repeated nonclosed physical edge has no common vertex with itself.
  * @param {object} first First physical edge occurrence.
@@ -144,6 +163,9 @@ export function transferBsplineFaceWires(face, surface, settings, options = {}) 
 
 /** Reads linked STEP curve and pcurve descriptions for topological edges. */
 export class StepEdgeGeometry {
+    /** Steps along a curved edge. A full turn then takes less than half a period per step. */
+    static #TRACE_STEPS = 8
+
     /**
      * Reads a STEP topological edge for use in a face wire or an independent wireframe.
      * @param {{id: number, linkedArgs: unknown[], transferredParameterRange?: number[]}|null} edgeCurve Linked edge with vertices and geometry.
@@ -189,6 +211,26 @@ export class StepEdgeGeometry {
         }
         edge.pcurve = StepEdgeGeometry.#extractOwnerPcurve(sourceCurve, surface)
         return edge
+    }
+
+    /**
+     * Collects points along an edge.
+     * @param {object} edge Edge occurrence.
+     * @param {{lengthUnitScale?: number, modelPrecision?: number}} settings Working units and precision of the document.
+     * @returns {number[][]} Points after the start in the direction of the wire in document units, ending with the end of the edge.
+     */
+    static trace(edge, settings) {
+        if (edge.curveType === 'LINE') {
+            return [edge.end]
+        }
+        const { curve, range, value3d } = transferParametricEdge(edge, settings)
+        const steps = Math.max(StepEdgeGeometry.#TRACE_STEPS, curve?.controlPoints?.length ?? 0)
+        const scale = Number(settings.lengthUnitScale) || 1
+        const [first, last] = edge.curveMatchesEdgeOrientation ? range : range.toReversed()
+        const points = Array.from({ length: steps - 1 }, (unused, index) =>
+            value3d(first + ((last - first) * (index + 1)) / steps).map((value) => value / scale)
+        )
+        return [...points, edge.end]
     }
 
     /**

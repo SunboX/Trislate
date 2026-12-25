@@ -171,17 +171,19 @@ export class GeneratedStepFaces {
      * Writes a face from its directed wires.
      * @param {string} surface Surface reference.
      * @param {DirectedEdge[][]} wires Outer wire followed by the holes.
-     * @param {{sameSense?: boolean, boundSenses?: boolean[]}} [orientation={}] Direction of the face against its surface and of
-     *     each wire against its bound. Both default to the same direction.
+     * @param {{sameSense?: boolean, boundSenses?: boolean[], points?: number[][]}} [options={}] Direction of the face against its surface
+     *     and of each wire against its bound, which both default to the same direction, and positions of further bounds that are only a
+     *     point, as in a tip.
      * @returns {void}
      */
-    face(surface, wires, { sameSense = true, boundSenses = [] } = {}) {
+    face(surface, wires, { sameSense = true, boundSenses = [], points = [] } = {}) {
         const bounds = wires.map((wire, index) => {
             const edges = wire.map(([edge, forward]) => this.add(`ORIENTED_EDGE('',*,*,${edge},${forward ? '.T.' : '.F.'})`))
             const loop = this.add(`EDGE_LOOP('',(${edges.join(',')}))`)
             const sense = boundSenses[index] === false ? '.F.' : '.T.'
             return this.add(`${index === 0 ? 'FACE_OUTER_BOUND' : 'FACE_BOUND'}('',${loop},${sense})`)
         })
+        bounds.push(...points.map((point) => this.add(`FACE_BOUND('',${this.add(`VERTEX_LOOP('',${this.#vertex(point)})`)},.T.)`)))
         this.#faces.push(this.add(`ADVANCED_FACE('',(${bounds.join(',')}),${surface},${sameSense ? '.T.' : '.F.'})`))
     }
 
@@ -192,9 +194,8 @@ export class GeneratedStepFaces {
      * @param {{sameSense?: boolean}} [orientation={}] Direction of the face against its surface.
      * @returns {void}
      */
-    pointFace(surface, point, { sameSense = true } = {}) {
-        const bound = this.add(`FACE_BOUND('',${this.add(`VERTEX_LOOP('',${this.#vertex(point)})`)},.T.)`)
-        this.#faces.push(this.add(`ADVANCED_FACE('',(${bound}),${surface},${sameSense ? '.T.' : '.F.'})`))
+    pointFace(surface, point, orientation = {}) {
+        this.face(surface, [], { ...orientation, points: [point] })
     }
 
     /**

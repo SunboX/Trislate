@@ -10,7 +10,8 @@ import { RevolutionBoundaryIso, unwrapRevolutionEndpointProbes, checkProjectedEn
 import { ProjectionCurveSamples, normalizeClosedProjectionWalk } from './extrusion-projection.mjs'
 import { StraightPcurve } from './straight-pcurve.mjs'
 import { PcurveInterpolation } from './pcurve-interpolation.mjs'
-import { LineRevolutionGeometry } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
+import { LineRevolutionGeometry, RevolutionTips } from '../../../../brep/surfaces/analytic/adaptors/revolution-parameters.mjs'
+import { Vector3 } from '../../../../brep/placement/vector3-utils.mjs'
 import { PcurveProjectionWalk } from './interpolation-band-matrix.mjs'
 import { ProjectionGeometry } from './derivative-state.mjs'
 import { PeriodicUv } from '../../periodic/wire-domain.mjs'
@@ -52,7 +53,7 @@ export class DegeneratePcurveSamples {
     }
 
     /**
-     * Collects collapsed surface boundaries in order of increasing gap.
+     * Collects collapsed surface boundaries and the tips of turned lines and circles in order of increasing gap.
      * @param {object} surface Support surface descriptor for this operation with `radius`, `semiAngle`, `uDomain`.
      * @param {number} precision Coincidence threshold in the current coordinate space.
      * @returns {{ freeAxis: number, position: unknown, fixedValue: unknown, gapSquared: number }[]} Projected surface singularities.
@@ -101,6 +102,14 @@ export class DegeneratePcurveSamples {
                 )
                 if (gapSquared <= precision * precision) {
                     singularities.push({ freeAxis: 1 - fixedAxis, position, fixedValue: fixed, gapSquared })
+                }
+            }
+        }
+        if (surface.type === 'surface_of_revolution') {
+            for (const { parameter, position, gap } of RevolutionTips.collect(surface)) {
+                const isKnown = singularities.some((known) => Vector3.squareDistance(known.position, position) <= precision * precision)
+                if (gap <= precision && !isKnown) {
+                    singularities.push({ freeAxis: 0, position, fixedValue: parameter, gapSquared: gap * gap })
                 }
             }
         }
@@ -419,6 +428,47 @@ export class RevolutionPcurveInterpolation {
     }
 
     /**
+     * Projects both ends of an edge, each together with the lattice point beside it.
+     * A point on the axis belongs to every angle. An edge that runs to the tip of a turned line or circle keeps its angle up to there, as
+     * on a cone or a sphere. The angle at which the preceding edge arrived does not matter.
+     * @param {object} surface Revolution in working units.
+     * @param {number[][]} points First, second, second to last and last lattice point of the edge in working units.
+     * @param {(number[]|null)[]|null|undefined} seeds Projections of the preceding edge at the first and the last point.
+     * @param {number} precision Projection precision in working units.
+     * @returns {{uvs: number[][], recompute: boolean}|null} Projections of the four points within one period, and whether a jump between
+     *     two periods was repaired. Null if a point has no projection.
+     */
+    static projectEnds(surface, points, seeds, precision) {
+        const axis = Vector3.normalize(surface.zAxis)
+        const hasTips = ['line', 'circle'].includes(surface.basisCurve.type)
+        const onAxis = points.map(
+            (point) => hasTips && Math.hypot(...Vector3.cross(Vector3.subtract(point, surface.origin), axis)) <= precision
+        )
+        // A tiny edge that does not leave the axis has no better angle than the projected one.
+        const keepsAngle = [onAxis[0] && !onAxis[1], onAxis[3] && !onAxis[2]]
+        const known = keepsAngle.map((keeps, end) => (keeps ? null : (seeds?.[end] ?? null)))
+        const uvs = points.map((point, index) =>
+            PcurveProjectionWalk.resolveWalkUv(surface, null, 0, point, index === 0 ? known[0] : index === 3 ? known[1] : null, {
+                modelPrecision: precision
+            })
+        )
+        if (uvs.some((uv) => !uv)) {
+            return null
+        }
+        for (const [end, neighbor] of [
+            [0, 1],
+            [3, 2]
+        ]) {
+            if (keepsAngle[end === 0 ? 0 : 1]) {
+                const [u, v] = uvs[neighbor]
+                const turns = surface.basisCurve.type === 'circle' ? Math.round((uvs[end][1] - v) / (2 * Math.PI)) : 0
+                uvs[end] = [u, uvs[end][1] - turns * 2 * Math.PI]
+            }
+        }
+        return { uvs, recompute: unwrapRevolutionEndpointProbes(uvs, surface.basisCurve, known) }
+    }
+
+    /**
      * Retains line fitting's repaired endpoint projections even when its straight-line check rejects the trim.
      * @param {object} curve Curve descriptor with the parameterization used by this operation with `domain`.
      * @param {object} surface Support surface descriptor for this operation.
@@ -436,29 +486,25 @@ export class RevolutionPcurveInterpolation {
             const parameter = index === count - 1 ? last : first + index * step
             return { parameter, point: ProjectionCurveSamples.evaluateParametricPosition(workingCurve, parameter) }
         })
-        const projectionOptions = { ...options, modelPrecision: (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale }
-        const projected = [0, 1, count - 2, count - 1].map((index, probeIndex) =>
-            PcurveProjectionWalk.resolveWalkUv(
-                workingSurface,
-                workingCurve,
-                samples[index].parameter,
-                samples[index].point,
-                probeIndex === 0 || probeIndex === 3 ? options.endpointProjectionSeeds?.[probeIndex === 0 ? 0 : 1] : null,
-                projectionOptions
-            )
+        const precision = (Number(options.repairPrecision ?? options.modelPrecision) || 1e-7) * scale
+        const ends = RevolutionPcurveInterpolation.projectEnds(
+            workingSurface,
+            [0, 1, count - 2, count - 1].map((index) => samples[index].point),
+            options.endpointProjectionSeeds,
+            precision
         )
-        if (projected.some((uv) => !uv)) {
+        if (!ends) {
             return null
         }
-        const recompute = unwrapRevolutionEndpointProbes(projected, workingSurface.basisCurve, options.endpointProjectionSeeds)
-        const check = checkProjectedEndpointLineSamples(workingSurface, projected[0], projected[3], samples, {
-            modelPrecision: projectionOptions.modelPrecision,
+        const [firstUv, , , lastUv] = ends.uvs
+        const check = checkProjectedEndpointLineSamples(workingSurface, firstUv, lastUv, samples, {
+            modelPrecision: precision,
             lengthUnitScale: 1
         })
         return {
-            pcurve: check.accepted ? StraightPcurve.buildOrderedPcurve(projected[0], projected[3], first, last) : null,
-            endpoints: [projected[0], projected[3]],
-            recompute
+            pcurve: check.accepted ? StraightPcurve.buildOrderedPcurve(firstUv, lastUv, first, last) : null,
+            endpoints: [firstUv, lastUv],
+            recompute: ends.recompute
         }
     }
 
@@ -540,12 +586,13 @@ export class RevolutionPcurveInterpolation {
         }
 
         const boundedSurface = RevolutionPcurveInterpolation.#limitToMeridian(workingSurface)
+        const closedSurface = boundedSurface ?? { ...workingSurface, uDomain: [0, Math.PI * 2], uPeriodic: true }
+        DegeneratePcurveSamples.projectSamples(closedSurface, workingCurve, samples, workingOptions)
+        correctProjectedCurveExtremities(closedSurface, workingCurve, samples, workingOptions, (point, seed) =>
+            PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, seed, workingOptions)
+        )
         if (boundedSurface) {
             const { basisCurve, vPeriodic } = boundedSurface
-            DegeneratePcurveSamples.projectSamples(boundedSurface, workingCurve, samples, workingOptions)
-            correctProjectedCurveExtremities(boundedSurface, workingCurve, samples, workingOptions, (point, seed) =>
-                PcurveProjectionWalk.resolveWalkUv(workingSurface, workingCurve, 0, point, seed, workingOptions)
-            )
             const firstFromCache = Boolean(options.endpointProjectionSeeds?.[0]) && !endpointIsoUvs[0]
             return normalizeClosedProjectionWalk(boundedSurface, samples, {
                 ...workingOptions,
@@ -607,7 +654,7 @@ export class RevolutionPcurveInterpolation {
         if (state.revolutionPoles?.scale !== scale) {
             const workingSurface = RevolutionPcurveInterpolation.buildWorkingSurfaceOfRevolution(surface, scale)
             const bounded = RevolutionPcurveInterpolation.#limitToMeridian(workingSurface)
-            const poles = bounded ? DegeneratePcurveSamples.collectProjectedSurfaceSingularities(bounded, 1e-7) : []
+            const poles = DegeneratePcurveSamples.collectProjectedSurfaceSingularities(bounded ?? workingSurface, 1e-7)
             state.revolutionPoles = { scale, count: poles.length }
         }
         return state.revolutionPoles.count > 0
@@ -682,11 +729,15 @@ export class RevolutionPcurveInterpolation {
         if (curve.type === 'bspline_curve') {
             return { ...curve, controlPoints: curve.controlPoints.map((point) => point.map((value) => value * scale)) }
         }
-        return {
-            ...curve,
-            origin: curve.origin.map((value) => value * scale),
-            ...(curve.type === 'line' ? { direction: resolveTransferredLineDirection(curve, scale) } : {}),
-            ...(curve.radius !== undefined ? { radius: curve.radius * scale } : {})
+        const scaled = { ...curve, origin: curve.origin.map((value) => value * scale) }
+        if (curve.type === 'line') {
+            scaled.direction = resolveTransferredLineDirection(curve, scale)
         }
+        for (const length of ['radius', 'majorRadius', 'minorRadius', 'focalLength']) {
+            if (Number.isFinite(curve[length])) {
+                scaled[length] = curve[length] * scale
+            }
+        }
+        return scaled
     }
 }

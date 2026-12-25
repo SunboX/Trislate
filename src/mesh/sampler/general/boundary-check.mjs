@@ -1,6 +1,7 @@
 import { AnalyticGeometry } from '../../../brep/surfaces/analytic/core.mjs'
 import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
 import { Vector3 } from '../../../brep/placement/vector3-utils.mjs'
+import { isSeamWire } from '../../../brep/topology/wires/edge-curves.mjs'
 import { PlanarGeometry } from '../planar/geometry-utils.mjs'
 import { sampleTransferredPlanarWire } from '../planar/transferred-tolerances.mjs'
 import { BsplineSurfaceWire } from '../ruled-surfaces/boundaries/bspline-surface-wire.mjs'
@@ -22,15 +23,18 @@ export class ParameterLoops {
     static resolve(face, surface, chart, settings) {
         const loops = []
         for (const bound of face.bounds) {
-            // A single point bounds no area. The pole on which it lies closes the face.
             if (bound.loopType === 'vertex') {
+                // A single point bounds no area. It only shows a place of the face.
+                if (Array.isArray(bound.vertex)) {
+                    loops.push(ParameterLoops.#markPoint(bound.vertex, chart))
+                }
                 continue
             }
             if (!ParameterLoops.#isClosed(bound, settings.faceChordTolerance)) {
                 return null
             }
             const samples = ParameterLoops.#sampleWire(bound, surface, chart, settings)
-            const unrolled = samples.length >= 3 ? ParameterLoops.#unroll(samples, chart) : null
+            const unrolled = samples.length >= 3 ? ParameterLoops.unroll(samples, chart) : null
             if (!unrolled || !ParameterLoops.#followsSurface(unrolled, chart, settings.faceChordTolerance)) {
                 return null
             }
@@ -38,9 +42,21 @@ export class ParameterLoops {
             // A bound runs with the material on its left when seen against the face normal. The parameter
             // plane is seen against the surface normal.
             const materialOnLeft = (bound.sameSense !== false) === (face.sameSense !== false)
-            loops.push(materialOnLeft ? loop : ParameterLoops.reverse(loop))
+            loops.push({ ...(materialOnLeft ? loop : ParameterLoops.reverse(loop)), isSeam: isSeamWire(bound.edges) })
         }
         return loops
+    }
+
+    /**
+     * Describes a point of a face without an edge.
+     * @param {number[]} position XYZ position in document units.
+     * @param {import('./surface-chart.mjs').SurfaceChart} chart Parameter plane of the surface.
+     * @returns {import('./types.mjs').ParameterLoop} Loop with one node.
+     */
+    static #markPoint(position, chart) {
+        const uv = chart.project(position)
+        const pole = chart.poleAt(position) !== null
+        return { nodes: [{ position, uv, ...(pole ? { pole } : {}) }], turns: [0, 0], isSeam: true }
     }
 
     /**
@@ -152,7 +168,7 @@ export class ParameterLoops {
      * @param {import('./surface-chart.mjs').SurfaceChart} chart Parameter plane of the surface.
      * @returns {import('./types.mjs').ParameterLoop|null} Unrolled loop, or null when all nodes lie on a pole.
      */
-    static #unroll(samples, chart) {
+    static unroll(samples, chart) {
         const poles = samples.map(({ position }) => chart.poleAt(position))
         const start = poles.indexOf(null)
         if (start < 0) {
@@ -169,7 +185,9 @@ export class ParameterLoops {
             if (pole) {
                 // The parameter along a collapsed line is free. The wire arrives with that of its previous node.
                 if (!previous.pole) {
-                    nodes.push({ position: pole.position, uv: ParameterLoops.#onPole(previous.uv, pole), pole: true })
+                    // The corner of the wire can lie slightly beside the pole. The neighbors have this corner, so the pole takes its place.
+                    pole.position = position
+                    nodes.push({ position, uv: ParameterLoops.#onPole(previous.uv, pole, chart), pole: true })
                 }
                 continue
             }
@@ -179,7 +197,7 @@ export class ParameterLoops {
                 departure = nodes.length
                 nodes.push({
                     position: previous.position,
-                    uv: ParameterLoops.#onPole(next.uv, poles[(index + samples.length - 1) % samples.length]),
+                    uv: ParameterLoops.#onPole(next.uv, poles[(index + samples.length - 1) % samples.length], chart),
                     pole: true
                 })
             }
@@ -261,10 +279,12 @@ export class ParameterLoops {
      * Moves parameters onto a collapsed line.
      * @param {number[]} uv Parameters of a neighboring node.
      * @param {import('./types.mjs').SurfacePole} pole Collapsed line.
-     * @returns {number[]} Parameters on the line.
+     * @param {import('./surface-chart.mjs').SurfaceChart} chart Parameter plane of the surface.
+     * @returns {number[]} Parameters on the line in the period of the neighbor.
      */
-    static #onPole(uv, pole) {
-        return uv.map((value, axis) => (axis === pole.axis ? pole.value : value))
+    static #onPole(uv, pole, chart) {
+        const onPole = uv.map((value, axis) => (axis === pole.axis ? pole.value : value))
+        return chart.continueFrom(onPole, uv)
     }
 
     /**
@@ -333,8 +353,7 @@ const RELATIVE_LENGTH_TOLERANCE = 0.02
  * On a surface without a border, both parts beside a wire have the same boundary. The direction of the wires then tells which of
  * them is the face. All integrals vanish when the wires are spread evenly over the surface, as six equal holes on the axes of a
  * sphere are. The sides that a mesh shares with the wires tell the direction in this case. A wire that contains a seam tells it
- * better, because only one of both parts has this seam inside. A doubled surface has both normals everywhere, so that the direction
- * says nothing.
+ * better, because only one of both parts has this seam inside.
  */
 export class BoundaryCheck {
     #face
@@ -424,7 +443,7 @@ export class BoundaryCheck {
             return true
         }
         const chart = new SurfaceChart(this.#surface, RELATIVE_POINT_TOLERANCE * this.#deflection)
-        if (!chart.isClosed || chart.isDoubled) {
+        if (!chart.isClosed) {
             return true
         }
         const isDirected = isForward ?? this.#hasDirectionOfWires(sample)

@@ -57,7 +57,10 @@ export class PlanarWirePublication {
      * @returns {object[]} Faces retaining the rebuilt or original wires.
      */
     static publishVertexToleranceWires(faces, options = {}) {
-        faces = splitSphericalSingularEdges(faces, options)
+        const transferred = faces
+        faces = splitSphericalSingularEdges(transferred, options, () =>
+            PlanarWirePublication.#collectTransferredVertices(transferred, options)
+        )
         faces = transferPlanarDegenerateEdges(faces, options)
         const scale = options.lengthUnitScale ?? 1
         const vertices = PlanarWirePublication.#collectTransferredVertices(faces, options)
