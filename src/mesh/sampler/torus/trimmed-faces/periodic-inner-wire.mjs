@@ -155,7 +155,7 @@ function buildComposedToroidalWire(occurrences) {
     const boundaryConstraintEdges = []
     const registry = createUvNodeRegistry(PARAMETRIC_COINCIDENCE_TOLERANCE, PARAMETRIC_COINCIDENCE_TOLERANCE)
     // Mesh generation visits both pcurves of a shared seam together.
-    for (const indexes of Map.groupBy(order, (index) => occurrences[index].identity).values()) {
+    for (const indexes of LongLists.group(order, (index) => occurrences[index].identity).values()) {
         for (const index of indexes) {
             const reversed = reversedBySource.get(index)
             const nodes = bySource.get(index).map((sample) => {

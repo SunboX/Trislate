@@ -92,7 +92,7 @@ export function resolvePeriodicShellEdgeOrientations(face) {
     // is the lower one.
     const line = surface.sourceSurfaceOfRevolution?.basisCurve
     return line && Vector3.dot(line.direction, surface.zAxis) < 0
-        ? new Map(result.entries().map(([edgeId, isForward]) => [edgeId, !isForward]))
+        ? new Map(Array.from(result, ([edgeId, isForward]) => [edgeId, !isForward]))
         : result
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import { readFile } from 'node:fs/promises'
+import * as nodeModule from 'node:module'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { ReadStepFile } from '../../../src/api/step-importer.mjs'
@@ -8,6 +9,8 @@ import { restoreImportResultArrays } from '../../../src/browser/import-result-tr
 import { createVrmlFixture } from '../../helpers/vrml-fixture.mjs'
 
 const step = await readFile(new URL('../../testfiles/step-scenes/box.step', import.meta.url))
+/** The thread cuts the connection with `registerHooks()`, which came with Node.js 22. */
+const needsHooks = { skip: !('registerHooks' in nodeModule) }
 
 // Runs the worker module with the message interface of a browser worker. While the thread is offline, it cannot load the STEP
 // reader. The message `online` restores the connection, every other message is a request for the worker.
@@ -65,7 +68,7 @@ function startThread(t, { waiting = [], isOffline = false, arriving = [], surviv
     }
 }
 
-test('a thread loads the plain import worker module and returns the result of the reader', async (t) => {
+test('a thread loads the plain import worker module and returns the result of the reader', needsHooks, async (t) => {
     const expected = await ReadStepFile(step)
     assert.equal(expected.success, true)
     const thread = startThread(t)
@@ -75,17 +78,17 @@ test('a thread loads the plain import worker module and returns the result of th
     assert.deepStrictEqual(restoreImportResultArrays(answer.result), expected)
 })
 
-test('a reader that cannot be loaded raises the error of the worker', async (t) => {
+test('a reader that cannot be loaded raises the error of the worker', needsHooks, async (t) => {
     const thread = startThread(t, { isOffline: true, waiting: [{ id: 1, format: 'step', buffer: step }] })
     await assert.rejects(thread.receive(), { message: 'offline' })
 })
 
-test('the application learns about a missing reader before it sends a file', async (t) => {
+test('the application learns about a missing reader before it sends a file', needsHooks, async (t) => {
     const thread = startThread(t, { isOffline: true })
     await assert.rejects(thread.receive(), { message: 'offline' })
 })
 
-test('one error ends all waiting requests and the worker can read later files', async (t) => {
+test('one error ends all waiting requests and the worker can read later files', needsHooks, async (t) => {
     const thread = startThread(t, {
         isOffline: true,
         survivesErrors: true,
@@ -98,7 +101,7 @@ test('one error ends all waiting requests and the worker can read later files', 
     assert.deepEqual([id, result?.success], [4, true])
 })
 
-test('a file for another reader is read when the STEP reader cannot be loaded in advance', async (t) => {
+test('a file for another reader is read when the STEP reader cannot be loaded in advance', needsHooks, async (t) => {
     const thread = startThread(t, {
         isOffline: true,
         survivesErrors: true,

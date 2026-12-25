@@ -8,7 +8,7 @@ import { AnalyticPcurveProjection } from '../pcurves/projected-analytic-curve-on
 import { measureSharedParameterPcurveTolerance } from '../pcurves/shared-parameters.mjs'
 import { describeProjectionLine } from '../sampling/projected-line-samples.mjs'
 import { resolveFaceRepairSettings, MeshShapeTolerances } from '../wires/shape-tolerances.mjs'
-import { NumericOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../runtime/data-utils.mjs'
 import { MeshFaceChecker } from '../triangulation/mesh-face-checker.mjs'
 import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../sampling/edge-settings.mjs'
 import { TangentialDeflection } from '../bspline/rails/tangential-deflection.mjs'
@@ -43,9 +43,9 @@ class SphericalOwner {
      */
     constructor(face, { entries, workingSurface }) {
         this.#workingSurface = workingSurface
-        this.#entries = Map.groupBy(entries, (entry) => entry.edge)
+        this.#entries = LongLists.group(entries, (entry) => entry.edge)
         const bounds = new Map(face.bounds.flatMap((bound) => (bound.edges ?? []).map((edge) => [edge, bound])))
-        const openWires = [...Map.groupBy(entries, (entry) => bounds.get(entry.edge)).values()].filter((wire) => {
+        const openWires = [...LongLists.group(entries, (entry) => bounds.get(entry.edge)).values()].filter((wire) => {
             const winding = wire.reduce((sum, entry) => sum + entry.samples.at(-1).uv[0] - entry.samples[0].uv[0], 0)
             return Math.abs(Math.abs(winding) - 2 * Math.PI) < 0.2 * Math.PI
         })

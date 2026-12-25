@@ -15,7 +15,7 @@ Its 3D view displays STEP and WRL models of the components and reads the STEP fi
 
 ## Quick start
 
-Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package contains the plain ES modules that you find in [`src/`](src/) and the guides.
+Install [Trislate from npm](https://www.npmjs.com/package/trislate). The package contains the plain ES modules that you find in [`src/`](src/) and the guides. It runs in Node.js 20, Chrome 110, Edge 110, Firefox 115, Safari 16.4 and all later versions.
 
 ```sh
 npm install trislate

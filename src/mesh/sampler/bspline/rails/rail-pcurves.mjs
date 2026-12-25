@@ -8,7 +8,7 @@ import { buildPlanarBsplinePcurve } from '../../../../brep/planar/geometry/pcurv
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { CurveGeometry } from '../../../../brep/surfaces/analytic/vector-utils.mjs'
 import { StepGeometryScope } from '../../../../brep/surfaces/analytic/descriptors/step-geometry-descriptor-scope.mjs'
-import { NumberRows } from '../../../../runtime/data-utils.mjs'
+import { NumberRows, LongLists } from '../../../../runtime/data-utils.mjs'
 import { AnalyticGeometry } from '../../../../brep/surfaces/analytic/core.mjs'
 import { resolveCylinderPcurveDomain } from '../../cylinder/wire-pcurve-context.mjs'
 import { WorkingUv } from '../../geometry/working-point.mjs'
@@ -217,7 +217,7 @@ export class StoredPcurveOwner {
         }
         let edgesById = StoredPcurveOwner.#edgesByBounds.get(bounds)
         if (!edgesById) {
-            edgesById = Map.groupBy(
+            edgesById = LongLists.group(
                 bounds.flatMap((edges) => edges ?? []),
                 (candidate) => candidate?.id
             )

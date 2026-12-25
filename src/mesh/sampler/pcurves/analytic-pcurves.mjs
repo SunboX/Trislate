@@ -12,6 +12,7 @@ import { resolveFaceRepairSettings, orderMeshingPcurveOwners } from '../wires/sh
 import { BsplineCurve } from '../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { hasBoundedSpeedRatio } from '../../../brep/surfaces/bspline/curves/curve-cache-evaluation.mjs'
 import { WorkingUv } from '../geometry/working-point.mjs'
+import { LongLists } from '../../../runtime/data-utils.mjs'
 import { StraightPcurve } from '../bspline/projected-pcurves/straight-pcurve.mjs'
 import { AnalyticPcurveProjection } from './projected-analytic-curve-on-bspline-surface.mjs'
 import { CurveGeometry } from '../../../brep/surfaces/analytic/vector-utils.mjs'
@@ -738,7 +739,7 @@ export function resolveOwnerPcurveTolerance(edge, surface, options) {
     }
     if (!contexts.has(key)) {
         const context = TorusFacePcurveContext.buildFacePcurveContext(face, surface, { ...options, workingUnitScale: scale })
-        contexts.set(key, { context, entries: Map.groupBy(context?.entries ?? [], (entry) => entry.edge) })
+        contexts.set(key, { context, entries: LongLists.group(context?.entries ?? [], (entry) => entry.edge) })
     }
     const { context, entries } = contexts.get(key)
     const entry = entries.get(edge)?.[0]

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import * as nodeModule from 'node:module'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { loadReader, resolveFormat } from '../../../src/api/load-reader.mjs'
 import * as importer from '../../../src/index.mjs'
 
 const sourceRoot = new URL('../../../src/', import.meta.url).href
+/** Module requests are watched with `registerHooks()`, which came with Node.js 22. */
+const needsHooks = { skip: !('registerHooks' in nodeModule) }
 
 /**
  * Lists the library modules that a fresh process evaluates.
@@ -61,7 +64,7 @@ test('unsupported formats have no reader', async () => {
     }
 })
 
-test('a VRML import loads neither the geometry kernel nor the mesher', async () => {
+test('a VRML import loads neither the geometry kernel nor the mesher', needsHooks, async () => {
     const [vrml, step] = await Promise.all(
         ['vrml', 'step'].map((format) =>
             listLoadedModules(`const { loadReader } = await load('api/load-reader.mjs')
@@ -73,7 +76,7 @@ test('a VRML import loads neither the geometry kernel nor the mesher', async () 
     assert.ok(selectSolidModules(step).length > 0)
 })
 
-test('a loaded reader is kept and a failed import can be repeated', async () => {
+test('a loaded reader is kept and a failed import can be repeated', needsHooks, async () => {
     const script = `import { registerHooks } from 'node:module'
         let imports = 0
         registerHooks({ resolve: (specifier, context, next) => {
@@ -93,7 +96,7 @@ test('a loaded reader is kept and a failed import can be repeated', async () => 
     assert.deepEqual(JSON.parse(stdout), { failure: 'offline', imports: 2, same: true, name: 'ReadVrmlFile' })
 })
 
-test('the import worker loads the solid reader ahead unless a waiting file needs another one', async () => {
+test('the import worker loads the solid reader ahead unless a waiting file needs another one', needsHooks, async () => {
     const start = `globalThis.self = {
             addEventListener: (type, listener) => {
                 globalThis.send = listener

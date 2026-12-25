@@ -4,6 +4,9 @@
     "description": "Import STEP, VRML, IGES solids and ASCII BREP assemblies as indexed triangle meshes in Node.js and the browser. Pure JavaScript, zero runtime dependencies.",
     "license": "GPL-3.0-or-later",
     "main": "./src/index.mjs",
+    "engines": {
+        "node": ">=20"
+    },
     "files": [
         "src/",
         "tools/generate-fitting-tables.mjs",

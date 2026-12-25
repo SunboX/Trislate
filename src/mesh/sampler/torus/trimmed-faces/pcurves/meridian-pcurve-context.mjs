@@ -31,7 +31,7 @@ export class TorusMeridianPcurveContext {
                 const vertices = edge.curveMatchesEdgeOrientation === false ? [edge.end, edge.start] : [edge.start, edge.end]
                 return domain.map((parameter, index) => ({ sourceId: sourceEdge.id, parameter, vertex: vertices[index] }))
             })
-            return Map.groupBy(ends, ({ sourceId }) => sourceId)
+            return LongLists.group(ends, ({ sourceId }) => sourceId)
         })
         return endsByEdge.get(edgeId) ?? []
     }

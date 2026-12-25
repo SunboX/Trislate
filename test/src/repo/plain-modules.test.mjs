@@ -1,14 +1,30 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 /** Tools that turn modules into other JavaScript. The importer runs as it is written. */
 const COMPILERS = /esbuild|rollup|webpack|parcel|vite|babel|swc|terser|uglify|typescript|rspack|rolldown|closure-compiler|\btsc\b/i
+
+/** Reads the models that follow the entry module as arguments, and prints the number of triangles of each. */
+const TRIANGLE_COUNTER = `
+import { readFile } from 'node:fs/promises'
+const [, entry, ...files] = process.argv
+const { ReadStepFile, ReadVrmlFile } = await import(entry)
+const counts = []
+for (const file of files) {
+    const read = file.endsWith('.wrl') ? ReadVrmlFile : ReadStepFile
+    const { success, meshes } = await read(new Uint8Array(await readFile(file)), null)
+    counts.push(success ? meshes.reduce((sum, mesh) => sum + mesh.index.array.length / 3, 0) : 'failed')
+}
+console.log(JSON.stringify(counts))
+`
 
 /**
  * Reads the module specifiers of static imports, re-exports and dynamic imports with a literal path.
@@ -52,4 +68,21 @@ test('browsers can resolve every module of the importer without a build', async 
             assert.ok(existsSync(target), `${name} imports the missing ${specifier}`)
         }
     }
+})
+
+test('the importer reads all models without functions that Node.js 20 does not have', async () => {
+    const folder = path.join(root, 'test/testfiles')
+    const names = (await readdir(folder, { recursive: true })).filter((name) => /\.(?:step|wrl)$/.test(name))
+    assert.ok(names.length > 50)
+    const models = names.map((name) => path.join(folder, name))
+    const entry = new URL('../../../src/index.mjs', import.meta.url).href
+    const oldest = new URL('../helpers/oldest-runtime.mjs', import.meta.url).href
+    const [counts, expected] = await Promise.all(
+        [['--import', oldest], []].map(async (options) => {
+            const settings = [...options, '--input-type=module', '--eval', TRIANGLE_COUNTER, entry, ...models]
+            return JSON.parse((await promisify(execFile)(process.execPath, settings)).stdout)
+        })
+    )
+    assert.deepEqual(counts, expected)
+    assert.ok(!expected.includes('failed'))
 })

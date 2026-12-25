@@ -144,12 +144,12 @@ export class GeneralFaceMesher {
         for (const node of corners) {
             vertexByNode[node] = 0
         }
-        const used = nodes
-            .keys()
-            .filter((node) => vertexByNode[node] === 0)
-            .toArray()
-        for (const [vertex, node] of used.entries()) {
-            vertexByNode[node] = vertex
+        const used = []
+        for (let node = 0; node < nodes.length; node += 1) {
+            if (vertexByNode[node] === 0) {
+                vertexByNode[node] = used.length
+                used.push(node)
+            }
         }
         if (!sameSense) {
             // The other direction exchanges the last two corners.

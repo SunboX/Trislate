@@ -24,7 +24,7 @@ import { LengthUnitUtils } from '../../settings/length-unit-utils.mjs'
 import { resolveToroidalCircleOwnerCuts } from '../torus/trimmed-faces/periodic-latitude-band.mjs'
 import { buildPeriodicBsplineChains, listFreeformCircleCuts, resolvePeriodicLineCutParameters } from './seam-cuts.mjs'
 import { hasCallbackSetting } from '../sampling/edge-settings.mjs'
-import { NumericOrder, PeriodicOrder } from '../../../runtime/data-utils.mjs'
+import { NumericOrder, PeriodicOrder, LongLists } from '../../../runtime/data-utils.mjs'
 
 /** Resolves the retained anchors and sampled edges of a repaired periodic seam. */
 export class PeriodicSeam {
@@ -425,7 +425,7 @@ export class PeriodicSeam {
         // Every edge of a long wire asks for its own pcurves.
         let occurrencesByEdge = PeriodicSeam.#occurrencesByEdge.get(wire.occurrences)
         if (!occurrencesByEdge) {
-            occurrencesByEdge = Map.groupBy(wire.occurrences, (occurrence) => occurrence.sourceEdgeId)
+            occurrencesByEdge = LongLists.group(wire.occurrences, (occurrence) => occurrence.sourceEdgeId)
             PeriodicSeam.#occurrencesByEdge.set(wire.occurrences, occurrencesByEdge)
         }
         return (occurrencesByEdge.get(edgeId) ?? [])

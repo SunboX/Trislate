@@ -17,7 +17,8 @@ import { ReadFile } from 'trislate'
 ```
 
 The importer needs no WebAssembly binaries or network services. The same bytes and reader options
-work in Node.js and the browser.
+work in Node.js and the browser. Trislate runs in Node.js 20, Chrome 110, Edge 110, Firefox 115, Safari 16.4
+and all later versions.
 
 To try the examples without your own CAD file, download [gear.step](../test/testfiles/step-scenes/gear.step)
 or [hexagonal-prism.wrl](../test/testfiles/vrml-scenes/hexagonal-prism.wrl) from the source repository.

@@ -70,6 +70,27 @@ export class LongLists {
         }
         return result
     }
+
+    /**
+     * Sorts the values into groups, like `Map.groupBy`. Node.js 20 and the browsers of 2023 do not have that function.
+     * @template K, T
+     * @param {Iterable<T>} values Values in their order.
+     * @param {(value: T) => K} readKey Reads the key of a value, once for each of them.
+     * @returns {Map<K, T[]>} Values of every key in their order. The keys follow the order of their first values.
+     */
+    static group(values, readKey) {
+        const groups = new Map()
+        for (const value of values) {
+            const key = readKey(value)
+            const group = groups.get(key)
+            if (group) {
+                group.push(value)
+            } else {
+                groups.set(key, [value])
+            }
+        }
+        return groups
+    }
 }
 
 // Numeric words are emitted in a fixed byte order; the scratch never retains caller data.

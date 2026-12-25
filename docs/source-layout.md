@@ -13,6 +13,11 @@ The npm package omits the test corpus, test runner and benchmark tools. There is
 build. A change in `src/` takes effect on the next import. The [module test](../test/src/repo/plain-modules.test.mjs)
 checks that browsers can resolve every import and that no compiler enters the package.
 
+The modules run as they are, so they may only use what the [supported versions](importing.md#install) provide.
+`node test/run-tests.mjs` therefore takes away the functions that came later, such as `Map.groupBy()`, before a test
+file starts. [`oldest-runtime.mjs`](../test/src/helpers/oldest-runtime.mjs) lists them. A newer syntax does not show up this way.
+Before a release, also run `node test/run-tests.mjs standalone` with Node.js 20 itself.
+
 For a quick check in a fresh clone, run the packaging, STEP recovery and VRML scene tests.
 These checks use only the files in the repository.
 

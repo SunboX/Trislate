@@ -85,7 +85,7 @@ function wire(corners) {
 function transferFace(points, loops, edgeCurves = []) {
     const { bytes } = createPlanarWireFixture(points, loops, { edgeCurves, lengthUncertainty: settings.modelPrecision })
     const document = StepEntityLinker.link(parseStep(new TextDecoder().decode(bytes)))
-    const shape = document.entities.values().find((entity) => entity.name === 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION')
+    const shape = [...document.entities.values()].find((entity) => entity.name === 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION')
     return PlanarTopology.build(document, shape, { fixPlanarIntersections: false }).faces[0]
 }
 

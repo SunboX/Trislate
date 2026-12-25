@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const testRoot = path.join(repoRoot, 'test')
 const sourceRoot = path.join(repoRoot, 'src')
 const referenceBuildModule = path.join(repoRoot, 'tools/lib/reference-build.mjs')
+const oldestRuntimeModule = pathToFileURL(path.join(testRoot, 'src/helpers/oldest-runtime.mjs')).href
 
 /**
  * Recursively collects test files under a directory in stable lexical order.
@@ -90,7 +91,8 @@ function main(suite) {
         throw new Error('CAD_TEST_CONCURRENCY must be a positive integer')
     }
     const runnerOptions = concurrency === undefined ? [] : [`--test-concurrency=${concurrency}`]
-    execFileSync(process.execPath, ['--test', ...runnerOptions, ...files], {
+    // Every test process gets the functions of the oldest supported Node.js version only.
+    execFileSync(process.execPath, ['--import', oldestRuntimeModule, '--test', ...runnerOptions, ...files], {
         cwd: repoRoot,
         stdio: 'inherit'
     })

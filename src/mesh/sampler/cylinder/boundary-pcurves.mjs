@@ -642,7 +642,7 @@ export function resolveCylinderWirePcurveBoundingUvs(bound, surface, options = {
                   ...settings,
                   samplePolygons: false
               })?.entries
-        return entries && Map.groupBy(entries, (entry) => entry.edge)
+        return entries && LongLists.group(entries, (entry) => entry.edge)
     })
     const entries = curves && [...new Set(bound.edges)].flatMap((edge) => curves.get(edge) ?? [])
     if (entries) {

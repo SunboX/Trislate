@@ -14,7 +14,7 @@ import { EdgeSamplingSettings, resolveEdgeEndpointDeflectionSettings } from '../
 import { BsplineCurve } from '../../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { WorkingPoint } from '../../../geometry/working-point.mjs'
 import { PeriodicOwnerWalk, PeriodicReplacementRange } from '../../../periodic/seam-edge-sampling.mjs'
-import { NumericOrder } from '../../../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../../../runtime/data-utils.mjs'
 import { AffineTransform } from '../../../../../brep/placement/transforms.mjs'
 import { SphericalTriangles } from '../triangles.mjs'
 import { BsplineRangeScale } from '../../../bspline/refinement/range-scale.mjs'
@@ -920,7 +920,7 @@ export class SphericalCircleOwnerCuts {
         const endpoints = wire.working.map((chain) => chain[0].projectedUvEvaluator.evaluateRaw(chain.at(-1).parameter)[0])
         const entries = wire.chains.map((chain, index) => ({ edge: wire.face.bounds[0].edges[index], chain }))
         return {
-            chainsByEdge: Map.groupBy(entries, ({ edge }) => edge.id),
+            chainsByEdge: LongLists.group(entries, ({ edge }) => edge.id),
             seamRange: SphericalPoleSeam.resolveWirePoleSeamRange(endpoints),
             pole: (Math.sign(winding) * Math.PI) / 2
         }

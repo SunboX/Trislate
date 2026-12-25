@@ -19,7 +19,7 @@ import { projectedLineSquareTolerance } from '../../../bspline/projected-pcurves
 import { transferParametricEdge, transferCurveGeometry } from '../../../../../brep/transfer/parametric-edge-transfer.mjs'
 import { evaluateProjectionCurveEndpoints } from '../../../bspline/rails/rail-pcurves.mjs'
 import { describeProjectionLine } from '../../../sampling/projected-line-samples.mjs'
-import { NumericOrder } from '../../../../../runtime/data-utils.mjs'
+import { NumericOrder, LongLists } from '../../../../../runtime/data-utils.mjs'
 
 /** Retains the bounds of detached projected B-splines while a private torus is being healed. */
 export class TorusSplineBounds {
@@ -714,7 +714,7 @@ export class TorusFacePcurveContext {
             chain.circleRange = range
             chains.push(chain)
         }
-        const chainsByEdge = Map.groupBy(chains, (chain) => chain.edge)
+        const chainsByEdge = LongLists.group(chains, (chain) => chain.edge)
         return chains.length ? (bound.edges ?? []).map((edge) => chainsByEdge.get(edge)[0]) : null
     }
 

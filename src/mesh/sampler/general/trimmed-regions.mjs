@@ -163,7 +163,12 @@ export class TrimmedRegions {
          * @returns {boolean} Whether the other ends of both sides are at the same place as well.
          */
         const runsBack = (start, to) => this.#chart.isRepetition(nodes[(start + 1) % nodes.length], nodes.at(to - 1))
-        return this.#chart.listRepetitions(nodes).some(([first, second]) => runsBack(first, second) || runsBack(second, first))
+        for (const [first, second] of this.#chart.listRepetitions(nodes)) {
+            if (runsBack(first, second) || runsBack(second, first)) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
