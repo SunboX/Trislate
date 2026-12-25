@@ -113,7 +113,12 @@ Two faces that meet at an edge need the same points on it, or a gap opens betwee
 it crosses, and only one of the two faces may know this cut. The sampler therefore collects the
 [cuts of all faces on an edge](../src/mesh/sampler/periodic/seam-cuts.mjs) and gives each face the points of the same parts. It visits the faces
 in the order of the file. The first one that divides an edge creates the vertex, and all others keep it together with its parameter, although their
-own curves can meet the edge a rounding error beside it.
+own curves can meet the edge a rounding error beside it. An arc first gets the points that its own curve needs. After that, the
+[surfaces beside it](../src/mesh/sampler/pcurves/owner-pcurves.mjs) add theirs, in the same order for each of the faces.
+
+The ring at the end of a tube starts and ends at the same point, but on a closed surface its parameters lie one whole turn apart. The
+[repair of gaps](../src/mesh/sampler/pcurves/wire-healing.mjs) leaves such a turn alone, because the next step joins its ends with a seam. The
+[note on tubes](plans/2026-12-25-tubes-without-a-seam-1.3.3.md) shows what happened to thin tubes without this rule.
 
 A STEP file can write the same surface in several ways. A line that turns around an axis or moves along a path forms a plane, a cone or a
 cylinder, and [the importer describes it as such](../src/brep/surfaces/analytic/core.mjs). The descriptor keeps the original surface, because the

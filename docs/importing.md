@@ -363,6 +363,8 @@ including on narrow screens. It releases the previous model's geometries and mat
 Set `params.linearUnit` to `millimeter` (the default), `centimeter`, `meter`, `inch` or `foot`.
 STEP and IGES convert the declared file units to the requested unit. VRML starts in meters.
 BREP has no unit declaration, so coordinates and absolute tolerances stay in the model's own units.
+The importer calculates in the requested unit. In meters, parts of about 1 mm can lose small faces, so
+import them in millimeters and scale the scene instead.
 
 For STEP, IGES and BREP, linear deflection controls the distance tolerance when approximating curves
 and surfaces. Angular deflection limits the change in direction during sampling. Smaller values

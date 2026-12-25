@@ -17,17 +17,14 @@ import { BsplineSurfaceWire, sampleLineCurveOnSurfaceEdgePoints } from './bsplin
 import { PlanarGeometry } from '../../planar/geometry-utils.mjs'
 import { sampleTransferredPlanarWire } from '../../planar/transferred-tolerances.mjs'
 import { StepMeshingScope } from '../../../../brep/transfer/step-meshing-scope.mjs'
-import { StraightPcurve } from '../../bspline/projected-pcurves/straight-pcurve.mjs'
 import { CircularOwnerSplits, refineEllipseEdgeSamplesByOwnerSurfaces } from '../../pcurves/owner-pcurves.mjs'
 import { DegenerateMeshingEdge } from '../../wires/shape-tolerances.mjs'
 import { TransferredEdgeRange } from '../../../../brep/transfer/edge-ranges.mjs'
 import { CircleSampleParameters } from '../../sampling/edge-sample-parameters.mjs'
 import { BsplineCurve } from '../../../../brep/surfaces/bspline/curves/curve-and-descriptors.mjs'
 import { TangentialDeflection } from '../../bspline/rails/tangential-deflection.mjs'
-import { AnalyticPcurveProjection } from '../../pcurves/projected-analytic-curve-on-bspline-surface.mjs'
 import { CircularRailSampling } from '../../bands/circular-rail-parameters.mjs'
 import { findClosestBsplineParameter } from '../../bspline/segment-sampling.mjs'
-import { LongLists } from '../../../../runtime/data-utils.mjs'
 
 /** Samples ordered ruled boundary loops and their initial edge points. */
 export class RuledBoundarySampling {
@@ -432,7 +429,7 @@ export class RuledEdgeSampling {
         if (circle?.type !== 'circle') {
             return []
         }
-        const initial = RuledEdgeSampling.#sampleCircle(edge, circle, surface, settings, edgeWalk)
+        const initial = RuledEdgeSampling.#sampleCircle(edge, circle, settings, edgeWalk)
         const closed = PlanarGeometry.pointsEqual(edge.start, edge.end)
         const privateCircle = StepMeshingScope.getUnobservedGeometryState(circle) !== null && !hasCallbackSetting(settings)
         // Deflection calculation measures the endpoint gaps once before
@@ -550,7 +547,7 @@ export class RuledEdgeSampling {
             if (circle?.type !== 'circle') {
                 return []
             }
-            return RuledEdgeSampling.#sampleCircle(edge, circle, surface, settings, edgeWalk).points
+            return RuledEdgeSampling.#sampleCircle(edge, circle, settings, edgeWalk).points
         }
 
         if (edge.curveType === 'HYPERBOLA' || edge.curveType === 'PARABOLA') {
@@ -565,15 +562,16 @@ export class RuledEdgeSampling {
 
     /**
      * Samples an ordinary curve sampling circular interval or its topology repair replacements.
+     * The points follow the 3D curve alone. Afterwards, `CircularOwnerSplits` adds the points that the surfaces beside the edge need. It
+     * visits them in the same order for every face, because a surface that comes first can need other points than one that comes later.
      * @param {object} edge Circular edge occurrence.
      * @param {object} circle Source circle descriptor.
-     * @param {object|null} surface Supporting surface.
      * @param {object} settings Meshing parameters.
      * @param {{settings: object, owners: {preparedOwners: WeakMap}}|null} edgeWalk Optional prepared wire walk.
      * @returns {{points: number[][], baseSettings: object, edgeSettings: object, transferred: boolean}} Polygon,
      *     initial and endpoint-adjusted settings, and whether every station already owns its working XYZ.
      */
-    static #sampleCircle(edge, circle, surface, settings, edgeWalk) {
+    static #sampleCircle(edge, circle, settings, edgeWalk) {
         const baseSettings = edgeWalk?.settings ?? EdgeSamplingSettings.resolveEdgeGateMeshingSettings(settings)
         const range = CircularRailSampling.resolveTransferredEdgeRange(edge, circle, baseSettings)
         const sweep = Number.isFinite(edge.trimmedSweep) ? edge.trimmedSweep : range.sweep
@@ -615,250 +613,16 @@ export class RuledEdgeSampling {
             Number.isFinite(edge.trimmedSweep) ? range.startParameter + sweep : range.endParameter,
             samplingScale
         )
-        const bsplineOwner = RuledEdgeSampling.#resolveCirclePcurveSplitBsplineOwner(edge, surface, edgeSettings)
-        if (!bsplineOwner) {
-            // Curve sampling already produced point evaluation and its working-unit position at every station;
-            // Edge discretization substituted the physical endpoints in sampleCircleWithCount.
-            return {
-                points:
-                    samplingScale === (Number(settings.lengthUnitScale) || 1)
-                        ? points
-                        : retainTransferredCircularPolygon(edge, points, settings),
-                baseSettings,
-                edgeSettings,
-                transferred: true
-            }
-        }
-        const closed = PlanarGeometry.pointsEqual(edge.start, edge.end)
-        const refined = RuledEdgeSampling.#splitBsplineSurfaceCircleByPcurveDeflection(
-            edge, circle, surface, edgeSettings, closed ? points.slice(0, -1) : points, closed, bsplineOwner
-        )
+        // Curve sampling already produced point evaluation and its working-unit position at every station;
+        // Edge discretization substituted the physical endpoints in sampleCircleWithCount.
         return {
-            points: retainTransferredCircularPolygon(edge, closed ? [...refined, points.at(-1)] : refined, settings),
+            points:
+                samplingScale === (Number(settings.lengthUnitScale) || 1)
+                    ? points
+                    : retainTransferredCircularPolygon(edge, points, settings),
             baseSettings,
             edgeSettings,
             transferred: true
         }
-    }
-
-    /**
-     * Splits circular edge segments whose B-spline-surface pcurve midpoint exceeds the 2D deflection gate.
-     *
-     * Curve tessellator first samples the 3D curve and then, for non-planar faces,
-     * recursively checks each pcurve segment by evaluating the surface at the UV midpoint. When that
-     * midpoint falls outside the precise edge deflection from the 3D chord, the mesher inserts the curve
-     * midpoint. Replaying the same generic gate preserves boundary node counts on trimmed NURBS
-     * faces without using fixture-specific coordinates.
-     *
-     * @param {object} edge Edge descriptor.
-     * @param {object} circle Analytic circle descriptor.
-     * @param {object|null} surface Hosting surface descriptor.
-     * @param {{linearDeflection?: number, minimumCurveLength?: number}|null} settings Meshing settings.
-     * @param {number[][]} points Initial sampled circle points.
-     * @param {boolean} closed Whether the sampled circle is closed.
-     * @param {{edge: object, surface: object}} bsplineOwner Incident B-spline surface and its oriented edge occurrence.
-     * @returns {number[][]} Split point sequence.
-     * @private
-     */
-    static #splitBsplineSurfaceCircleByPcurveDeflection(edge, circle, surface, settings, points, closed, bsplineOwner) {
-        if (closed) {
-            return RuledEdgeSampling.#splitClosedBsplineSurfaceCircleByPcurveDeflection(
-                bsplineOwner.edge,
-                circle,
-                bsplineOwner.surface,
-                settings,
-                points
-            )
-        }
-
-        if (surface?.type !== 'bspline_surface') {
-            return points
-        }
-
-        // Segment subdivision evaluates the retained 2D curve at
-        // the original edge parameters. Independent inverse projection can select a
-        // different surface branch near a singularity and invent extra subdivisions.
-        const projectedSamples = AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(edge, surface, settings, points, {
-            endpointProjectionSeeds: BsplineRailSampling.resolveStoredPcurveProjectionEndpointSeeds(edge, settings, surface),
-            reverseProjectionWalk: BsplineRailSampling.shouldReverseStoredPcurveProjectionWalk(edge, settings, surface)
-        })
-        const pcurve = projectedSamples[0]?.pcurve
-        if (!pcurve) {
-            return points
-        }
-        const parameters = projectedSamples.map((sample) => sample.parameter)
-        const splitParameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(parameters, circle, surface, settings, {
-            evaluation: {
-                /**
-                 * Evaluates UV.
-                 * @param {number} parameter Parameter on the input curve, in its own parameterization.
-                 * @returns {number[]} Evaluated [u, v] coordinates on the owning support.
-                 */
-                evaluateUv: (parameter) =>
-                    pcurve.type === 'line'
-                        ? StraightPcurve.evaluateSurfaceCurve(pcurve, parameter)
-                        : BsplineCurve.evaluatePoint(pcurve, parameter).slice(0, 2)
-            }
-        })
-        const retainedPoints = new Map(points.map((point, index) => [parameters[index], point]))
-        return splitParameters.map(
-            (parameter) =>
-                retainedPoints.get(parameter) ?? CircleSampleParameters.retainParameter(AnalyticGeometry.evaluateCirclePoint(circle, parameter), circle, parameter)
-        )
-    }
-
-    /**
-     * Resolves the B-spline owner whose pcurve can add nodes to a shared circular edge polygon.
-     *
-     * The mesher stores one 3D polygon per topological edge and lets every owning face's pcurve midpoint
-     * checks refine it. An analytic neighbor must therefore consume insertions introduced by a
-     * B-spline owner even though evaluating the same circle on the analytic surface would not request
-     * those nodes itself.
-     *
-     * @param {object} edge Circular edge occurrence.
-     * @param {object|null} surface Current owner surface.
-     * @param {{edgeOwnerSamplingInputs?: Map<number, object[]>}} settings Meshing settings.
-     * @returns {{edge: object, surface: object}|null} B-spline owner input, or `null`.
-     * @private
-     */
-    static #resolveCirclePcurveSplitBsplineOwner(edge, surface, settings) {
-        if (surface?.type === 'bspline_surface') {
-            return { edge, surface }
-        }
-
-        for (const owner of settings?.edgeOwnerSamplingInputs?.get(edge?.id) ?? []) {
-            if (owner?.surface?.type === 'bspline_surface' && owner?.edge) {
-                return { edge: owner.edge, surface: owner.surface }
-            }
-        }
-        return null
-    }
-
-    /**
-     * Splits a closed circle through its generated continuous B-spline-surface pcurve.
-     *
-     * Projecting the two endpoints of the segment that crosses a periodic UV cut independently makes
-     * their arithmetic midpoint land on the opposite side of the surface. The mesher avoids that because
-     * curve projection onto a surface stores one continuous cubic pcurve for the entire closed
-     * edge before curve tessellator performs its midpoint checks.
-     *
-     * @param {object} edge Closed circular edge descriptor.
-     * @param {object} circle Circle descriptor.
-     * @param {object} surface Hosting B-spline surface descriptor.
-     * @param {{linearDeflection?: number}} settings Meshing settings.
-     * @param {number[][]} points Initial closed-circle polygon without a duplicate endpoint.
-     * @returns {number[][]} Pcurve-refined polygon without a duplicate endpoint.
-     * @private
-     */
-    static #splitClosedBsplineSurfaceCircleByPcurveDeflection(edge, circle, surface, settings, points) {
-        const closedPositions = [...points, edge.start]
-        const projectedSamples = AnalyticPcurveProjection.sampleAnalyticCurveOnBsplineSurfaceEdgeSamples(edge, surface, settings, closedPositions)
-        const pcurve = projectedSamples.find((sample) => sample?.pcurve)?.pcurve
-        const pcurveDomain = pcurve?.domain ?? [0, Math.PI * 2]
-        const parameterStep = (pcurveDomain[1] - pcurveDomain[0]) / points.length
-        const parameters = [pcurveDomain[0]]
-        let parameter = pcurveDomain[0]
-        for (let index = 1; index < points.length; index += 1) {
-            // Curve sampling advances its retained parameter accumulator by the fixed step. Recomputing each
-            // point as `start + index * step` changes later midpoint gates by a few ULPs.
-            parameter += parameterStep
-            parameters.push(parameter)
-        }
-        parameters.push(pcurveDomain[1])
-        if (!pcurve || parameters.length !== closedPositions.length) {
-            return points
-        }
-
-        const healedPcurve = RuledEdgeSampling.#shiftClosedProjectedPcurveIntoPeriodicRange(pcurve, surface)
-        const tracesClosedBsplineCircle = String(globalThis.process?.env?.TRACE_CAD_CIRCLE_EDGE_IDS ?? '')
-            .split(',')
-            .map((value) => Number.parseInt(value, 10))
-            .includes(Number(edge?.id))
-        const splitParameters = TangentialDeflection.splitCurveOnSurfaceParametersByDeflection2d(parameters, circle, surface, settings, {
-            evaluation: {
-                /**
-                 * Evaluates UV.
-                 * @param {number} parameter Parameter on the input curve, in its own parameterization.
-                 * @returns {number[]} Evaluated [u, v] coordinates on the owning support.
-                 */
-                evaluateUv: (parameter) => BsplineCurve.evaluatePoint(healedPcurve, parameter).slice(0, 2)
-            },
-            ...(tracesClosedBsplineCircle
-                ? {
-                      /**
-                       * Computes on segment evaluation for edge point sampling.
-                       * @param {object} trace Evaluated curve segment.
-                       * @returns {void} Writes the segment to the console.
-                       */
-                      onSegmentEvaluation: (trace) => {
-                          console.error(
-                              'TRACE_CLOSED_BSPLINE_CIRCLE_GATE',
-                              JSON.stringify({
-                                  edgeId: edge.id,
-                                  uPeriodic: surface.uPeriodic,
-                                  uClosed: surface.uClosed,
-                                  vPeriodic: surface.vPeriodic,
-                                  vClosed: surface.vClosed,
-                                  uDomain: surface.uDomain,
-                                  vDomain: surface.vDomain,
-                                  ...trace
-                              })
-                          )
-                      }
-                  }
-                : {})
-        })
-        if (tracesClosedBsplineCircle) {
-            console.error('TRACE_CLOSED_BSPLINE_CIRCLE_SPLIT', JSON.stringify({ edgeId: edge.id, parameters, splitParameters }))
-        }
-        if (splitParameters.length <= parameters.length) {
-            return points
-        }
-
-        return splitParameters.slice(0, -1).map((parameter, index) => {
-            if (index === 0) {
-                return CircleSampleParameters.retainParameter(edge.start, circle, parameter)
-            }
-            return CircleSampleParameters.retainParameter(AnalyticGeometry.evaluateCirclePoint(circle, parameter), circle, parameter)
-        })
-    }
-
-    /**
-     * Places a continuous closed-edge pcurve on the non-negative periodic branch retained by healing.
-     *
-     * missing seam repair translates a winding pcurve by whole surface periods until the
-     * healed classifier wire occupies one continuous range beside the principal surface domain. The
-     * translation is geometrically neutral, but retaining its floating-point operation order matters
-     * to the subsequent midpoint-deflection test at the periodic boundary.
-     *
-     * @param {object} pcurve Continuous projected B-spline pcurve.
-     * @param {object} surface Hosting periodic B-spline surface.
-     * @returns {object} Pcurve translated by integral surface periods where necessary.
-     * @private
-     */
-    static #shiftClosedProjectedPcurveIntoPeriodicRange(pcurve, surface) {
-        const controlPoints = pcurve?.controlPoints?.map((point) => point.slice()) ?? []
-        if (controlPoints.length === 0) {
-            return pcurve
-        }
-
-        for (let axis = 0; axis < 2; axis += 1) {
-            const periodic =
-                axis === 0 ? surface?.uPeriodic === true || surface?.uClosed === true : surface?.vPeriodic === true || surface?.vClosed === true
-            const domain = axis === 0 ? surface?.uDomain : surface?.vDomain
-            const period = Number(domain?.[1]) - Number(domain?.[0])
-            if (!periodic || !Number.isFinite(period) || period <= 1e-12) {
-                continue
-            }
-
-            let minimum = LongLists.minimum(controlPoints.map((point) => Number(point?.[axis])).filter(Number.isFinite))
-            while (minimum < Number(domain[0]) - period * 1e-12) {
-                for (const point of controlPoints) {
-                    point[axis] += period
-                }
-                minimum += period
-            }
-        }
-        return { ...pcurve, controlPoints }
     }
 }

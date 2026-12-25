@@ -59,6 +59,7 @@ node --test test/src/mesh/many-holes-preparation.test.mjs test/src/brep/long-wir
 
 The tests for [shared rings](../test/src/mesh/shared-rings.test.mjs) and [neighboring surfaces](../test/src/mesh/neighboring-surfaces.test.mjs)
 join two generated faces at a ring of circles or spline curves. The ring crosses the cuts of both surfaces, and no gap may be left between them.
+[Tubes](../test/src/mesh/closed-surface-rings.test.mjs) end in a ring at which several faces begin, in files with different units and accuracies.
 Whole solids must be closed and have the right area and volume in every notation that a file allows. The tests write
 [turned solids](../test/src/mesh/turned-solids.test.mjs), [drilled blocks](../test/src/mesh/drilled-blocks.test.mjs),
 [columns with an elliptic outline](../test/src/mesh/extruded-ellipse-walls.test.mjs), [columns with arcs](../test/src/mesh/extruded-arcs.test.mjs)

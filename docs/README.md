@@ -43,5 +43,6 @@ Its 3D view shows circuit boards with STEP and WRL models of the components and 
 - [Build and test a checkout](source-layout.md#development), explore the [source layout](source-layout.md#javascript-importer) and regenerate the [test scenes](../test/testfiles/README.md).
 - Profile imports in [Node.js](performance-tooling.md#node-measurements) or [Chrome](browser-benchmarking.md#chrome-profile).
 - Review the [numerical methods and notices](numerical-compatibility.md) and [test coverage by feature](plans/2026-12-21-generated-test-coverage.md#what-to-check).
-- Browse the [dated plans](plans/) for design decisions, including [how edge sampling terminates on damaged curves](plans/2026-12-22-edge-sampling-termination.md) and
-  [how the tips of turned faces are drawn](plans/2026-12-25-tips-of-turned-faces-1.3.3.md).
+- Browse the [dated plans](plans/) for design decisions, including [how edge sampling terminates on damaged curves](plans/2026-12-22-edge-sampling-termination.md),
+  [how the tips of turned faces are drawn](plans/2026-12-25-tips-of-turned-faces-1.3.3.md) and
+  [how tubes without a seam are closed](plans/2026-12-25-tubes-without-a-seam-1.3.3.md).

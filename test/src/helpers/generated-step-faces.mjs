@@ -235,18 +235,20 @@ export class GeneratedStepFaces {
     }
 
     /**
-     * Finishes the file in millimetres as one open shell with all faces or as a set of surfaces.
-     * @param {{surfaces?: string[]|null, usesDegrees?: boolean}} [options={}] References of the surfaces in a geometric set, which replaces
-     *     the shell, and whether the file states angles in degrees instead of radians.
+     * Finishes the file as one open shell with all faces or as a set of surfaces.
+     * @param {{surfaces?: string[]|null, usesDegrees?: boolean, unit?: number, accuracy?: number}} [options={}] References of the surfaces in
+     *     a geometric set, which replaces the shell, whether the file states angles in degrees instead of radians, its length unit in
+     *     millimetres, and the accuracy that it states in this unit.
      * @returns {Uint8Array} STEP bytes.
      */
-    bytes({ surfaces = null, usesDegrees = false } = {}) {
+    bytes({ surfaces = null, usesDegrees = false, unit = 1, accuracy = 1e-7 } = {}) {
         const shell = surfaces ? null : this.add(`OPEN_SHELL('',(${this.#faces.join(',')}))`)
         const model = this.add(surfaces ? `GEOMETRIC_SET('',(${surfaces.join(',')}))` : `SHELL_BASED_SURFACE_MODEL('',(${shell}))`)
-        const length = this.add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))')
+        const length = this.#lengthUnit(unit)
         const angle = this.#angleUnit(usesDegrees)
         const solidAngle = this.add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())')
-        const uncertainty = this.add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),${length},'distance_accuracy_value','')`)
+        const measure = `LENGTH_MEASURE(${GeneratedStepFaces.#real(accuracy)})`
+        const uncertainty = this.add(`UNCERTAINTY_MEASURE_WITH_UNIT(${measure},${length},'distance_accuracy_value','')`)
         const context = this.add(
             `(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((${uncertainty}))` +
                 `GLOBAL_UNIT_ASSIGNED_CONTEXT((${length},${angle},${solidAngle}))REPRESENTATION_CONTEXT('','3D'))`
@@ -285,6 +287,21 @@ export class GeneratedStepFaces {
             this.#vertices.set(key, this.add(`VERTEX_POINT('',${this.point(this.#placeVertex(point))})`))
         }
         return this.#vertices.get(key)
+    }
+
+    /**
+     * Writes the unit of all lengths.
+     * @param {number} size Its length in millimetres.
+     * @returns {string} Unit reference.
+     */
+    #lengthUnit(size) {
+        const millimetre = this.add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))')
+        if (size === 1) {
+            return millimetre
+        }
+        const factor = this.add(`LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(${GeneratedStepFaces.#real(size)}),${millimetre})`)
+        const dimensions = this.add('DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.)')
+        return this.add(`(CONVERSION_BASED_UNIT('PART OF A MILLIMETRE',${factor})LENGTH_UNIT()NAMED_UNIT(${dimensions}))`)
     }
 
     /**

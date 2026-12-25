@@ -81,13 +81,14 @@ the file intends.
 
 ## Checks
 
-- The library of KiCad 10.0.1 contains 7,237 STEP models with 11,440 bodies. 11,431 of them are identical to 1.3.2. The nine others have the same
-  shape, and three cases of crystals need 3,680 triangles instead of 5,888.
+- The library of KiCad 10.0.1 contains 7,237 STEP models with 11,440 bodies. 11,427 of them are identical to 1.3.2, and two differ only in the last
+  digits. Nine others have the same shape, and three cases of crystals among them need 3,680 triangles instead of 5,888. The last two are inductors
+  with [tubes without a seam](2026-12-25-tubes-without-a-seam-1.3.3.md), which 1.3.3 corrects as well.
 - The 533 models with turned faces, nearly all of them from this library, take as long as before. 1.3.3 needed 125.5 seconds for them and 1.3.2,
   running at the same time, 125.3 seconds.
 - All 144 [stored digests](../../tools/perf/reference-digests.json) match.
-- `npm test` passes all 7,577 tests. The tests that need no reference build also pass with Node.js 20.17 and 24.22.
-- 95 generated and real models give the same positions, normals and triangles in Chrome 156 as in Node.js, both on the page and in the
+- `npm test` passes all 7,599 tests. The tests that need no reference build also pass with Node.js 20.17 and 24.22.
+- 110 generated and real models give the same positions, normals and triangles in Chrome 156 as in Node.js, both on the page and in the
   [import worker](../../src/browser/import-worker.mjs).
 
 ## Not covered

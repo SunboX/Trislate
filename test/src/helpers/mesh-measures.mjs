@@ -43,14 +43,15 @@ export class MeshMeasures {
     /**
      * Measures all meshes of an import together.
      * @param {{meshes: object[]}} result Successful import result.
+     * @param {number} [scale=1] Length of the unit of the result in the unit of the measures.
      * @returns {MeshMeasures} Measures. Faces of different meshes can be neighbors.
      */
-    static ofResult({ meshes }) {
+    static ofResult({ meshes }, scale = 1) {
         const sample = { positions: [], normals: [], indices: [] }
         for (const { attributes, index } of meshes) {
             const offset = sample.positions.length
             for (let node = 0; node < attributes.position.array.length; node += 3) {
-                sample.positions.push(Array.from(attributes.position.array.slice(node, node + 3)))
+                sample.positions.push(Array.from(attributes.position.array.slice(node, node + 3), (value) => value * scale))
                 sample.normals.push(Array.from(attributes.normal.array.slice(node, node + 3)))
             }
             index.array.forEach((node) => sample.indices.push(offset + node))

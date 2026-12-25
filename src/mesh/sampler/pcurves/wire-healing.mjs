@@ -11,6 +11,7 @@ import { measureSharedParameterPcurveTolerance } from './shared-parameters.mjs'
 import { transferParametricEdge } from '../../../brep/transfer/parametric-edge-transfer.mjs'
 import { WirePcurveSupport, selectLackingPcurveFix, buildDegeneratedPcurveSamples } from './wire-pcurves.mjs'
 import { BsplineBasis } from '../../../brep/surfaces/bspline/evaluation/basis-evaluation.mjs'
+import { resolveBsplineSurfaceClosure } from '../../../brep/surfaces/bspline/surface-domain.mjs'
 import { resolveTransferredCurveVertexTolerance } from '../wires/degenerated-surface-wire-edges.mjs'
 
 /** Shared sample cloning and stored B-spline pcurve endpoint lookup. */
@@ -369,6 +370,9 @@ export class PcurveWireHealing {
                 if (!(tolerance2d > 0 && gap2d >= tolerance2d)) {
                     return false
                 }
+                if (PcurveWireHealing.#isWholeTurn(surface, previousUv, currentUv, tolerance3d, settings)) {
+                    return false
+                }
                 previousSample = { ...previousSample, uv: previousUv }
                 currentSample = { ...currentSample, uv: currentUv }
                 const targetUv = previousSample.uv.map((value, axis) => (value + currentSample.uv[axis]) * 0.5)
@@ -535,6 +539,33 @@ export class PcurveWireHealing {
         }
 
         return harmonizedChains
+    }
+
+    /**
+     * Tests whether two ends of a wire lie one turn apart on a closed spline surface. They are the same place there, and only a seam can
+     * join them. Each end of a tube without a seam in the file has such a wire. The middle of this turn is the far side of the tube, so a
+     * repair would take the diameter of a thin tube for a small gap. At a pole, the turn has no length, and the wire does lack an edge.
+     * @param {object} surface Owning support in document coordinates.
+     * @param {number[]} previousUv End of the preceding pcurve.
+     * @param {number[]} currentUv Start of the current pcurve.
+     * @param {number} tolerance Tolerance of the common vertex in document units.
+     * @param {{lengthUnitScale?: number, repairPrecision?: number, modelPrecision?: number}} settings Working scale and precision.
+     * @returns {boolean} Whether the ends differ by a period, to within a tenth as in the search for a missing seam.
+     */
+    static #isWholeTurn(surface, previousUv, currentUv, tolerance, settings) {
+        if (surface.type !== 'bspline_surface') {
+            return false
+        }
+        const coincidenceTolerance = 1e-7 / Math.max(Number(settings?.lengthUnitScale) || 1, 1e-18)
+        const precision = Math.max(Number(settings?.repairPrecision) || Number(settings?.modelPrecision) || 0, coincidenceTolerance)
+        const isTurn = [surface.uDomain, surface.vDomain].some(([first, last], axis) => {
+            const period = last - first
+            return (
+                Math.abs(Math.abs(currentUv[axis] - previousUv[axis]) - period) < 0.1 * period &&
+                resolveBsplineSurfaceClosure(surface, axis, precision, coincidenceTolerance).closed
+            )
+        })
+        return isTurn && !WirePcurveSupport.isPcurveSegmentDegenerated(surface, previousUv, currentUv, 2 * tolerance, settings)
     }
 
     /**

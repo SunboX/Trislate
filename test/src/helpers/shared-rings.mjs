@@ -8,6 +8,8 @@ const TAU = 2 * Math.PI
 const SPANS = 48
 const SLICES = 360
 const WALL_HEIGHT = 0.9
+/** Units of a result, in millimetres. */
+const UNITS = { millimeter: 1, inch: 25.4, meter: 1000 }
 
 /**
  * @typedef {import('./generated-step-faces.mjs').DirectedEdge} DirectedEdge
@@ -170,15 +172,17 @@ export class SharedRings {
     }
 
     /**
-     * Imports a body with the default settings and checks that its faces leave no gap.
-     * @param {{bytes: Uint8Array, volume: number}} body STEP file and volume of the body.
+     * Imports a body and checks that its faces leave no gap.
+     * @param {{bytes: Uint8Array, volume: number, unit?: number}} body STEP file, volume of the body in the unit of the file, and this unit
+     *     in millimetres.
      * @param {string} name Name of the case.
+     * @param {keyof typeof UNITS} [linearUnit='millimeter'] Unit of the result. All other settings are the default ones.
      * @returns {Promise<void>} Completes after the import.
      */
-    static async assertBody({ bytes, volume }, name) {
-        const result = await ReadStepFile(bytes, null)
+    static async assertBody({ bytes, volume, unit = 1 }, name, linearUnit = 'millimeter') {
+        const result = await ReadStepFile(bytes, { linearUnit })
         assert.equal(result.success, true, name)
-        const mesh = MeshMeasures.ofResult(result)
+        const mesh = MeshMeasures.ofResult(result, UNITS[linearUnit] / unit)
         const message = `${name}: ${JSON.stringify({ volume, mesh })}`
         assert.equal(mesh.borderSides, 0, message)
         assert.ok(Math.abs(mesh.volume - volume) < 0.03 * volume, message)
@@ -275,10 +279,7 @@ export class SharedRings {
         const file = new GeneratedStepFaces()
         const { patch, surface, range } = WireCombinations.describe(file, support)
         const [low, high] = range
-        const profile = Array.from({ length: SLICES + 1 }, (unused, index) => {
-            const [radius, , height] = patch.point(0, low + ((high - low) * index) / SLICES)
-            return [radius, height]
-        })
+        const profile = SharedRings.#sampleProfile(patch, range)
         const foot = [patch.parallel(low, 0, TAU)]
         const shape = SharedRings.#describeShape(patch, [high, high])
         const wire = SharedRings.#writeRing(file, patch, shape, ring, SharedRings.#writePeriodicCurve(file, shape, ring))
@@ -294,14 +295,47 @@ export class SharedRings {
         for (const [carrier, wires] of isNeighborFirst ? faces.toReversed() : faces) {
             file.face(carrier, wires)
         }
-        file.face(file.plane(file.placement([0, 0, profile[0][1]], [0, 0, -1])), [GeneratedStepFaces.reverse(foot)])
-        file.face(file.plane(file.placement([0, 0, profile.at(-1)[1]])), [head])
-        // The body consists of slices with the shape of a truncated cone.
-        const volume = profile.slice(1).reduce((sum, [radius, height], index) => {
-            const [other, foot] = profile[index]
-            return sum + (Math.PI / 3) * (radius * radius + radius * other + other * other) * (height - foot)
-        }, 0)
-        return { bytes: file.bytes(), volume }
+        SharedRings.#writeEnds(file, profile, foot, head)
+        return { bytes: file.bytes(), volume: SharedRings.#measureVolume(profile) }
+    }
+
+    /**
+     * Writes a body from a band and spline patches that widen it behind its upper border. Each patch has one edge of this border, so its
+     * own wire does not run around the axis. Its surface reaches beyond the face on all sides.
+     * @param {string} support Name of the surface of the band.
+     * @param {Ring} ring Common ring of two or more edges in one plane.
+     * @param {{arePatchesFirst?: boolean, unit?: number, accuracy?: number}} [options={}] Whether the file lists the patches before the band,
+     *     its unit in millimetres and the accuracy that it states in this unit.
+     * @returns {{bytes: Uint8Array, volume: number, unit: number}} STEP file, volume of the body in the unit of the file, and this unit.
+     */
+    static flare(support, ring, { arePatchesFirst = false, unit = 1, accuracy } = {}) {
+        const file = new GeneratedStepFaces()
+        const { patch, surface, range } = WireCombinations.describe(file, support)
+        const [low, high] = range
+        const { arcs, start = 0 } = ring
+        const profile = SharedRings.#sampleProfile(patch, range)
+        const [near, far] = [profile.at(-1), profile.at(-1).map((value) => value + 0.7)]
+        const angles = Array.from({ length: arcs + 1 }, (unused, index) => start + (TAU * index) / arcs)
+        const [inner, outer] = [near, far].map(([radius, height]) =>
+            angles.map((unused, index) => {
+                const angle = angles[index % arcs]
+                return [radius * Math.cos(angle), radius * Math.sin(angle), height]
+            })
+        )
+        const foot = [patch.parallel(low, start, start + Math.PI), patch.parallel(low, start + Math.PI, start + TAU)]
+        const wire = SharedRings.#writeRing(file, patch, SharedRings.#describeShape(patch, [high, high]), ring)
+        const head = wire.map((unused, index) => file.arc([0, 0, far[1]], far[0], outer[index], outer[index + 1]))
+        const ribs = wire.map((unused, index) => file.line(inner[index], outer[index]))
+        const band = [surface, [foot, GeneratedStepFaces.reverse(wire)]]
+        const patches = wire.map((edge, index) => [
+            SharedRings.#writeConicalPatch(file, [near, far], angles[index], angles[index + 1]),
+            [[edge, ribs[(index + 1) % arcs], ...GeneratedStepFaces.reverse([ribs[index], head[index]])]]
+        ])
+        for (const [carrier, wires] of arePatchesFirst ? [...patches, band] : [band, ...patches]) {
+            file.face(carrier, wires)
+        }
+        SharedRings.#writeEnds(file, [...profile, far], foot, head)
+        return { bytes: file.bytes({ unit, accuracy }), volume: SharedRings.#measureVolume([...profile, far]), unit }
     }
 
     /**
@@ -338,6 +372,81 @@ export class SharedRings {
             file.face(carrier, wires)
         }
         return { bytes: file.bytes(), ...SharedRings.#measureWall(patch, range[1], shape) }
+    }
+
+    /**
+     * Samples the profile of a surface.
+     * @param {import('./revolved-patch.mjs').RevolvedPatch} patch Surface.
+     * @param {number[]} range Profile parameters of both ends.
+     * @returns {number[][]} Radius and height of the points.
+     */
+    static #sampleProfile(patch, [low, high]) {
+        return Array.from({ length: SLICES + 1 }, (unused, index) => {
+            const [radius, , height] = patch.point(0, low + ((high - low) * index) / SLICES)
+            return [radius, height]
+        })
+    }
+
+    /**
+     * Measures a body that consists of slices with the shape of a truncated cone.
+     * @param {number[][]} profile Radius and height of the points between the slices.
+     * @returns {number} Volume.
+     */
+    static #measureVolume(profile) {
+        return profile.slice(1).reduce((sum, [radius, height], index) => {
+            const [other, foot] = profile[index]
+            return sum + (Math.PI / 3) * (radius * radius + radius * other + other * other) * (height - foot)
+        }, 0)
+    }
+
+    /**
+     * Writes the flat faces at both ends of a body.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {number[][]} profile Radius and height of the points of its profile.
+     * @param {DirectedEdge[]} foot Lower ring.
+     * @param {DirectedEdge[]} head Upper ring. Both run counterclockwise around the axis.
+     * @returns {void}
+     */
+    static #writeEnds(file, profile, foot, head) {
+        file.face(file.plane(file.placement([0, 0, profile[0][1]], [0, 0, -1])), [GeneratedStepFaces.reverse(foot)])
+        file.face(file.plane(file.placement([0, 0, profile.at(-1)[1]])), [head])
+    }
+
+    /**
+     * Writes a spline surface around a part of a cone.
+     * @param {GeneratedStepFaces} file File under construction.
+     * @param {number[][]} profile Radius and height of the lower and of the upper border of this part.
+     * @param {number} start Its first angle.
+     * @param {number} end Its last angle.
+     * @returns {string} Surface reference.
+     */
+    static #writeConicalPatch(file, [near, far], start, end) {
+        const [first, last] = [start - 0.2, end + 0.2]
+        const borders = [
+            near.map((value, axis) => value - 0.2 * (far[axis] - value)),
+            far.map((value, axis) => value + 0.2 * (value - near[axis]))
+        ]
+        // A rational quadratic span turns by a quarter at most. The tangents of its ends meet in its middle pole.
+        const spans = Math.ceil((last - first) / (Math.PI / 2))
+        const step = (last - first) / (2 * spans)
+        const rows = Array.from({ length: 2 * spans + 1 }, (unused, index) => {
+            const [angle, weight] = [first + index * step, index % 2 === 0 ? 1 : Math.cos(step)]
+            return {
+                weight,
+                poles: borders.map(([radius, z]) =>
+                    [radius * Math.cos(angle), radius * Math.sin(angle), z * weight].map((value) => value / weight)
+                )
+            }
+        })
+        const poles = rows.map(({ poles }) => `(${poles.map((pole) => file.point(pole))})`)
+        const weights = rows.map(({ weight }) => `(${[weight, weight].map((value) => value.toFixed(15))})`)
+        const multiplicities = Array.from({ length: spans + 1 }, (unused, index) => (index === 0 || index === spans ? 3 : 2))
+        const knots = `(${multiplicities}),(2,2),(${multiplicities.map((unused, index) => `${index}.`)}),(0.,1.)`
+        return file.add(
+            `(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,1,(${poles}),.UNSPECIFIED.,.F.,.F.,.F.)` +
+                `B_SPLINE_SURFACE_WITH_KNOTS(${knots},.UNSPECIFIED.)` +
+                `GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((${weights}))REPRESENTATION_ITEM('')SURFACE())`
+        )
     }
 
     /**
