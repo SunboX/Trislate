@@ -1,5 +1,7 @@
 # AGENTS
 
+AI is welcome here, see [AI_POLICY.md](AI_POLICY.md).
+
 ## Project Overview
 
 - The `trislate` package reads STEP, VRML, IGES solids and ASCII BREP assemblies in plain JavaScript and returns indexed geometry and a model hierarchy. The modules in `src/` are the product. Browsers, workers and Node.js load exactly these files.

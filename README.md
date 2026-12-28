@@ -1,5 +1,7 @@
 # ![Trislate — CAD in. Triangles out.](./docs/brand/trislate-banner.svg)
 
+[![AI-assisted PRs welcome](https://img.shields.io/badge/AI--assisted_PRs-welcome-brightgreen)](https://github.com/SunboX/Trislate/blob/main/AI_POLICY.md)
+
 **Trislate turns CAD files into indexed triangle meshes in the browser or Node.js.** Open STEP models, IGES solids, ASCII BREP assemblies and VRML meshes locally. The importer runs in pure JavaScript with zero runtime dependencies.
 
 **[Live demo](https://sunbox.github.io/Trislate/)** · [Examples](https://sunbox.github.io/Trislate/examples/) · [Documentation](https://sunbox.github.io/Trislate/docs/) · [npm](https://www.npmjs.com/package/trislate) · [Release 1.3.3](https://github.com/SunboX/Trislate/releases/tag/v1.3.3) · [Node.js](#quick-start) · [Browser via jsDelivr](#browser-via-jsdelivr) · [Three.js](#threejs) · [Formats](docs/importing.md#supported-formats) · [API](docs/importing.md#readers)
