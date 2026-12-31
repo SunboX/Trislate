@@ -98,13 +98,13 @@ export class BoxDocument {
     }
 
     /**
-     * Attaches a double-sided surface fill to one solid or face.
+     * Attaches a double-sided surface fill to a representation, solid or face.
      * @param {string} item Target representation item.
      * @param {number[]} color Source sRGB channels.
      * @param {string} [name=''] Optional color name.
      * @returns {string} Styled item reference.
      */
-    #style(item, color, name = '') {
+    style(item, color, name = '') {
         const rgb = this.add(`COLOUR_RGB('${name.replaceAll("'", "''")}',${color.join(',')})`)
         const paint = this.add(`FILL_AREA_STYLE_COLOUR('',${rgb})`)
         const fill = this.add(`FILL_AREA_STYLE('',(${paint}))`)
@@ -164,10 +164,10 @@ export class BoxDocument {
         const shell = this.add(`CLOSED_SHELL('',(${faces.join(',')}))`)
         const solid = this.add(`MANIFOLD_SOLID_BREP('',${shell})`)
         if (color) {
-            styles.push(this.#style(solid, color, colorName))
+            styles.push(this.style(solid, color, colorName))
         }
         for (const [index, rgb] of Object.entries(faceColors)) {
-            styles.push(this.#style(faces[index], rgb))
+            styles.push(this.style(faces[index], rgb))
         }
         if (styles.length) {
             this.add(`MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${styles.join(',')}),${context})`)

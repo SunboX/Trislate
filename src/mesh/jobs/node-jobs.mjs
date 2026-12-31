@@ -400,8 +400,8 @@ export class OccurrenceMeshJobs {
     /**
      * Indexes the direct style scope of every representation item reachable through representation links.
      *
-     * A related boundary representation supplies a subshape label. Its representation-level
-     * color takes precedence over the solid item's own style.
+     * Keep each related representation's style separate from its individual item styles.
+     * Topology determines whether the two styles refer to the same transferred shape.
      *
      * @param {object|null} representation Shape representation owned by the current semantic node.
      * @param {Map<number, object[]>} representationLinks Related representations keyed by source representation id.
@@ -482,7 +482,7 @@ export class OccurrenceMeshJobs {
     /**
      * Resolves the base color for one emitted mesh group using direct item styles before node-level fallbacks.
      *
-     * @param {{item: object|null}} group Topology mesh group.
+     * @param {{item: object|null, representationId: number, representationShapeType?: string}} group Topology mesh group.
      * @param {number} groupCount Number of emitted mesh groups for the current node.
      * @param {{representationStyle: object|null, itemStylesById: Map<number, object>}} directStyleScope Direct representation style scope.
      * @param {Map<number, {representationStyle: object|null, itemStyle: object|null}>} representationItemStyleScopes
@@ -493,25 +493,21 @@ export class OccurrenceMeshJobs {
      * @private
      */
     static #resolveMeshColor(group, groupCount, directStyleScope, representationItemStyleScopes, node, geometryNode) {
-        // A related representation contributes its own transferred shape label.
-        // A style on the main compound cannot color that independent mesh owner.
-        const representationStyle = group.representationId === geometryNode.representation?.id ? directStyleScope.representationStyle : null
-        const itemStyle =
-            directStyleScope.itemStylesById.get(group.item?.id) ??
-            OccurrenceMeshJobs.#resolveTopologyGroupItemStyle(group, groupCount, representationItemStyleScopes)
-        // Assembly import applies root styles before the leaf pass. Color values
-        // and the presence of matching face overrides do not change that order.
-        const directItemStyle = OccurrenceMeshJobs.#resolveOrderedStyleScope({
-            representationStyle,
-            itemStyle
-        })
+        const scope = representationItemStyleScopes.get(group.item?.id)
+        const representationStyle =
+            group.representationId === geometryNode.representation?.id ? directStyleScope.representationStyle : scope?.representationStyle
+        const itemStyle = directStyleScope.itemStylesById.get(group.item?.id) ?? scope?.itemStyle
 
-        if (directItemStyle?.color) {
-            return directItemStyle.color
+        // A compound and its children have distinct shape labels. A later presentation
+        // record for the parent cannot repaint an explicitly styled child. Only styles
+        // on the same transferred shape compete in the root and leaf passes.
+        if (group.representationShapeType === 'COMPOUND' && itemStyle?.color) {
+            return itemStyle.color
         }
 
-        if (representationStyle?.color) {
-            return representationStyle.color
+        const style = OccurrenceMeshJobs.#resolveOrderedStyleScope({ representationStyle, itemStyle })
+        if (style?.color) {
+            return style.color
         }
 
         if (groupCount > 1) {
@@ -526,29 +522,6 @@ export class OccurrenceMeshJobs {
             return null
         }
         return node.color ?? geometryNode.color ?? null
-    }
-
-    /**
-     * Resolves a style assigned directly to the renderable B-Rep item that produced one topology group.
-     *
-     * Related B-Rep representations retain their own transferred labels. Their styles
-     * are resolved per owner; the number of meshes in other representations cannot
-     * decide whether this shape's label has a color.
-     *
-     * @param {{item: object|null}} group Topology mesh group.
-     * @param {number} groupCount Number of emitted mesh groups for the current node.
-     * @param {Map<number, {representationStyle: object|null, itemStyle: object|null}>} representationItemStyleScopes
-     * Style scopes keyed by item id.
-     * @returns {object|null} Direct group-item style.
-     * @private
-     */
-    static #resolveTopologyGroupItemStyle(group, groupCount, representationItemStyleScopes) {
-        if (!(representationItemStyleScopes instanceof Map) || !group?.item?.id) {
-            return null
-        }
-
-        const itemStyleScope = representationItemStyleScopes.get(group.item.id)
-        return OccurrenceMeshJobs.#resolveOrderedStyleScope(itemStyleScope)
     }
 
     /**

@@ -290,6 +290,11 @@ Both endpoints are inclusive. Multiply by three to access the triangle's entries
 A face with `last < first` has no triangles. A face's linear RGB color overrides the mesh color,
 including on placed parts. A `null` override means the mesh color applies.
 
+In a STEP compound, each body keeps its own surface color. The color of the enclosing
+representation supplies a default for bodies without a color. This also applies when the
+product links to a separate representation for its solids. Moving a presentation container
+before the style it references leaves the individual body colors unchanged.
+
 The [import worker](#read-files-in-a-worker) returns binary geometry arrays. For a worker of your own, the
 [transfer helpers](browser-import-cache.md#binary-worker-output) pack ordinary arrays into transferable buffers.
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoxFixture } from '../../helpers/box.mjs'
+import { BoxDocument, buildBoxFixture } from '../../helpers/box.mjs'
 import { buildBoxAssembly } from '../../helpers/box-assembly.mjs'
 
 test('exports StepImporter and ReadStepFile from src', async () => {
@@ -46,6 +46,39 @@ test('ReadStepFile imports a compact component with two colored terminals', asyn
     assert.equal(typeof result?.root, 'object')
     assert.ok((result?.root?.children?.length ?? 0) > 0)
 })
+
+for (const linked of [false, true]) {
+    test(`compound solids keep their own colors across presentation record order (linked representation: ${linked})`, async () => {
+        const { ReadStepFile } = await import('../../../src/index.mjs')
+        const doc = new BoxDocument()
+        const context = doc.context()
+        const first = doc.box(context, { color: [1, 0, 0], faceColors: { 0: [1, 1, 0] } })
+        const second = doc.box(context, { origin: [14, 0, 0], color: [0, 1, 0] })
+        const body = doc.add(`ADVANCED_BREP_SHAPE_REPRESENTATION('',(${first},${second}),${context})`)
+        if (linked) {
+            const root = doc.add(`SHAPE_REPRESENTATION('',(${doc.frame([0, 0, 0])}),${context})`)
+            doc.add(`SHAPE_REPRESENTATION_RELATIONSHIP('','',${root},${body})`)
+            doc.product('Group', root)
+        } else {
+            doc.product('Group', body)
+        }
+        const style = doc.style(body, [0, 0, 1])
+        const presentation = doc.add(`MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${style}),${context})`)
+
+        // Move only the presentation container before its style. All STEP references stay identical.
+        const bytes = doc.bytes()
+        const rows = new TextDecoder().decode(bytes).split('\n')
+        const a = rows.findIndex((row) => row.startsWith(style + '='))
+        const b = rows.findIndex((row) => row.startsWith(presentation + '='))
+        const container = rows.splice(b, 1)[0]
+        rows.splice(a, 0, container)
+        const original = await ReadStepFile(bytes, null)
+        const forward = await ReadStepFile(new TextEncoder().encode(rows.join('\n')), null)
+        assert.deepEqual(original.meshes.map((mesh) => mesh.color), [[1, 0, 0], [0, 1, 0]])
+        assert.deepEqual(original.meshes[0].brep_faces[0].color, [1, 1, 0])
+        assert.deepEqual(forward.meshes, original.meshes)
+    })
+}
 
 test('ReadStepFile reports coarse import progress when a callback is provided', async () => {
     const mod = await import('../../../src/index.mjs')
